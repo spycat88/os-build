@@ -6,7 +6,7 @@ Three jobs, no secrets, on every push and pull request:
 
 | job | what it runs | needs |
 |---|---|---|
-| `test` | `make test` — `verify-lock`, then every offline suite under `tests/` (boot state, post-install, update client, pairing, power, installer UI, rootfs guard, upstream-name check, …) | the runner's shell, plus `grub-common` so `test-install.sh`'s grub-editenv case runs |
+| `test` | `make test` — `verify-lock`, then every offline suite under `tests/` (boot state, post-install, update client, pairing, power, installer UI, rootfs guard, upstream-name check, …) | the runner's shell, plus `device-tree-compiler` and `xxhash` so the suites that need them run |
 | `disk` | `tests/test-select-target.sh` and `tests/test-carve.sh` — the installer's disk choice and carve, against the real GPTs captured in `docs/internal-storage.md` | `gdisk`, `mtools`, `dosfstools` from apt |
 | `signing` | `make test-signing` — every case a negative against `ota/rauc/verify-signing.sh` | `build/Dockerfile`'s `signing` stage (rauc + openssl + mksquashfs, ~66 MB) |
 

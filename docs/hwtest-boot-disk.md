@@ -1,5 +1,10 @@
 # HW test — boot-disk-scoped partition links (`fix/boot-disk-scoping`)
 
+> **Written for the GRUB boot chain.** The ESP GRUB, stage 2, `boot-attempts` and the `efi-A/B`
+> partitions below are gone: OpenABL now boots a Boot Loader Specification entry per slot off
+> boot-a/boot-b and counts tries in the entry file names ([boot/README.md](../boot/README.md)). The
+> disk-scoping checks still apply; read "the slot's entry counter" for `boot-attempts`.
+
 Checklist for the one configuration nothing has ever been tested in: **a retroforge SD card and a
 retroforge internal install attached to the same device at the same time.** Every retroforge medium
 carries the same eight GPT names, so until this branch the running system resolved `/esp`, `/home`,

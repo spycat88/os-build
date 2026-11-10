@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Offline test for the /var and /efi checks in image/initramfs/init (fsck_var / fsck_efi / fsck_log):
+# Offline test for the /var check in image/initramfs/init (fsck_var / fsck_log):
 # e2fsck -p before /var is mounted, -p -f after a replayed journal, -f -y when damage is left
-# (exit 4), fsck.fat -a before /efi is mounted, and mounts that run whatever the result.
+# (exit 4), and a mount that runs whatever the result; and that fstab fscks the FAT partitions.
 #
 #   tests/test-initramfs-fsck.sh
 #
@@ -19,14 +19,14 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INIT="$ROOT/image/initramfs/init"
 MKI="$ROOT/image/mkinitramfs.sh"
-GRUB="$ROOT/boot/gen-grub-cfg.sh"
+GENBLS="$ROOT/boot/gen-bls.sh"
 
 PASS=0; FAIL=0; CASE=""; SB=""
 ok()  { PASS=$((PASS+1)); printf '  ok   %s -- %s\n' "$CASE" "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  FAIL %s -- %s\n' "$CASE" "$1"; }
 
-funcs=$(sed -n '/^fsck_log() {/,/^}/p; /^fsck_var() {/,/^}/p; /^fsck_efi() {/,/^}/p' "$INIT")
-[ -n "$funcs" ] || { echo "no fsck_log/fsck_var/fsck_efi in $INIT" >&2; exit 1; }
+funcs=$(sed -n '/^fsck_log() {/,/^}/p; /^fsck_var() {/,/^}/p' "$INIT")
+[ -n "$funcs" ] || { echo "no fsck_log/fsck_var in $INIT" >&2; exit 1; }
 
 sandbox() {  # <rc for -p> [rc for -f -y] [lines of -p output] [rc for -p -f]
   SB="$(mktemp -d)"
@@ -159,74 +159,18 @@ rm "$SB/bin/e2fsck"
 rm -rf "$SB"
 
 # =================================================================================================
-efi_sandbox() {  # <rc of fsck.fat -a> [lines of output]
-  SB="$(mktemp -d)"; mkdir -p "$SB/bin"; : >"$SB/kmsg"; : >"$SB/calls"
-  cat >"$SB/bin/fsck.fat" <<EOF
-#!/bin/bash
-echo "fsck.fat \$*" >>"$SB/calls"
-for i in \$(seq 1 ${2:-2}); do echo "\${*: -1}: line \$i"; done
-exit $1
-EOF
-  chmod +x "$SB/bin/fsck.fat"
-}
-efi_run() {
-  ( PATH="$SB/bin:$PATH"
-    log()  { printf 'info %s\n' "$*" >>"$SB/kmsg"; }
-    warn() { printf 'err %s\n' "$*" >>"$SB/kmsg"; }
-    eval "$funcs"
-    fsck_efi /dev/sda2 )
-}
-
-CASE="clean /efi"
-efi_sandbox 0
-efi_run; rc=$?
-[ "$rc" -eq 0 ] && [ "$(cat "$SB/calls")" = "fsck.fat -a /dev/sda2" ] && ok "one fsck.fat -a on the efi device" || bad "rc=$rc calls: $(cat "$SB/calls")"
-grep -q '^info fsck.fat: /dev/sda2: line 1$' "$SB/kmsg" && ! grep -q '^err ' "$SB/kmsg" \
-  && ok "its output logged at info, as fsck.fat" || bad "kmsg: $(cat "$SB/kmsg")"
-rm -rf "$SB"
-
-CASE="dirty /efi fixed (exit 1)"
-efi_sandbox 1
-efi_run; rc=$?
-[ "$rc" -eq 0 ] && ok "returns 0, so the mount still runs" || bad "returned $rc"
-grep -q '^err fsck.fat: /dev/sda2: line 2$' "$SB/kmsg" && grep -q '^err fsck.fat -a on /efi (/dev/sda2) exited 1$' "$SB/kmsg" \
-  && ok "output and exit code logged as errors" || bad "kmsg: $(cat "$SB/kmsg")"
-rm -rf "$SB"
-
-CASE="fsck.fat could not run (exit 2)"
-efi_sandbox 2 1
-efi_run; rc=$?
-[ "$rc" -eq 0 ] && grep -q '^err fsck.fat -a on /efi (/dev/sda2) exited 2$' "$SB/kmsg" && ok "logged, returns 0" || bad "rc=$rc kmsg: $(cat "$SB/kmsg")"
-rm -rf "$SB"
-
-CASE="long fsck.fat output"
-efi_sandbox 1 45
-efi_run
-[ "$(grep -c '^err fsck.fat: /dev/sda2: line' "$SB/kmsg")" -eq 40 ] && grep -q '^err fsck.fat: 5 more lines not logged$' "$SB/kmsg" \
-  && ok "40 lines logged, then a count of the rest" || bad "kmsg: $(wc -l <"$SB/kmsg") lines"
-rm -rf "$SB"
-
-CASE="no fsck.fat in the initramfs"
-efi_sandbox 0; rm "$SB/bin/fsck.fat"
-( PATH="$SB/bin"
-  log()  { printf 'info %s\n' "$*" >>"$SB/kmsg"; }
-  warn() { printf 'err %s\n' "$*" >>"$SB/kmsg"; }
-  eval "$funcs"
-  fsck_efi /dev/sda2 ); rc=$?
-[ "$rc" -eq 0 ] && grep -q '^err no fsck.fat in the initramfs; /efi mounted unchecked$' "$SB/kmsg" \
-  && ok "warns and returns 0" || bad "rc=$rc kmsg: $(cat "$SB/kmsg")"
-rm -rf "$SB"
-
-# =================================================================================================
 CASE="init, mkinitramfs and the cmdline"
 bins=$(sed -n 's/^BINS=(\(.*\))$/\1/p' "$MKI")
 [[ " $bins " == *" e2fsck "* ]] && ok "mkinitramfs ships e2fsck" || bad "BINS: $bins"
-[[ " $bins " == *" fsck.fat "* ]] && ok "mkinitramfs ships fsck.fat" || bad "BINS: $bins"
-grep -qE '^elif fsck_efi "\$EFIDEV"; ! mkdir -p "\$SYSROOT/efi" \|\| ! mount -t vfat "\$EFIDEV" "\$SYSROOT/efi"; then$' "$INIT" \
-  && ok "the /efi check runs on the /efi mount's own branch, right before it" || bad "no fsck_efi before the /efi mount"
+# The FAT partitions are checked by systemd-fsck instead: pass 2 on the ESP and both boot partitions.
+STORAGE="$ROOT/rootfs/lib-assemble-storage.sh"
+for m in /esp /run/retroforge/bootfs/a /run/retroforge/bootfs/b; do
+  grep -qE "^ *'/dev/retroforge/[^ ]+  $m  vfat  [^ ]+  0 2'" "$STORAGE" \
+    && ok "fstab: $m is fsck'd (pass 2)" || bad "fstab: $m is not fsck'd at boot"
+done
 grep -qE '^elif fsck_var "\$VARDEV"; ! mount -t ext4 "\$VARDEV" "\$SYSROOT/var"; then$' "$INIT" \
   && ok "the check runs on the /var mount's own branch, right before it" || bad "no fsck_var before the /var mount"
-cmdline=$(sed -n 's/^BOOT_CMDLINE="\(.*\)"$/\1/p' "$GRUB")
+cmdline=$(sed -n 's/^BOOT_CMDLINE="\(.*\)"$/\1/p' "$GENBLS")
 [[ " $cmdline " == *" fsck.repair=yes "* ]] && ok "the kernel cmdline carries fsck.repair=yes (/home, ESP)" || bad "BOOT_CMDLINE: $cmdline"
 
 echo
