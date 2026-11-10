@@ -219,7 +219,7 @@ device.
 | `rootfs/overlay/` | The payload injected into every root with a single `cp -a`, one tree mirroring the device's own filesystem: the `retroforge-*` services and tools, device profiles, the emulator catalogue, the Steam and store glue |
 | `rootfs/conf/` | The declarative inputs: `pacman.conf`, `os-release`, `trim.list`, `seal.list` |
 | `image/` | **Turning a root into partitions.** The A/B layout and its `sgdisk` emitter, the initramfs, the splash and art, the card assembler, and the verifier that reads the result back |
-| `boot/` | The UEFI boot chain: the ESP GRUB that picks the slot, the per-slot stage-2 config that picks the board, GRUB from a pinned release plus our patches |
+| `boot/` | UEFI boot: the board table and common cmdline every Boot Loader Specification entry is written from; OpenABL boots one entry per slot off the ESP, counts its tries and falls back to the other slot |
 | `ota/` | **Getting an image onto a device already in the field.** Signed RAUC bundles, the signing CA and nightly cert, the update channels and the publisher to the R2 bucket |
 | `installer/` | The internal-storage installer, shipped in the root and started from Settings: target selection, the partition carve, the on-device UI and the read-only board probe |
 | `kernel/` | The unified kernel: source pin, config fragments, patches, all device trees, firmware embed list |
@@ -273,7 +273,6 @@ the LICENSE file alone would misrepresent them:
 | What | License |
 |---|---|
 | `kernel/patches/*` | derivatives of Linux — **GPL-2.0-only**, not "or later" |
-| `boot/patches/grub/*` | derivatives of GRUB — **GPL-3.0-or-later** |
 | `packages/*/patches/*` | each carries the license of the project it patches |
 | `apps/retroforge-splash/src/stb_truetype.h` | stb_truetype v1.26, **public domain** (Sean Barrett), vendored verbatim |
 

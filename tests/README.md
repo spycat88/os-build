@@ -24,7 +24,7 @@ are invoked directly there rather than through `make test-disk` — a failure na
 
 ## What is here
 
-- **Boot and update** — `test-bootctl.sh`, `test-post-install.sh`, `test-stage2-grub.sh`,
+- **Boot and update** — `test-bootctl.sh`, `test-post-install.sh`, `test-bls.sh`,
   `test-update.sh`, `test-units.sh`, `test-coredump-limit.sh`, `test-initramfs-fsck.sh` (the
   initramfs's /var check), `test-initramfs-usb-adsp.sh` (a USB root starts the ADSP in the
   initramfs and survives a dock reset).
