@@ -19,7 +19,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INIT="$ROOT/image/initramfs/init"
 MKI="$ROOT/image/mkinitramfs.sh"
-GRUB="$ROOT/boot/gen-grub-cfg.sh"
+GENBLS="$ROOT/boot/gen-bls.sh"
 
 PASS=0; FAIL=0; CASE=""; SB=""
 ok()  { PASS=$((PASS+1)); printf '  ok   %s -- %s\n' "$CASE" "$1"; }
@@ -164,7 +164,7 @@ bins=$(sed -n 's/^BINS=(\(.*\))$/\1/p' "$MKI")
 [[ " $bins " == *" e2fsck "* ]] && ok "mkinitramfs ships e2fsck" || bad "BINS: $bins"
 grep -qE '^elif fsck_var "\$VARDEV"; ! mount -t ext4 "\$VARDEV" "\$SYSROOT/var"; then$' "$INIT" \
   && ok "the check runs on the /var mount's own branch, right before it" || bad "no fsck_var before the /var mount"
-cmdline=$(sed -n 's/^BOOT_CMDLINE="\(.*\)"$/\1/p' "$GRUB")
+cmdline=$(sed -n 's/^BOOT_CMDLINE="\(.*\)"$/\1/p' "$GENBLS")
 [[ " $cmdline " == *" fsck.repair=yes "* ]] && ok "the kernel cmdline carries fsck.repair=yes (/home, ESP)" || bad "BOOT_CMDLINE: $cmdline"
 
 echo
