@@ -30,7 +30,7 @@ PASS=0; FAIL=0; CASE=""; SB=""; RC=0; OUT=""
 ok()  { PASS=$((PASS+1)); printf '  ok   %s -- %s\n' "$CASE" "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  FAIL %s -- %s\n' "$CASE" "$1"; }
 
-NAMES=(RETROFORGE-ESP retroforge-efi-A retroforge-efi-B retroforge-root-A retroforge-root-B
+NAMES=(RETROFORGE retroforge-boot-A retroforge-boot-B retroforge-root-A retroforge-root-B
        retroforge-var-A retroforge-var-B retroforge-home)
 
 sandbox() {
@@ -57,8 +57,8 @@ sandbox() {
   done
   # The boot disk: p1 ESP, p6/p7 var-A/B, p8 home. The decoy card gets look-alike content everywhere.
   ESP="$SB/fs/mmcblk0p1"; VA="$SB/fs/mmcblk0p6"; VB="$SB/fs/mmcblk0p7"; HOME_FS="$SB/fs/mmcblk0p8"
-  mkdir -p "$ESP/retroforge" "$ESP/EFI/steamos"
-  printf 'ORDER=A B\n' >"$ESP/EFI/steamos/grubenv"
+  mkdir -p "$ESP/retroforge" "$ESP/loader"
+  printf 'default retroforge-a.conf\n' >"$ESP/loader/loader.conf"
   for v in "$VA" "$VB"; do
     mkdir -p "$v/lib/overlays/etc/upper/NetworkManager/system-connections" "$v/lib/bluetooth/AA:BB" "$v/lib/retroforge"
     printf '[wifi]\n' >"$v/lib/overlays/etc/upper/NetworkManager/system-connections/home.nmconnection"
@@ -164,7 +164,7 @@ run --var-dev /dev/mmcblk0p6
 ! grep -q "mkfs.ext4 .*mmcblk0p8" "$SB/log/calls" && ok "home is not reformatted" || bad "home was reformatted"
 var_is_seed "$VA" A && var_is_seed "$VB" B && ok "var-A and var-B are the seed, slot files A and B, Wi-Fi and pairings gone" \
   || bad "var-A: $(tree "$VA") var-B: $(tree "$VB")"
-[ ! -e "$ESP/retroforge/factory-reset" ] && [ -f "$ESP/EFI/steamos/grubenv" ] \
+[ ! -e "$ESP/retroforge/factory-reset" ] && [ -f "$ESP/loader/loader.conf" ] \
   && ok "the request is gone, the rest of the ESP untouched" || bad "ESP: $(tree "$ESP")"
 decoy_untouched && ok "the second card is untouched (no call names it)" || bad "decoy touched: $(tr '\n' '|' <"$SB/log/calls")"
 [ ! -L "$SB/run/reset/esp" ] && [ ! -L "$SB/run/reset/home" ] && [ ! -L "$SB/run/reset/var" ] \

@@ -370,12 +370,12 @@ def staged_identity(installer=None):
     stamp = read_staged()
     if not stamp:
         return None
-    # RUNNING THE STAMPED VERSION IS THE REBOOT, asked before rauc because rauc gets it wrong for
-    # the first ~half minute of that boot. The new slot boots on trial (B_TRY>0) until
-    # retroforge-bootctl marks it good, and rauc's grub GetPrimary skips any slot with tries
-    # counted, so it names the OLD slot -- primary != booted, restart-pending. The shell asks at
-    # session start, inside that window, and kept Restart now for the session; every boot alike.
-    # HW-caught 2026-11-17 on 0.0.8 -> 0.0.9.
+    # RUNNING THE STAMPED VERSION IS THE REBOOT, asked before rauc because rauc's primary is not a
+    # reliable answer while the new slot is on trial. Under the GRUB chain its GetPrimary skipped
+    # any slot with tries counted and named the OLD slot for the first ~half minute of that boot --
+    # primary != booted, restart-pending -- and the shell, asking at session start inside that
+    # window, kept Restart now for the session. HW-caught 2026-11-17 on 0.0.8 -> 0.0.9. The
+    # version stamp does not depend on the bootloader's view at all.
     if identity_of(stamp) == identity_of(device_identity()):
         spend_staged()
         return None
