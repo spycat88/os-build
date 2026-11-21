@@ -396,3 +396,30 @@ four with 0026-0030 on hardware (the patches apply on them, and on 0031-0032, wi
   segfaulted at startup and the session restarted it every ~13 s (2026-11-30; creating
   /tmp/perfetto-producer, which starts Perfetto, brought it up). Such a track now gets its id but
   no name. Not for upstream, which always starts Perfetto.
+
+## Adreno 722 (0042-0047), added 2026-11-21
+
+For the Retroid Pocket Duo (SM7750 "Eliza", Adreno 722, chip id `0x43020100`, which 26.3 lists).
+Taken from armada (`armada-os/armada` `b91b786`, `packages/mesa/patches/0005`-`0009` and `0013`),
+bodies unchanged; line numbers regenerated so the series applies to 26.3.1 with no offset. Never
+posted upstream. Only `0047` reaches beyond the A722 (every A7xx gen1: A710, A720, A722, A725,
+A730), and no other board here has one of those, so every other board builds the same code.
+
+- **0042-freedreno-a722-blob-regs.patch** — A722 `raw_magic_regs` from blob command-stream traces
+  (Vauzi-17's A722 entry, `SP_UNKNOWN_AB01` from sherft2607's Duo Turnip) instead of the A730
+  placeholder. Armada measured about 4% more FPS, no GPU faults.
+- **0043-freedreno-a722-skip-bv-bin-preamble.patch** — the A722 has no BV pipe. Turnip registered a
+  reduced BV bin-restore preamble that replaced the BR one, so a gamescope preemption between GMEM
+  bins resumed with the compositor's `RB_BUFFER_CNTL`: CCU write faults at iova 0 and stale tiles.
+- **0044-freedreno-a722-no-lpac.patch** — the A722 has no LPAC (KGSL `gen7_17_0` is in the
+  `gen7_14_0` family).
+- **0045-freedreno-a722-disable-uav-ubwc.patch** — UBWC on internal storage images renders flashing
+  black blocks (Megabonk). Images with an explicit DRM modifier keep UBWC, so gamescope's composite
+  can still be rotated by the DPU.
+- **0046-freedreno-a722-tile-align-32.patch** — 32-row tile alignment, as the A720 and the blob
+  traces.
+- **0047-freedreno-a7xx-gen1-no-early-preamble.patch** — early preambles make HUD sprites flicker
+  on A7xx gen1 (`IR3_SHADER_DEBUG=noearlypreamble` fixed it).
+
+**HW test owed:** none of this has run on a Duo here. Needs the kernel side too (A722 GPU nodes,
+Eliza GPUCC, `1115`/`1116`).
