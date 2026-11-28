@@ -354,7 +354,8 @@
 #         and sysfs (shown_disks.gd, tests/test-ogui-patches.sh), read again at each show and each
 #         second while shown (an SD card is mounted after udisks2 reports it, with no signal). A
 #         partition shows its main mount point alone (/home, not its /opt, /root, /var/log binds),
-#         and its free space of its size while mounted.
+#         and its free space of its size while mounted, in binary units as df -h shows them (and a
+#         drive its size, as lsblk): udisks2's decimal units read /home's 206.6 GiB as "221.87 GB".
 #
 # 0020, 0028 and 0044 fixed the patch they follow and were folded into it (0017, 0026, 0019) on
 # 2026-11-11; their numbers stay unused so the others keep theirs.

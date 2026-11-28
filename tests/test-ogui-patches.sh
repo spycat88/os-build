@@ -729,23 +729,23 @@ else
   # The menu builds from ShownDisks, not from udisks2's unprotected devices (which leave out the disk
   # holding /home and are read over D-Bus partition by partition), and a drive card shows only the
   # partitions it is given.
-  grep -q '^+	var shown := ShownDisks.partitions(ShownDisks.read_file("/proc/self/mounts"))$' "$P0066" \
+  grep -q '^+	var shown := ShownDisks.partitions(ShownDisks.read_file("/proc/self/mountinfo"))$' "$P0066" \
     && grep -q '^-	_on_drives_updated(udisks2.get_unprotected_devices())$' "$P0066" \
     && ! grep -q '^+.*get_unprotected_devices' "$P0066" \
     && ok "the menu shows what ShownDisks names, without udisks2's unprotected devices" \
     || bad "the menu still builds from udisks2's unprotected devices"
   grep -q '^+		if not shown_partitions.is_empty() and partition.dbus_path not in shown_partitions:$' "$P0066" \
     && ok "a drive card shows only the partitions it is given" || bad "a drive card still shows every partition"
-  grep -q '^+	var main := ShownDisks.main_mount(ShownDisks.read_file("/proc/self/mountinfo"),$' "$P0066" \
-    && grep -q '^+		mounts = PackedStringArray(\[main\])$' "$P0066" \
+  grep -q '^+		partition_card.setup(partition, shown_partitions.get(partition.dbus_path, ""))$' "$P0066" \
+    && grep -q '^+		mounts = PackedStringArray(\[main_mount\])$' "$P0066" \
     && ok "a partition card shows its main mount point alone, not udisks2's bind mounts" \
     || bad "a partition card still lists every bind mount (/opt, /root, /var/log, ...)"
-  grep -q '^+		var space := ShownDisks.free_of_total(mounts\[0\])$' "$P0066" \
+  grep -q '^+		var space := ShownDisks.free_of_total(main_mount)$' "$P0066" \
     && ok "a mounted partition's size is its free space of its size" || bad "a partition card shows no free space"
   # An SD card is mounted after udisks2 reports it, with no signal: the mount table is read at each show.
-  grep -q '^+		_stale = true$' "$P0066" \
+  grep -q '^-	if not _stale or not is_visible_in_tree():$' "$P0066" && ! grep -q '^+.*_stale' "$P0066" \
     && ok "the menu reads the mount table again each time it is shown" || bad "the menu keeps cards built before an SD card was mounted"
-  grep -q '^+	if ShownDisks.partitions(ShownDisks.read_file("/proc/self/mounts")) != _shown:$' "$P0066" \
+  grep -q '^+	if not on_show and shown == _shown:$' "$P0066" \
     && grep -q '^+		_mounts_timer.stop()$' "$P0066" && grep -q '^+	_mounts_timer.start()$' "$P0066" \
     && ok "and while it is shown, so a card mounted then (inserted, or formatted here) appears" \
     || bad "a card mounted while the menu is shown stays missing until it is shown again"
@@ -787,36 +787,42 @@ func check(what: String, got, want) -> void:
 		print("  FAIL $CASE -- ", what, ": got ", got, ", want ", want)
 
 
+## mountinfo lines for "<device> <mount point>" pairs, each mounting its filesystem's root.
 func shown(mounts: Array) -> Dictionary:
-	return ShownDisks.partitions("\n".join(mounts) + "\n", SYS, DEV)
+	var lines := []
+	for m in mounts:
+		var f: PackedStringArray = m.split(" ")
+		lines.append("%d 1 0:0 / %s rw shared:1 - %s %s rw" % [lines.size() + 30, f[1], f[2], f[0]])
+	return ShownDisks.partitions("\n".join(lines) + "\n", SYS, DEV)
 
 
 func _init() -> void:
-	var common := ["proc /proc proc rw 0 0", "tmpfs /tmp tmpfs rw 0 0", "overlay /etc overlay rw 0 0"]
+	var common := ["proc /proc proc", "tmpfs /tmp tmpfs", "overlay /etc overlay"]
 	# Booted from the SD card: its root, ESP and /home are all on it.
 	check("a card boot: /home's partition alone, not the card's system partitions",
-		shown(common + ["/dev/mmcblk1p2 / erofs ro 0 0", "/dev/mmcblk1p1 /esp vfat rw 0 0",
-			"/dev/mmcblk1p8 /home ext4 rw 0 0"]), {"mmcblk1": ["mmcblk1p8"]})
+		shown(common + ["/dev/mmcblk1p2 / erofs", "/dev/mmcblk1p1 /esp vfat",
+			"/dev/mmcblk1p8 /home ext4"]), {"mmcblk1": {"mmcblk1p8": "/home"}})
 	# Installed on UFS, an SD card mounted for the player (and bound for the network share).
-	var ufs := common + ["/dev/sda2 / erofs ro 0 0", "/dev/sda1 /esp vfat rw 0 0",
-		"/dev/sde4 /usr/lib/firmware/qcom vfat ro 0 0", "/dev/sda17 /home ext4 rw 0 0"]
-	check("a UFS install: /home's partition, then the SD card's",
-		shown(ufs + ["/dev/mmcblk1p1 /run/media/player/GAMES exfat rw 0 0",
-			"/dev/mmcblk1p1 /run/retroforge/sdcard exfat rw 0 0"]), {"sda": ["sda17"], "mmcblk1": ["mmcblk1p1"]})
+	var ufs := common + ["/dev/sda2 / erofs", "/dev/sda1 /esp vfat",
+		"/dev/sde4 /usr/lib/firmware/qcom vfat", "/dev/sda17 /home ext4"]
+	check("a UFS install: /home's partition, then the SD card's at its own mount, not the share's bind",
+		shown(ufs + ["/dev/mmcblk1p1 /run/media/player/GAMES exfat",
+			"/dev/mmcblk1p1 /run/retroforge/sdcard exfat"]),
+		{"sda": {"sda17": "/home"}, "mmcblk1": {"mmcblk1p1": "/run/media/player/GAMES"}})
 	check("the order is /home's disk first whatever the mount order",
-		shown(["/dev/mmcblk1p1 /run/media/player/GAMES exfat rw 0 0"] + ufs).keys(), ["sda", "mmcblk1"])
-	check("with no SD card mounted: /home's alone", shown(ufs), {"sda": ["sda17"]})
+		shown(["/dev/mmcblk1p1 /run/media/player/GAMES exfat"] + ufs).keys(), ["sda", "mmcblk1"])
+	check("with no SD card mounted: /home's alone", shown(ufs), {"sda": {"sda17": "/home"}})
 	check("each of an SD card's mounted partitions, once",
-		shown(ufs + ["/dev/mmcblk1p1 /run/media/player/A ext4 rw 0 0", "/dev/mmcblk1p2 /run/media/player/B ext4 rw 0 0"]),
-		{"sda": ["sda17"], "mmcblk1": ["mmcblk1p1", "mmcblk1p2"]})
+		shown(ufs + ["/dev/mmcblk1p1 /run/media/player/A ext4", "/dev/mmcblk1p2 /run/media/player/B ext4"]),
+		{"sda": {"sda17": "/home"}, "mmcblk1": {"mmcblk1p1": "/run/media/player/A", "mmcblk1p2": "/run/media/player/B"}})
 	# Installed on the eMMC of an SM6115 board: an mmcblk too, typed MMC.
 	check("an eMMC install: the eMMC is not taken for an SD card",
-		shown(common + ["/dev/mmcblk0p70 /home ext4 rw 0 0", "/dev/mmcblk1p1 /run/media/player/GAMES exfat rw 0 0"]),
-		{"mmcblk0": ["mmcblk0p70"], "mmcblk1": ["mmcblk1p1"]})
-	check("/home mounted through a /dev/disk link", shown(["/dev/disk/by-partlabel/retroforge-home /home ext4 rw 0 0"]),
-		{"sda": ["sda17"]})
-	check("nothing at /home: nothing", shown(common + ["/dev/mmcblk1p1 /run/media/player/GAMES exfat rw 0 0"]), {})
-	check("a whole disk at /home is no partition: nothing", shown(["/dev/sde /home ext4 rw 0 0"]), {})
+		shown(common + ["/dev/mmcblk0p70 /home ext4", "/dev/mmcblk1p1 /run/media/player/GAMES exfat"]),
+		{"mmcblk0": {"mmcblk0p70": "/home"}, "mmcblk1": {"mmcblk1p1": "/run/media/player/GAMES"}})
+	check("/home mounted through a /dev/disk link", shown(["/dev/disk/by-partlabel/retroforge-home /home ext4"]),
+		{"sda": {"sda17": "/home"}})
+	check("nothing at /home: nothing", shown(common + ["/dev/mmcblk1p1 /run/media/player/GAMES exfat"]), {})
+	check("a whole disk at /home is no partition: nothing", shown(["/dev/sde /home ext4"]), {})
 	check("an empty mount table: nothing", ShownDisks.partitions("", SYS, DEV), {})
 	check("disk_of: the partition's disk", ShownDisks.disk_of("sda17", SYS), "sda")
 	check("disk_of: none for a disk", ShownDisks.disk_of("sda", SYS), "")
@@ -824,29 +830,22 @@ func _init() -> void:
 	check("is_sd_card: a card", ShownDisks.is_sd_card("mmcblk1", SYS), true)
 	check("is_sd_card: not an eMMC", ShownDisks.is_sd_card("mmcblk0", SYS), false)
 	check("is_sd_card: not UFS", ShownDisks.is_sd_card("sda", SYS), false)
-	# /proc/self/mountinfo on a card boot (Pocket ACE): /home's partition, then its offload binds.
+	# /proc/self/mountinfo on an internal install: /home's partition, then its offload binds (of its
+	# directories), a card at a path with a space, then the share's bind of it.
 	var info := "\n".join([
-		"33 1 0:30 / / ro,relatime shared:1 - btrfs /dev/mmcblk1p4 ro",
-		"110 33 179:8 / /home rw,relatime shared:222 - ext4 /dev/mmcblk1p8 rw",
-		"116 33 179:8 /.retroforge/offload/root /root rw,relatime shared:222 - ext4 /dev/mmcblk1p8 rw",
-		"299 33 179:8 /.retroforge/offload/opt /opt rw,relatime shared:222 - ext4 /dev/mmcblk1p8 rw",
+		"33 1 0:30 / / ro,relatime shared:1 - btrfs /dev/sda2 ro",
+		"110 33 8:17 / /home rw,relatime shared:222 - ext4 /dev/disk/by-partlabel/retroforge-home rw",
+		"116 33 8:17 /.retroforge/offload/root /root rw,relatime shared:222 - ext4 /dev/sda17 rw",
+		"299 33 8:17 /.retroforge/offload/opt /opt rw,relatime shared:222 - ext4 /dev/sda17 rw",
 		"300 33 0:40 / /tmp rw shared:5 - tmpfs tmpfs rw",
 		"301 40 179:1 / /run/media/player/MY\\\\040GAMES rw,nosuid shared:7 - exfat /dev/mmcblk1p1 rw",
-		"302 40 179:1 / /run/retroforge/sdcard rw,nosuid shared:7 - exfat /dev/mmcblk1p1 rw",
-		"303 33 8:17 / /home rw shared:9 - ext4 /dev/disk/by-partlabel/retroforge-home rw"]) + "\n"
-	check("main_mount: /home, not the binds of its directories", ShownDisks.main_mount(info, "mmcblk1p8", DEV), "/home")
-	check("main_mount: an SD card's own mount, not the share's bind of it, spaces decoded",
-		ShownDisks.main_mount(info, "mmcblk1p1", DEV), "/run/media/player/MY GAMES")
-	check("main_mount: through a /dev/disk link", ShownDisks.main_mount(info, "sda17", DEV), "/home")
-	check("main_mount: none for a partition not mounted", ShownDisks.main_mount(info, "mmcblk1p2", DEV), "")
-	check("main_mount: none from an empty table", ShownDisks.main_mount("", "mmcblk1p8", DEV), "")
-	check("space_text: free of total, from df --output=size,avail",
-		ShownDisks.space_text("     1B-blocks        Avail\n24728096768 24652804096\n"), "24.65 GB free of 24.73 GB")
+		"302 40 179:1 / /run/retroforge/sdcard rw,nosuid shared:7 - exfat /dev/mmcblk1p1 rw"]) + "\n"
+	check("main mounts: /home, not the binds of its directories, and the card's own mount, spaces decoded",
+		ShownDisks.partitions(info, SYS, DEV), {"sda": {"sda17": "/home"}, "mmcblk1": {"mmcblk1p1": "/run/media/player/MY GAMES"}})
+	check("space_text: free of total in binary units, as df -h (206G of 207G), from df --output=size,avail",
+		ShownDisks.space_text("     1B-blocks        Avail\n221869621248 221108465664\n"), "205.9 GiB free of 206.6 GiB")
 	check("space_text: nothing from df's error output", ShownDisks.space_text("df: /x: No such file or directory\n"), "")
 	check("space_text: nothing from a header alone", ShownDisks.space_text("1B-blocks Avail\n"), "")
-	check("readable_size: decimal units, as udisks2 shows them", ShownDisks.readable_size(25575796736), "25.58 GB")
-	check("readable_size: small sizes in bytes", ShownDisks.readable_size(512), "512.00 B")
-	check("readable_size: a terabyte card", ShownDisks.readable_size(1024209543168), "1.02 TB")
 	quit(1 if failed else 0)
 GD
   out="$(HOME="$T/home" XDG_CONFIG_HOME="$T/config" timeout 60 "$GODOT" --headless --path "$P66" --script res://shown_disks_test.gd 2>&1)"; rc=$?
