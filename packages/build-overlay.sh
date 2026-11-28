@@ -110,6 +110,31 @@ if [ "$USE_CCACHE" != 0 ]; then
   CCACHE_MOUNT=(-v "$CCACHE_HOST":/ccache)
 fi
 
+# Download caches, for the same reason and on the same terms as ccache: every package builds in a
+# throwaway container, so without these each build downloaded again what the last one already had --
+# ccache's own dependencies and the package's makedepends from the Arch mirror (Go alone is 56M),
+# then, for the Go packages (tailscale, upterm), the toolchain GOTOOLCHAIN names and every module.
+#   /var/cache/pacman/pkg   pacman's package cache. `pacman -Sy` still refreshes the databases each
+#                           build, so a newer package is still fetched; an unchanged one is reused
+#                           (and still signature-checked by pacman as it installs).
+#   /gocache/mod            GOMODCACHE: modules AND the toolchain downloads, which Go stores as the
+#                           golang.org/toolchain module. Each is checked against go.sum / sum.golang.org
+#                           when it first lands, and the cache is content-addressed after that.
+#   /gocache/build          GOCACHE: Go's compile cache, keyed on content like ccache.
+# None is an input of inputhash.sh: like ccache they decide how fast a package is built, never what
+# it is built from. OFF on CI unless asked (RETROFORGE_DLCACHE=1), as ccache: a runner's cache dies
+# with it. RETROFORGE_DLCACHE=0 turns them off locally.
+#
+# Clearing the Go cache: `go clean -modcache` with GOMODCACHE pointed at it, or `chmod -R u+w` before
+# an rm -rf -- Go writes the toolchain it extracts read-only.
+if [ -n "${CI:-}" ]; then USE_DLCACHE="${RETROFORGE_DLCACHE:-0}"; else USE_DLCACHE="${RETROFORGE_DLCACHE:-1}"; fi
+DLCACHE_HOST="${RETROFORGE_DLCACHE_DIR:-$ROOT/work/dlcache/overlay-$ARCH}"
+DLCACHE_MOUNT=()
+if [ "$USE_DLCACHE" != 0 ]; then
+  mkdir -p "$DLCACHE_HOST/pacman" "$DLCACHE_HOST/go"
+  DLCACHE_MOUNT=(-v "$DLCACHE_HOST/pacman":/var/cache/pacman/pkg -v "$DLCACHE_HOST/go":/gocache)
+fi
+
 # --- decide which packages need a (re)build ------------------------------------------------
 # A package is up-to-date when its stored input hash matches AND every artifact it last produced
 # is still present in the repo. Otherwise it is staged (PKGBUILD fetched/patched) and queued.
@@ -357,7 +382,8 @@ for name in "${BUILD_NAMES[@]}"; do
   echo "[overlay] === build $name (isolated container) ===" >&2
   ctr run --rm --platform linux/arm64 \
     -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" -e PKG="$name" -e USE_CCACHE="$USE_CCACHE" \
-    -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "$DEVEL_REF" \
+    -e USE_DLCACHE="$USE_DLCACHE" \
+    -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "$DEVEL_REF" \
     bash -euo pipefail -c '
       useradd -m builder 2>/dev/null || true
       # Hand everything this container touches back to the host user on ANY exit. The chowns at the
@@ -367,6 +393,7 @@ for name in "${BUILD_NAMES[@]}"; do
       handback() {
         chown -R "$HOSTUID:$HOSTGID" "/stage/$PKG" /repo 2>/dev/null || true
         [ ! -d /ccache ] || chown -R "$HOSTUID:$HOSTGID" /ccache 2>/dev/null || true
+        [ ! -d /gocache ] || chown -R "$HOSTUID:$HOSTGID" /gocache /var/cache/pacman/pkg 2>/dev/null || true
       }
       trap handback EXIT
       printf "builder ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/builder
@@ -381,6 +408,14 @@ for name in "${BUILD_NAMES[@]}"; do
         chown -R builder /ccache
         ccache_env=(CCACHE_DIR=/ccache CCACHE_MAXSIZE=20G)
         sudo -u builder env "${ccache_env[@]}" ccache --zero-stats >/dev/null
+      fi
+      # The Go caches go to the builder, who runs makepkg; GOMODCACHE and GOCACHE set explicitly
+      # win over the GOPATH="$srcdir/gopath" the Go PKGBUILDs export, so those need no change.
+      dl_env=()
+      if [ "$USE_DLCACHE" != 0 ]; then
+        mkdir -p /gocache/mod /gocache/build
+        chown -R builder /gocache
+        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build)
       fi
       # PKGDEST separates what makepkg PRODUCED from what it merely DOWNLOADED. Without it the
       # copy below is a glob over the build directory, which also matches any .pkg.tar.zst a
@@ -421,7 +456,7 @@ for name in "${BUILD_NAMES[@]}"; do
       # makepkg still clones it from upstream as before. (--holdver also skips pkgver(); none of
       # our PKGBUILDs has one, every version is pinned.)
       ( cd "/stage/$PKG" && sudo -u builder \
-          env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" \
+          env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" "${dl_env[@]}" \
               GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 \
           makepkg -sf --holdver --noconfirm --nocheck --skipinteg --noprogressbar )
       cp "/stage/$PKG/out"/*.pkg.tar.zst /repo/
