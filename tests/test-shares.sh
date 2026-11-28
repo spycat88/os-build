@@ -71,6 +71,21 @@ grep -q '^BindsTo=dev-\$DEVBASE.device$' "$AUTO" && grep -q '^LazyUnmount=yes$' 
 # path may only take the mount down for a card that is really gone (HW 2026-11-26).
 grep -q '^    if \[ ! -b "\$DEVICE" \] && ' "$AUTO" \
   && ok "the remove path leaves the mount of a card still in alone" || bad "the remove path unmounts a card still in"
+# A connected client held the pulled card's root in ksmbd and kept browsing its old contents (HW
+# 2026-11-28): ksmbd restarts as the card's mount comes and goes, through a unit bound to it.
+SHARE_SVC="$OV/usr/lib/systemd/system/retroforge-sdcard-share.service"
+grep -q '^Wants=retroforge-sdcard-share.service$' "$AUTO" \
+  && grep -qx 'BindsTo=run-retroforge-sdcard.mount' "$SHARE_SVC" 2>/dev/null \
+  && grep -qx 'After=run-retroforge-sdcard.mount' "$SHARE_SVC" \
+  && ok "the card's mount starts retroforge-sdcard-share.service, which goes with it" \
+  || bad "nothing follows the card's mount for the share"
+grep -qx 'ExecStart=/usr/bin/systemctl --no-block try-restart ksmbd.service' "$SHARE_SVC" 2>/dev/null \
+  && grep -qx 'ExecStop=/usr/bin/systemctl --no-block try-restart ksmbd.service' "$SHARE_SVC" \
+  && ok "and restarts ksmbd (if running, not waited for) as the card goes in and out" \
+  || bad "ksmbd is not restarted as the card comes and goes: a client keeps the pulled card"
+grep -q 'systemctl try-restart ksmbd.service' "$OV/usr/lib/retroforge/storage/format-device.sh" \
+  && ok "a format closes the share before its umount (a client's hold makes it busy)" \
+  || bad "a connected client makes Format SD Card refuse (busy)"
 grep -rqs 'retroforge/sdcard' "$OV/usr/lib/tmpfiles.d" && bad "tmpfiles makes the share folder: the share opens with no card" \
   || ok "nothing makes the share folder at boot"
 for s in $(shares | grep -vx sdcard); do

@@ -156,7 +156,7 @@ esac
 # still holding a file would otherwise make that stop fail, and the card is gone either way. The
 # folder is made 0000 before the mount, so if it is ever left behind it can be neither listed nor
 # written; the remove path deletes it. DEVBASE is a kernel name (mmcblk0p1): no character in it
-# needs escaping in a unit name.
+# needs escaping in a unit name. retroforge-sdcard-share.service makes the network share follow it.
 mkdir -p "${SHARE%/*}"
 [ -d "$SHARE" ] || mkdir -m 0000 "$SHARE"
 cat > "/run/systemd/system/$SHARE_UNIT" <<UNIT
@@ -165,6 +165,7 @@ cat > "/run/systemd/system/$SHARE_UNIT" <<UNIT
 Description=SD card
 BindsTo=dev-$DEVBASE.device
 After=dev-$DEVBASE.device
+Wants=retroforge-sdcard-share.service
 
 [Mount]
 What=$DEVICE

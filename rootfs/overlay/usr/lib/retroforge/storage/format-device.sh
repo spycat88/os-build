@@ -145,6 +145,15 @@ storage_lock "$PARTBASE" || die "refusing to format $DEVICE: something else is a
 # of the card's mount unit (automount.sh): that unit unmounts lazily, and a lazy unmount of a card
 # an SMB client still holds would leave its filesystem live under the erase. systemd sees the
 # unmount and marks the unit inactive.
+#
+# A client with the [sdcard] share open holds the card's root in ksmbd, and that alone makes the
+# umount refuse (busy). ksmbd is restarted first, which drops it (retroforge-sdcard-share.service
+# says why there is no gentler way); the umount follows at once, before a client reconnects.
+if findmnt -rn -o SOURCE --mountpoint /run/retroforge/sdcard 2>/dev/null | grep -q "^/dev/${DISK}p"; then
+    log "closing the sdcard network share before formatting"
+    systemctl stop retroforge-sdcard-share.service 2>/dev/null || true
+    systemctl try-restart ksmbd.service 2>/dev/null || true
+fi
 while read -r mnt; do
     [ -n "$mnt" ] || continue
     log "unmounting $mnt before formatting"

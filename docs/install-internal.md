@@ -157,8 +157,10 @@ On an internal install the card slot is free, and a card in it is a second ROM l
 - **Where it is mounted.** At `/run/retroforge/sdcard`, once (`automount.sh`, a runtime systemd mount
   unit bound to the card), and unmounted when the card is pulled out. The library, the scraper, the
   launcher and the share all read it there.
-- **Network share.** `[sdcard]` (`smb://retroforge.local/sdcard`) is the card itself, that mount. With no card the share cannot be opened. A client that was connected when a card went in
-  should reconnect.
+- **Network share.** `[sdcard]` (`smb://retroforge.local/sdcard`) is the card itself, that mount.
+  With no card the share cannot be opened. ksmbd restarts as a card goes in or out
+  (`retroforge-sdcard-share.service`): every connected client drops for a moment and reconnects,
+  to the card or to no card, instead of browsing a card that was pulled out.
 
 The card that RetroForge itself runs from is never mounted, so none of this happens on a card boot.
 

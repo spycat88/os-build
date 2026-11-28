@@ -1,0 +1,25 @@
+# The [sdcard] network share follows the card (etc/ksmbd/ksmbd.conf): ksmbd is restarted when the
+# card is mounted and when it goes, so connected clients reconnect to what is there now.
+#
+# WHY A RESTART. A client with the share open holds the share's folder in ksmbd. With the card
+# pulled out its mount is detached lazily (run-retroforge-sdcard.mount, LazyUnmount=yes), and that
+# reference keeps the gone card's filesystem alive: Windows said it could not access the share, then
+# browsed the card's old contents as if it were still in (HW 2026-11-28). ksmbd-tools 3.5.7 has no
+# way to close one share's connections, so ksmbd drops all of them: the other shares reconnect on
+# their own, and a client's next look at [sdcard] finds the card, or no card. On a card going in, a
+# client connected before it otherwise sees the empty folder under the mount until it reconnects.
+#
+# Started by the card's mount unit (automount.sh writes Wants= this into it) and BindsTo= it, so it
+# stops when the card is pulled out or unmounted, before the unmount itself (After=). --no-block:
+# the restart is its own job, never waited for inside this one. try-restart: nothing to do while
+# ksmbd is not running (shares off, or a card in the slot at boot, before ksmbd starts).
+[Unit]
+Description=sdcard network share follows the SD card
+BindsTo=run-retroforge-sdcard.mount
+After=run-retroforge-sdcard.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemctl --no-block try-restart ksmbd.service
+ExecStop=/usr/bin/systemctl --no-block try-restart ksmbd.service
