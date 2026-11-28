@@ -127,3 +127,25 @@ glob usr/share/opengamepadui/scripts/update_systemd_ext.sh
 glob usr/share/opengamepadui/scripts/make_nice
 glob usr/share/polkit-1/actions/org.shadowblip.setcap.policy
 glob usr/share/polkit-1/actions/org.shadowblip.nixos_updater.policy
+
+# ------------------------------------------------------------------------------------------
+# noto-fonts: the scripts a handheld's UI and its game names can plausibly need, not all of them.
+#
+# The package is the single largest thing on the root: 622 files, 107M raw and ~52M compressed in
+# the slot (measured on v0.0.13). Most of that is scripts no system string, shell label or ROM name
+# here will ever be set in -- historic and liturgical scripts (SignWriting alone is 5M, Tangut 3M),
+# a Serif cut of every non-Latin script, and Display variants. fontconfig falls back across
+# whatever is left, so what goes is coverage, not a font anything names directly.
+#
+# KEPT (everything the negation below lists): Noto Sans, Serif and Sans Mono, which are the
+# Latin/Greek/Cyrillic families and the fontconfig defaults; the major living scripts -- Arabic
+# (Sans, Naskh, Kufi), Hebrew, Thai, Devanagari, Bengali, Tamil, Armenian, Georgian, Khmer, Lao --
+# with their UI and Looped cuts; and Symbols, Symbols2 and Math. CJK is not in this package at all
+# (noto-fonts-cjk), and the emoji font is its own package, so neither is touched here.
+#
+# REMOVED: the other 475 files, 81M raw, ~38M compressed. Note the extglob: the outer `!(...)` is
+# a NEGATED match, so this row means "every noto font except these families". `NotoSans-*` does
+# not match `NotoSansDisplay-*`, which is how the Display variants of the kept families go too.
+# To bring a script back, add its family prefix to the second alternation.
+# ------------------------------------------------------------------------------------------
+glob usr/share/fonts/noto/!(@(NotoSans|NotoSerif|NotoSansMono)-*|@(NotoSansArabic|NotoNaskhArabic|NotoKufiArabic|NotoSansHebrew|NotoSansThai|NotoSansDevanagari|NotoSansBengali|NotoSansTamil|NotoSansArmenian|NotoSansGeorgian|NotoSansKhmer|NotoSansLao|NotoSansSymbols|NotoSansMath)*)
