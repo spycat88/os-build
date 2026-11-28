@@ -2,7 +2,7 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: retroforge <retroforge@invalid>
 Date: Sat, 28 Nov 2026 12:00:00 +0100
 Subject: [PATCH] feat(DisksMenu): only /home's partition, and the SD card on
- an internal install
+ an internal install, which it formats
 
 The Disks settings menu listed udisks2's "unprotected" devices: every
 disk but the one holding /home, each once per partition with no
@@ -11,46 +11,57 @@ partitions (super, vbmeta, xbl, ...) and the disk RetroForge keeps its
 data on was missing. It now reads /proc/self/mountinfo (shown_disks.gd)
 and shows the disk holding /home with that partition alone (on the
 internal storage or on the SD card booted from), and, when /home is not
-on an SD card, the SD card with its mounted partitions. The mount table
-is read each time the menu is shown, and each second while it is: an SD
-card is mounted after udisks2 reports it, and again after a format,
-with no udisks2 signal.
+on an SD card, the SD card with its mounted partitions, or alone when
+nothing on it is mounted (a new card, NTFS, a damaged table). The mount
+table is read each time the menu is shown, and each second while it is:
+an SD card is mounted after udisks2 reports it, and again after a
+format, with no udisks2 signal.
 
 A partition card shows the partition's main mount point alone, the
 first place its whole filesystem is mounted: udisks2 lists the bind
 mounts too, and /home's partition is also bound at /opt, /root, /srv,
-/var/cache/pacman, /var/log, ... (an SD card at /run/retroforge/sdcard).
-Its size is the filesystem's free space of its size, from df, and a
-drive card's the disk's size from sysfs, both in binary units
-("205.9 GiB free of 206.6 GiB") as df -h and lsblk show them: udisks2's
-decimal units made /home's 206.6 GiB read "221.87 GB".
+/var/cache/pacman, /var/log, ... Its size is the filesystem's free
+space of its size, from df, and a drive card's the disk's size from
+sysfs, both in binary units ("205.9 GiB free of 206.6 GiB") as df -h
+and lsblk show them: udisks2's decimal units made /home's 206.6 GiB
+read "221.87 GB".
+
+That SD card gets Format SD Card under its name and size; no other disk
+has it, and neither does the card a card boot runs from (it holds
+/home). It asks first, Cancel focused, then runs
+retroforge-format-sdcard --exfat: the card is unmounted, every partition
+deleted, one exFAT partition labelled RETROFORGE written, and the card
+mounted again with roms/ and its system folders. The menu does not
+rebuild the cards while it runs, then shows the card again, focused on
+its button.
 ---
- core/systems/disks/shown_disks.gd               | 100 ++++++++++++++++++++++++
- core/ui/card_ui/settings/disks_settings_menu.gd |  74 ++++++++++--------
- core/ui/components/drive_card.gd                |  18 ++++-
- core/ui/components/partition_card.gd            |  14 +++-
- 4 files changed, 167 insertions(+), 39 deletions(-)
+ core/systems/disks/shown_disks.gd             | 122 +++++++++++++++++
+ .../card_ui/settings/disks_settings_menu.gd   | 128 +++++++++++++-----
+ core/ui/components/drive_card.gd              |  32 ++++-
+ core/ui/components/partition_card.gd          |  14 +-
+ 4 files changed, 255 insertions(+), 41 deletions(-)
+ create mode 100644 core/systems/disks/shown_disks.gd
 
 diff --git a/core/systems/disks/shown_disks.gd b/core/systems/disks/shown_disks.gd
 new file mode 100644
-index 0000000..7064d15
+index 0000000..da2a339
 --- /dev/null
 +++ b/core/systems/disks/shown_disks.gd
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,122 @@
 +extends RefCounted
 +
 +## Which disks and partitions the Disks settings menu shows: the partition mounted at /home on its
 +## disk, and, when /home is not on an SD card (an internal install), the SD card's mounted
-+## partitions. The rest of a handheld's internal storage is the vendor's (super, vbmeta, xbl, ...:
-+## ~85 partitions), nothing a player manages there. Read from the mount table and sysfs; `sys` and
-+## `dev` stand for /sys and /dev.
++## partitions, or the card alone when nothing on it is mounted. The rest of a handheld's internal
++## storage is the vendor's (super, vbmeta, xbl, ...: ~85 partitions), nothing a player manages there.
++## Read from the mount table and sysfs; `sys` and `dev` stand for /sys and /dev.
 +
 +
 +## The partitions to show with their main mount points, by disk, as kernel names
 +## ({"sda": {"sda17": "/home"}}), the disk holding /home first; empty when nothing is mounted at
 +## /home. `mountinfo` is the text of /proc/self/mountinfo. A partition's main mount point is the
 +## first place its whole filesystem is mounted: udisks2 lists its bind mounts too (/home's
-+## partition is also at /opt, /root, /var/log, ..., an SD card at /run/retroforge/sdcard).
++## partition is also at /opt, /root, /var/log, ...).
 +static func partitions(mountinfo: String, sys := "/sys", dev := "/dev") -> Dictionary:
 +	var mounts := {}
 +	var home := ""
@@ -84,7 +95,29 @@ index 0000000..7064d15
 +		if disk not in shown:
 +			shown[disk] = {}
 +		shown[disk][partition] = mounts[partition]
++	# A card with nothing on it mounted too, with no partitions: a new card, or one the automounter
++	# leaves alone (NTFS, a damaged table), shown so that it can be formatted here.
++	for disk in sd_cards(sys):
++		if disk != home_disk and disk not in shown:
++			shown[disk] = {}
 +	return shown
++
++
++## The SD cards in the device, as kernel names (mmcblk1), sorted. An empty slot has no block device.
++static func sd_cards(sys := "/sys") -> Array:
++	var cards := []
++	for disk in DirAccess.get_directories_at(sys + "/block"):
++		if is_sd_card(disk, sys):
++			cards.append(disk)
++	cards.sort()
++	return cards
++
++
++## Whether a drive card's disk is an SD card RetroForge may format: an SD card, and not the one
++## holding /home, the disk the system runs from on a card boot. `partitions` is the card's
++## ({partition: main mount point}).
++static func formattable(disk: String, partitions: Dictionary, sys := "/sys") -> bool:
++	return is_sd_card(disk, sys) and "/home" not in partitions.values()
 +
 +
 +## "205.9 GiB free of 206.6 GiB" for the filesystem mounted at `mount`, in the binary units
@@ -138,21 +171,28 @@ index 0000000..7064d15
 +		data.append_array(file.get_buffer(4096))
 +	return data.get_string_from_utf8()
 diff --git a/core/ui/card_ui/settings/disks_settings_menu.gd b/core/ui/card_ui/settings/disks_settings_menu.gd
-index 9dfef94..6b17a80 100644
+index 9dfef94..e9d8a4c 100644
 --- a/core/ui/card_ui/settings/disks_settings_menu.gd
 +++ b/core/ui/card_ui/settings/disks_settings_menu.gd
-@@ -4,6 +4,10 @@ var udisks2 := load("res://core/systems/disks/disk_manager.tres") as UDisks2Inst
+@@ -2,8 +2,17 @@ extends ScrollContainer
+ 
+ var udisks2 := load("res://core/systems/disks/disk_manager.tres") as UDisks2Instance
  var steam_disks := load("res://core/systems/disks/steam_removable_media_manager.tres") as SteamRemovableMediaManager
++var notification_manager := load("res://core/global/notification_manager.tres") as NotificationManager
  
  const drive_card_scene: PackedScene = preload("res://core/ui/components/drive_card.tscn")
 +const ShownDisks := preload("res://core/systems/disks/shown_disks.gd")
 +## How often the mount table is read while the menu is shown, in seconds: an SD card is mounted
 +## after udisks2 reports it, and again after a format here, with no udisks2 signal either time.
 +const MOUNTS_POLL_INTERVAL := 1.0
++## Formats the SD card the system does not run from (lib-storage's storage_target_sd) through
++## pkexec: one exFAT partition labelled RETROFORGE, mounted again with roms/ and its system folders.
++const FORMAT_TOOL := "/usr/bin/retroforge-format-sdcard"
++const FORMAT_ARGS: Array[String] = ["--exfat", "--skip-validation", "--label", "RETROFORGE"]
  
  var logger := Log.get_logger("DisksMenu", Log.LEVEL.INFO)
  
-@@ -11,10 +15,9 @@ var logger := Log.get_logger("DisksMenu", Log.LEVEL.INFO)
+@@ -11,10 +20,11 @@ var logger := Log.get_logger("DisksMenu", Log.LEVEL.INFO)
  @onready var focus_group: FocusGroup = $%FocusGroup
  @onready var no_drive_label: Label = $%NoDisksLabel
  
@@ -163,10 +203,12 @@ index 9dfef94..6b17a80 100644
 +## The partitions the cards were built for (ShownDisks.partitions()).
 +var _shown := {}
 +var _mounts_timer := Timer.new()
++## While a format runs the cards are not rebuilt: the card is unmounted and mounted again under it.
++var _formatting := false
  
  
  # Called when the node enters the scene tree for the first time.
-@@ -22,26 +25,28 @@ func _ready():
+@@ -22,26 +32,30 @@ func _ready():
  	if not udisks2.is_running():
  		return
  
@@ -203,6 +245,8 @@ index 9dfef94..6b17a80 100644
 -func _on_drives_updated(devices: Array[BlockDevice]) -> void:
 -	_stale = false
 +	_mounts_timer.start()
++	if _formatting:
++		return
 +	var shown := ShownDisks.partitions(ShownDisks.read_file("/proc/self/mountinfo"))
 +	if not on_show and shown == _shown:
 +		return
@@ -210,7 +254,7 @@ index 9dfef94..6b17a80 100644
  	logger.debug("Got updated drives")
  
  	# Clear the current grid of items
-@@ -52,28 +57,25 @@ func _on_drives_updated(devices: Array[BlockDevice]) -> void:
+@@ -52,29 +66,27 @@ func _on_drives_updated(devices: Array[BlockDevice]) -> void:
  		container.remove_child(child)
  		child.queue_free()
  
@@ -249,9 +293,11 @@ index 9dfef94..6b17a80 100644
 -		drive_card.setup(drive)
 +		drive_card.setup(drive, partitions)
  		drive_card.visible = true
++		drive_card.format_rom_card.connect(_format_rom_card)
  
  		# Set up focus
-@@ -82,3 +84,7 @@ func _on_drives_updated(devices: Array[BlockDevice]) -> void:
+ 		var drive_focus: FocusGroup = drive_card.drive_focus_group
+@@ -82,3 +94,51 @@ func _on_drives_updated(devices: Array[BlockDevice]) -> void:
  			last_focus.focus_neighbor_bottom = drive_focus
  			drive_focus.focus_neighbor_top = last_focus
  		last_focus = drive_focus
@@ -259,8 +305,52 @@ index 9dfef94..6b17a80 100644
 +	# Show a label if no drives are available
 +	no_drive_label.visible = last_focus == null
 +	container.visible = last_focus != null
++
++
++## Confirms, then formats the SD card and shows it again: its new size and free space, focused on
++## its Format button as before.
++func _format_rom_card(card: DriveCard) -> void:
++	if _formatting:
++		return
++	var dialog := get_tree().get_first_node_in_group("dialog") as Dialog
++	if not dialog:  # never erase a card unconfirmed
++		logger.warn("No dialog to confirm the format with")
++		return
++	var disk := card.device_path
++	var msg := "WARNING: Everything on the SD card (" + disk + ", " + card.drive_size_label.text + \
++		") will be erased. It is formatted as exFAT with a roms folder. This cannot be undone. " + \
++		"Do you wish to continue?"
++	# Cancel first, as upstream's format: the confirm button takes the focus
++	dialog.open(card.format_button, msg, "Cancel", "Format")
++	if await dialog.choice_selected:
++		return
++	if _formatting or not is_instance_valid(card):
++		return
++
++	_formatting = true
++	card.format_button.text = "Formatting..."
++	card.format_button.disabled = true
++	notification_manager.show(Notification.new("Formatting the SD card"))
++	logger.info("Formatting the SD card", disk)
++	var cmd := Command.create(FORMAT_TOOL, FORMAT_ARGS)
++	cmd.timeout = 600.0
++	var code := -1
++	if cmd.execute() == OK:
++		code = await cmd.finished as int
++	_formatting = false
++
++	if code == 0:
++		logger.info("Formatted the SD card", disk)
++		notification_manager.show(Notification.new("SD card formatted"))
++	else:
++		logger.warn(FORMAT_TOOL + " exited " + str(code) + ": " + cmd.stderr)
++		notification_manager.show(Notification.new("Failed to format the SD card"))
++	_refresh()
++	for child in container.get_children():
++		if child is DriveCard and child.device_path == disk and child.format_button.visible:
++			child.format_button.grab_focus.call_deferred()
 diff --git a/core/ui/components/drive_card.gd b/core/ui/components/drive_card.gd
-index 7bca717..b5b2685 100644
+index 7bca717..cab0a91 100644
 --- a/core/ui/components/drive_card.gd
 +++ b/core/ui/components/drive_card.gd
 @@ -5,6 +5,7 @@ var steam_disks := load("res://core/systems/disks/steam_removable_media_manager.
@@ -280,7 +370,17 @@ index 7bca717..b5b2685 100644
  var highlight_tween: Tween
  
  signal pressed
-@@ -36,16 +39,22 @@ var logger: CustomLogger
+@@ -21,6 +24,9 @@ signal button_down
+ signal nonchild_focused
+ signal format_drive(device: BlockDevice)
+ signal format_sd_card
++## Format pressed on an SD card RetroForge may format (ShownDisks.formattable()): the Disks menu
++## confirms and formats it, as the card is rebuilt under it while it is unmounted and mounted again.
++signal format_rom_card(card: DriveCard)
+ signal init_partition(device: PartitionDevice)
+ 
+ @onready var drive_name_label: Label = $%DriveName
+@@ -36,24 +42,37 @@ var logger: CustomLogger
  var log_level:= Log.LEVEL.INFO
  
  
@@ -305,7 +405,24 @@ index 7bca717..b5b2685 100644
  	_set_icon()
  	_populate_partitions()
  
-@@ -176,6 +185,9 @@ func _populate_partitions() -> void:
++	# RetroForge's own Format, under an SD card the system does not run from, and on no other disk
++	var rom_card := ShownDisks.formattable(device_path.get_file(), shown_partitions)
++	if rom_card:
++		format_button.text = "Format SD Card"
++		format_button.pressed.connect(func() -> void: format_rom_card.emit(self))
++		format_button.visible = true
++
+ 	# Setup SteamRemovableMedia interfaces
+-	if steam_disks.format_capable:
++	if not rom_card and steam_disks.format_capable:
+ 		format_button.pressed.connect(_srm_format_drive)
+ 		format_button.visible = true
+-	if not steam_disks.format_capable && steam_disks.format_sd_capable && self.device_path == steam_disks.SDCARD_PATH:
++	if not rom_card and not steam_disks.format_capable && steam_disks.format_sd_capable && self.device_path == steam_disks.SDCARD_PATH:
+ 		format_button.pressed.connect(_srm_format_sd_card)
+ 		format_button.pressed.disconnect(_srm_format_drive)
+ 		format_button.visible = true
+@@ -176,6 +195,9 @@ func _populate_partitions() -> void:
  	var last_focus: FocusGroup
  	for partition in self.block_device.get_partitions():
  
@@ -315,7 +432,7 @@ index 7bca717..b5b2685 100644
  		# Ignore loop devices
  		if partition.partition_name.contains("/dev/loop"):
  			continue
-@@ -183,7 +195,7 @@ func _populate_partitions() -> void:
+@@ -183,7 +205,7 @@ func _populate_partitions() -> void:
  		logger.debug("Drive has partition to set up:", partition.dbus_path)
  		var partition_card := partition_card_scene.instantiate() as PartitionCard
  		partitions_container.add_child(partition_card)

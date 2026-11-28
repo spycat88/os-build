@@ -36,6 +36,9 @@
 #     and sysfs. /home's partition alone on its disk, and an internal install's mounted SD card; any
 #     more is the vendor's ~85 internal partitions it listed before (Air X), any less hides the disk
 #     RetroForge keeps its data on.
+#     Its Format SD Card: which disk gets it (ShownDisks.formattable()). An internal install's SD
+#     card, listed even with nothing on it mounted (a new or NTFS card); never /home's disk, which on
+#     a card boot is the card the system runs from.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -749,6 +752,18 @@ else
     && grep -q '^+		_mounts_timer.stop()$' "$P0066" && grep -q '^+	_mounts_timer.start()$' "$P0066" \
     && ok "and while it is shown, so a card mounted then (inserted, or formatted here) appears" \
     || bad "a card mounted while the menu is shown stays missing until it is shown again"
+  # The button is the drive card's own, shown under the card ShownDisks says may be formatted,
+  # and the menu runs the format (the card is rebuilt under it), confirmed first, not rebuilt meanwhile.
+  grep -q '^+	var rom_card := ShownDisks.formattable(device_path.get_file(), shown_partitions)$' "$P0066" \
+    && grep -q '^+	if not rom_card and steam_disks.format_capable:$' "$P0066" \
+    && ok "Format SD Card shows on the card ShownDisks.formattable() names, and on no other disk" \
+    || bad "the Format button is not tied to ShownDisks.formattable()"
+  grep -q '^+		drive_card.format_rom_card.connect(_format_rom_card)$' "$P0066" \
+    && grep -q '^+	if await dialog.choice_selected:$' "$P0066" \
+    && grep -qF '+const FORMAT_ARGS: Array[String] = ["--exfat", "--skip-validation", "--label", "RETROFORGE"]' "$P0066" \
+    && ok "the menu confirms, then runs retroforge-format-sdcard --exfat" || bad "the format is not confirmed or not run as exFAT"
+  grep -q '^+	if _formatting:$' "$P0066" && grep -q '^+	_formatting = false$' "$P0066" \
+    && ok "and does not rebuild the cards while the card is unmounted under it" || bad "the cards are rebuilt mid-format"
 
   # Fake /sys and /dev. part <disk> <partition> <host path>: a partition in sysfs, its class/block link
   # relative like the kernel's. disk <disk> [SD|MMC]: a disk, with the MMC core's type for mmcblk.
@@ -811,7 +826,9 @@ func _init() -> void:
 		{"sda": {"sda17": "/home"}, "mmcblk1": {"mmcblk1p1": "/run/media/player/GAMES"}})
 	check("the order is /home's disk first whatever the mount order",
 		shown(["/dev/mmcblk1p1 /run/media/player/GAMES exfat"] + ufs).keys(), ["sda", "mmcblk1"])
-	check("with no SD card mounted: /home's alone", shown(ufs), {"sda": {"sda17": "/home"}})
+	# A card in the slot with nothing on it mounted is listed too, alone, so it can be formatted.
+	check("an SD card with nothing on it mounted: listed with no partitions", shown(ufs),
+		{"sda": {"sda17": "/home"}, "mmcblk1": {}})
 	check("each of an SD card's mounted partitions, once",
 		shown(ufs + ["/dev/mmcblk1p1 /run/media/player/A ext4", "/dev/mmcblk1p2 /run/media/player/B ext4"]),
 		{"sda": {"sda17": "/home"}, "mmcblk1": {"mmcblk1p1": "/run/media/player/A", "mmcblk1p2": "/run/media/player/B"}})
@@ -820,7 +837,7 @@ func _init() -> void:
 		shown(common + ["/dev/mmcblk0p70 /home ext4", "/dev/mmcblk1p1 /run/media/player/GAMES exfat"]),
 		{"mmcblk0": {"mmcblk0p70": "/home"}, "mmcblk1": {"mmcblk1p1": "/run/media/player/GAMES"}})
 	check("/home mounted through a /dev/disk link", shown(["/dev/disk/by-partlabel/retroforge-home /home ext4"]),
-		{"sda": {"sda17": "/home"}})
+		{"sda": {"sda17": "/home"}, "mmcblk1": {}})
 	check("nothing at /home: nothing", shown(common + ["/dev/mmcblk1p1 /run/media/player/GAMES exfat"]), {})
 	check("a whole disk at /home is no partition: nothing", shown(["/dev/sde /home ext4"]), {})
 	check("an empty mount table: nothing", ShownDisks.partitions("", SYS, DEV), {})
@@ -830,6 +847,13 @@ func _init() -> void:
 	check("is_sd_card: a card", ShownDisks.is_sd_card("mmcblk1", SYS), true)
 	check("is_sd_card: not an eMMC", ShownDisks.is_sd_card("mmcblk0", SYS), false)
 	check("is_sd_card: not UFS", ShownDisks.is_sd_card("sda", SYS), false)
+	check("sd_cards: the card, not the eMMC or UFS", ShownDisks.sd_cards(SYS), ["mmcblk1"])
+	check("sd_cards: none without sysfs", ShownDisks.sd_cards(SYS + "/none"), [])
+	check("formattable: an internal install's card", ShownDisks.formattable("mmcblk1", {"x": "/run/media/player/GAMES"}, SYS), true)
+	check("formattable: a card with nothing mounted", ShownDisks.formattable("mmcblk1", {}, SYS), true)
+	check("formattable: not the card a card boot runs from", ShownDisks.formattable("mmcblk1", {"x": "/home"}, SYS), false)
+	check("formattable: not the eMMC", ShownDisks.formattable("mmcblk0", {}, SYS), false)
+	check("formattable: not UFS", ShownDisks.formattable("sda", {"x": "/home"}, SYS), false)
 	# /proc/self/mountinfo on an internal install: /home's partition, then its offload binds (of its
 	# directories), a card at a path with a space, then the share's bind of it.
 	var info := "\n".join([

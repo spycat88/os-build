@@ -356,6 +356,10 @@
 #         partition shows its main mount point alone (/home, not its /opt, /root, /var/log binds),
 #         and its free space of its size while mounted, in binary units as df -h shows them (and a
 #         drive its size, as lsblk): udisks2's decimal units read /home's 206.6 GiB as "221.87 GB".
+#         That SD card (and one with nothing on it mounted, so a new or NTFS card) gets Format SD
+#         Card under its name and size, on no other disk and not on the card a card boot runs from:
+#         it asks first, Cancel focused, then runs retroforge-format-sdcard --exfat (one exFAT
+#         partition labelled RETROFORGE, mounted again with roms/ and its system folders).
 #
 # 0020, 0028 and 0044 fixed the patch they follow and were folded into it (0017, 0026, 0019) on
 # 2026-11-11; their numbers stay unused so the others keep theirs.
