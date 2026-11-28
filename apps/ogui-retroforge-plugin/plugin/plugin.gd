@@ -96,7 +96,7 @@ func _ready() -> void:
 	add_boxart(art)
 	library_manager.library_loaded.connect(_on_library_loaded)
 	logger.info("ROM library registered: %s" % library_manager.has_library(LIBRARY_ID))
-	_watch = load(plugin_base.path_join("rom_watch.gd")).new().setup(roms.roms_dir(), roms.SYSTEMS.keys(), roms.dir_markers(), roms.sd_mounts_dir())
+	_watch = load(plugin_base.path_join("rom_watch.gd")).new().setup(roms.roms_dir(), roms.SYSTEMS.keys(), roms.dir_markers(), roms.sd_card_dir())
 	_steam_watch = load(plugin_base.path_join("steam_watch.gd")).new().watch_steam(steam.steam_root())
 	_rescan_timer = Timer.new()
 	_rescan_timer.wait_time = RESCAN_INTERVAL

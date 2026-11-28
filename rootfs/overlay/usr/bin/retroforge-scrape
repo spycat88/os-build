@@ -59,7 +59,7 @@
 # goes back in.
 #
 # TEST SEAMS (tests/test-scrape.sh runs this file): RETROFORGE_CURL, RETROFORGE_ROMS_DIR,
-# RETROFORGE_SD_MOUNTS, RETROFORGE_MEDIA_DIR, RETROFORGE_SCRAPER_SYSTEMS, RETROFORGE_SCRAPER_DEVID_FILE, HOME.
+# RETROFORGE_SD_CARD, RETROFORGE_MEDIA_DIR, RETROFORGE_SCRAPER_SYSTEMS, RETROFORGE_SCRAPER_DEVID_FILE, HOME.
 import errno
 import fcntl
 import hashlib
@@ -80,10 +80,9 @@ EXIT_OK, EXIT_USAGE, EXIT_NET, EXIT_LOCAL, EXIT_QUOTA, EXIT_LOGIN, EXIT_CLOSED, 
 CURL = os.environ.get("RETROFORGE_CURL", "curl")
 HOME = os.path.expanduser("~")
 ROMS_DIR = os.environ.get("RETROFORGE_ROMS_DIR", os.path.join(HOME, "roms"))
-# Where udisks mounts the player's SD cards (usr/lib/retroforge/storage/automount.sh). A card's
-# roms/<system>/ folders hold games too: the plugin's rom_roots.gd, the same rule, kept in step.
-SD_MOUNTS = os.environ.get("RETROFORGE_SD_MOUNTS") or os.path.join(
-    "/run/media", os.environ.get("USER") or os.path.basename(HOME))
+# Where the SD card is mounted (usr/lib/retroforge/storage/automount.sh). Its roms/<system>/ folders
+# hold games too: the plugin's rom_roots.gd, the same rule, kept in step.
+SD_CARD = os.environ.get("RETROFORGE_SD_CARD") or "/run/retroforge/sdcard"
 CARD_ROMS = "roms"
 CARD_SKIP = ("ports",)  # rom_roots.gd CARD_SKIP: a port only runs from ~/roms/ports
 MEDIA_DIR = os.environ.get("RETROFORGE_MEDIA_DIR", os.path.join(HOME, ".local/share/retroforge/media"))
@@ -342,16 +341,11 @@ def utf8(name, system):
 
 
 def rom_roots():
-    """[(root, on a card)]: ROMS_DIR, then the roms folder of each card mounted for the player."""
+    """[(root, on a card)]: ROMS_DIR, then the SD card's roms folder while the card is in."""
     roots = [(ROMS_DIR, False)]
-    try:
-        mounts = sorted(n for n in os.listdir(SD_MOUNTS) if not n.startswith("."))
-    except OSError:
-        mounts = []
-    for name in mounts:
-        path = os.path.join(SD_MOUNTS, name, CARD_ROMS)
-        if os.path.isdir(path):
-            roots.append((path, True))
+    path = os.path.join(SD_CARD, CARD_ROMS)
+    if os.path.isdir(path):
+        roots.append((path, True))
     return roots
 
 

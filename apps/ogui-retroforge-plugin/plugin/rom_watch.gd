@@ -28,7 +28,7 @@ const GameDirs := preload("game_dirs.gd")
 const RomRoots := preload("rom_roots.gd")
 
 var roms_dir: String
-var mounts_dir: String  # where the player's SD cards are mounted ("" = none)
+var card_dir: String  # where the SD card is mounted ("" = none)
 var systems: Array
 var dir_markers: Dictionary  # system -> marker files of its game folders (game_dirs.gd)
 
@@ -38,9 +38,9 @@ var _due = null  # snapshot a due poll reported: what our own reload is about to
 
 
 ## No _init: tests/test-plugin.sh forbids it in plugin scripts. Returns self: RomWatch.new().setup(..).
-func setup(roms_path: String, system_ids: Array, game_dir_markers: Dictionary = {}, sd_mounts: String = "") -> RefCounted:
+func setup(roms_path: String, system_ids: Array, game_dir_markers: Dictionary = {}, sd_card: String = "") -> RefCounted:
 	roms_dir = roms_path
-	mounts_dir = sd_mounts
+	card_dir = sd_card
 	systems = system_ids
 	dir_markers = game_dir_markers
 	return self
@@ -50,7 +50,7 @@ func setup(roms_path: String, system_ids: Array, game_dir_markers: Dictionary = 
 ## mtime", plus each game folder as "root/system/name/ size mtime" of its marker file, sorted.
 func snapshot() -> PackedStringArray:
 	var lines := PackedStringArray()
-	for root in RomRoots.list(roms_dir, mounts_dir):
+	for root in RomRoots.list(roms_dir, card_dir):
 		for system in systems:
 			if not RomRoots.reads(root, system):
 				continue

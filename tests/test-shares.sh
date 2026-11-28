@@ -53,21 +53,24 @@ PRIVATE="$OV/usr/lib/tmpfiles.d/retroforge-home-private.conf"
 grep -qE '^z[[:space:]]+/home/player[[:space:]]+0700[[:space:]]+player[[:space:]]+player' "$PRIVATE" 2>/dev/null \
   && ok "the home is made the player's alone (0700) at every boot" || bad "no tmpfiles line makes /home/player 0700"
 [ "$(shares | sort | tr '\n' ' ')" = "bios roms saves sdcard states " ] && ok "exactly five shares: bios roms saves sdcard states" || bad "shares are: $(shares | tr '\n' ' ')"
-# [sdcard]: the card itself, bind-mounted at a fixed path by automount.sh while it is in. Nothing may
-# make that folder at boot: with no card the share must not open (HW 2026-11-26: the mount base was
-# shared, and folders made in it went to /run instead of the card).
-[ "$(val sdcard path)" = /run/retroforge/sdcard ] && ok "[sdcard] serves the card's bind mount, /run/retroforge/sdcard" || bad "[sdcard] path is '$(val sdcard path)'"
+# [sdcard]: the card itself, mounted once at a fixed path by automount.sh while it is in (a udisks
+# mount plus a bind of it here until 2026-11-28: two mounts of one card). Nothing may make that
+# folder at boot: with no card the share must not open (HW 2026-11-26: the mount base was shared,
+# and folders made in it went to /run instead of the card).
+[ "$(val sdcard path)" = /run/retroforge/sdcard ] && ok "[sdcard] serves the card's mount, /run/retroforge/sdcard" || bad "[sdcard] path is '$(val sdcard path)'"
 [ "$(val sdcard 'guest ok')" = yes ] && [ "$(val sdcard 'read only')" = no ] && ok "[sdcard] guest read-write" || bad "[sdcard] is not guest read-write"
 AUTO="$OV/usr/lib/retroforge/storage/automount.sh"
-grep -q '^SHARE=/run/retroforge/sdcard$' "$AUTO" && ok "automount.sh binds the card at the share's path" || bad "automount.sh does not bind the card at /run/retroforge/sdcard"
-# Bound to the card's device unit, not the udisks mount's: bound to that, systemd unmounted the bind
-# the moment it mounted (HW 2026-11-26).
-grep -q 'src_unit="dev-\$DEVBASE.device ' "$AUTO" && grep -q '^BindsTo=\$src_unit$' "$AUTO" && grep -q '^LazyUnmount=yes$' "$AUTO" \
-  && ok "the bind goes with the card's device and its udisks mount (BindsTo), lazily" || bad "the bind is not bound to the card"
+grep -q '^SHARE=/run/retroforge/sdcard$' "$AUTO" && grep -q '^Where=\$SHARE$' "$AUTO" && grep -q '^What=\$DEVICE$' "$AUTO" \
+  && ok "automount.sh mounts the card itself at the share's path" || bad "automount.sh does not mount the card at /run/retroforge/sdcard"
+grep -q 'busctl\|Filesystem Mount\|Options=bind' "$AUTO" \
+  && bad "the card is still mounted through udisks (or bound): two mounts of one card" || ok "and only there: no udisks mount, no bind"
+# Bound to the card's device unit, so pulling the card out unmounts it, lazily (an SMB client holds it).
+grep -q '^BindsTo=dev-\$DEVBASE.device$' "$AUTO" && grep -q '^LazyUnmount=yes$' "$AUTO" \
+  && ok "the mount goes with the card's device (BindsTo), lazily" || bad "the mount is not bound to the card"
 # retroforge-automount@.service runs its ExecStop (the remove path) right after the add: the remove
-# path may only take the bind down for a card that is really gone (HW 2026-11-26).
+# path may only take the mount down for a card that is really gone (HW 2026-11-26).
 grep -q '^    if \[ ! -b "\$DEVICE" \] && ' "$AUTO" \
-  && ok "the remove path leaves the bind of a card still in alone" || bad "the remove path unmounts the share of a card still in"
+  && ok "the remove path leaves the mount of a card still in alone" || bad "the remove path unmounts a card still in"
 grep -rqs 'retroforge/sdcard' "$OV/usr/lib/tmpfiles.d" && bad "tmpfiles makes the share folder: the share opens with no card" \
   || ok "nothing makes the share folder at boot"
 for s in $(shares | grep -vx sdcard); do

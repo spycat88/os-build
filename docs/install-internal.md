@@ -140,7 +140,7 @@ On an internal install the card slot is free, and a card in it is a second ROM l
   read-only.
 - **Settings > Disks** lists the card under /home's disk, even with nothing on it mounted (a new or
   NTFS card), and **Format SD Card** under its name and size (OGUI patch 0066; never on the card a
-  card boot runs from). It asks first, then takes the share down, unmounts the card, deletes every
+  card boot runs from). It asks first, then unmounts the card (the share with it), deletes every
   partition, writes one exFAT partition (MBR, label `RETROFORGE`) and mounts it again with `roms/`
   and the system folders (`retroforge-format-sdcard --exfat`, through polkit: only from the device's
   own screen).
@@ -154,9 +154,10 @@ On an internal install the card slot is free, and a card in it is a second ROM l
 - **Art and emulators.** `retroforge-scrape` scrapes the card's ROMs into the same art folder, and the
   emulators start a card's ROM by its path like any other. The emulators' own game lists (Open from
   Main menu > Emulators) still only show `~/roms`.
-- **Network share.** `[sdcard]` (`smb://retroforge.local/sdcard`) is the card itself: `automount.sh`
-  bind-mounts it at `/run/retroforge/sdcard` and the bind goes when the card is unmounted or pulled
-  out. With no card the share cannot be opened. A client that was connected when a card went in
+- **Where it is mounted.** At `/run/retroforge/sdcard`, once (`automount.sh`, a runtime systemd mount
+  unit bound to the card), and unmounted when the card is pulled out. The library, the scraper, the
+  launcher and the share all read it there.
+- **Network share.** `[sdcard]` (`smb://retroforge.local/sdcard`) is the card itself, that mount. With no card the share cannot be opened. A client that was connected when a card went in
   should reconnect.
 
 The card that RetroForge itself runs from is never mounted, so none of this happens on a card boot.

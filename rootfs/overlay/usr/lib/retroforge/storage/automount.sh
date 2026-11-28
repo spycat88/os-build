@@ -16,10 +16,12 @@
 # internally-installed device: card in, udisksd answering, nothing under /run/media and nothing in
 # Settings > Storage.
 #
-# IT MOUNTS THROUGH UDISKS2 RATHER THAN CALLING mount(8), and that is not ceremony. udisks owns the
-# mountpoint namespace the client reads (/run/media/<user>/<label>), applies the filesystem-specific
-# option whitelist, and — via as-user — makes the mount belong to the session user rather than to
-# root. A hand-rolled mount lands somewhere the client is not looking, with the wrong owner.
+# ONE MOUNT, AT /run/retroforge/sdcard, through a runtime systemd mount unit. It used to go through
+# udisks2, which mounts at /run/media/<user>/<label> (a path that changes with every card), plus a
+# bind of that at /run/retroforge/sdcard for the [sdcard] network share: one card, two mounts
+# (asked for 2026-11-28: one, at the share's path). Everything that reads the card uses this path:
+# the share, the plugin's rom_roots.gd, retroforge-scrape and retroforge-launch. udisks2 still sees
+# the mount in the mount table, and OpenGamepadUI's Disks menu reads it from there (patch 0066).
 #
 # THE SESSION USER IS RESOLVED FROM uid 1000, not from `id -u player`. The name is ours to choose and
 # the id is pinned in sysusers.d; a udev-triggered unit that dies because a name changed is a card
@@ -40,16 +42,16 @@ log() { printf '%s: %s\n' "$PROG" "$*" >&2; }
 
 [ -n "$ACTION" ] && [ -n "$DEVBASE" ] || { log "usage: $PROG add|remove <partition>"; exit 22; }
 
-# The [sdcard] network share (etc/ksmbd/ksmbd.conf) serves this path, and it is the card's own root:
-# a bind mount of the udisks mount (below). ksmbd resolves a share's path when a client connects, so
-# with no card there is no folder and the share cannot be opened at all.
+# Where the card is mounted: the [sdcard] network share's path (etc/ksmbd/ksmbd.conf) and the
+# library's (rom_roots.gd). ksmbd resolves a share's path when a client connects, so with no card
+# there is no folder and the share cannot be opened at all.
 SHARE=/run/retroforge/sdcard
 SHARE_UNIT=run-retroforge-sdcard.mount
 
-# --- remove: let udisks tidy up, then drop our compatibility symlink ------------------------------
+# --- remove: the mount goes with the card ----------------------------------------------------------
 if [ "$ACTION" = remove ]; then
-    # The share's bind mount goes with the card. Its unit is BindsTo= the card and stops on its own;
-    # this is a fallback, and ONLY FOR A CARD THAT IS GONE. retroforge-automount@.service is a
+    # The card's mount unit is BindsTo= the card and stops on its own; this is a fallback, and ONLY
+    # FOR A CARD THAT IS GONE. retroforge-automount@.service is a
     # oneshot without RemainAfterExit, so its ExecStop (this path) runs the moment the add path
     # finishes, with the card still in: the first two versions of the share tore their own bind
     # down here every time (HW 2026-11-26, "Mounted" then "Unmounting" in the same second).
@@ -58,9 +60,6 @@ if [ "$ACTION" = remove ]; then
         systemctl stop "$SHARE_UNIT" 2>/dev/null || umount -l "$SHARE" 2>/dev/null || true
     fi
     [ -b "$DEVICE" ] || mountpoint -q "$SHARE" 2>/dev/null || rmdir "$SHARE" 2>/dev/null || true
-    for link in /run/media/"$DEVBASE" /run/media/retroforge-*; do
-        [ -L "$link" ] && [ ! -e "$link" ] && rm -f "$link"
-    done
     exit 0
 fi
 
@@ -86,8 +85,8 @@ fi
 # Steam for now, so only automount ext4 as that's what Steam will format". That reason does not
 # apply to a ROM card: the library reads <card>/roms/<system>/ (the plugin's rom_roots.gd), the
 # emulators open a ROM by its path, and exFAT is what nearly every ROM card out there is (and what
-# a PC writes without help). udisks gives an exfat/vfat mount uid=/gid= of the as-user on its own,
-# so the player owns every file on it; nothing here needs to set that.
+# a PC writes without help). exfat and vfat have no owners: uid=/gid= below give every file to the
+# player.
 #
 # Anything else (ntfs, btrfs, f2fs, no filesystem) is still left unmounted.
 #
@@ -102,17 +101,6 @@ case "$FSTYPE" in
         exit 0 ;;
 esac
 
-# udisks answers on the system bus and is D-Bus activated, so this call is what starts it — ONCE
-# THERE IS A BUS. The unit is ordered After=dbus.socket for that reason; see its header.
-# as-user is what puts the mount under /run/media/$PLAYER_USER/ and gives the session ownership of it;
-# auth.no_user_interaction because there is no one to ask — this runs from udev, with no session.
-#
-# STDERR IS KEPT, and that is not a detail. This used to fold stderr into the stdout pipe and then
-# sed away everything that was not a mountpoint, so EVERY failure — no bus, no such object, a polkit
-# refusal — arrived in the journal as the single line "udisks refused to mount", which named the
-# wrong culprit for the one failure that actually happened: at cold boot with a card already in the
-# slot, this ran ~8s before dbus-broker was ready and busctl never reached udisks at all
-# (HW-caught 2026-09-03). A reason collected and discarded is worse than no reason.
 # REPAIR BEFORE MOUNTING, and mount read-only if the repair could not finish. `fsck.ext4 -y` returns
 # 0 when the filesystem was clean and 1 when it corrected errors; anything else means it could not
 # be made consistent, and mounting such a card read-write is how a card with a damaged journal
@@ -121,8 +109,8 @@ esac
 # the journal line are the whole answer.
 #
 # PER FILESYSTEM. fsck.ext4 -y, fsck.fat -a (dosfstools) and fsck.exfat -p (exfatprogs) all answer 0
-# for clean and 1 for corrected; anything else mounts read-only. udisks' own exfat default,
-# errors=remount-ro, covers damage found later.
+# for clean and 1 for corrected; anything else mounts read-only. The exfat and vfat mount option
+# errors=remount-ro (below) covers damage found later.
 OPTS="noatime"
 fsck_rc=0
 case "$FSTYPE" in
@@ -145,33 +133,59 @@ else
     fi
 fi
 
-OBJ="/org/freedesktop/UDisks2/block_devices/$DEVBASE"
+# ONE CARD. A second partition, or a second card, is left unmounted rather than taking the path
+# from the first.
+if mountpoint -q "$SHARE" 2>/dev/null; then
+    log "skipping $DEVICE: $SHARE already holds $(findmnt -rn -o SOURCE --mountpoint "$SHARE" | head -n1)"
+    exit 0
+fi
+
+# THE OPTIONS udisks2 USED, which the card has been mounted with all along: nosuid,nodev for media
+# anyone can hand the player; uid/gid and 0022 masks so the player owns every file on a card with no
+# owners; errors=remount-ro, so damage found while mounted makes the card read-only rather than
+# worse; vfat's shortname=mixed,utf8,flush. ext4 keeps its own owners (checked below).
+MOUNT_OPTS="nosuid,nodev,$OPTS"
+case "$FSTYPE" in
+    exfat) MOUNT_OPTS="$MOUNT_OPTS,uid=$PLAYER_UID,gid=$PLAYER_UID,fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro" ;;
+    vfat)  MOUNT_OPTS="$MOUNT_OPTS,uid=$PLAYER_UID,gid=$PLAYER_UID,fmask=0022,dmask=0022,shortname=mixed,utf8,flush,errors=remount-ro" ;;
+esac
+
+# A RUNTIME MOUNT UNIT, not a bare mount(8): BindsTo= the card's device unit, so when the card is
+# pulled out systemd unmounts it at once and nothing keeps a vanished card mounted. (The remove path
+# above must not do it for a card still in: see there.) LazyUnmount, because an SMB client or a game
+# still holding a file would otherwise make that stop fail, and the card is gone either way. The
+# folder is made 0000 before the mount, so if it is ever left behind it can be neither listed nor
+# written; the remove path deletes it. DEVBASE is a kernel name (mmcblk0p1): no character in it
+# needs escaping in a unit name.
+mkdir -p "${SHARE%/*}"
+[ -d "$SHARE" ] || mkdir -m 0000 "$SHARE"
+cat > "/run/systemd/system/$SHARE_UNIT" <<UNIT
+# Written by $0 for $DEVICE: the SD card, the [sdcard] network share (etc/ksmbd/ksmbd.conf).
+[Unit]
+Description=SD card
+BindsTo=dev-$DEVBASE.device
+After=dev-$DEVBASE.device
+
+[Mount]
+What=$DEVICE
+Where=$SHARE
+Type=$FSTYPE
+Options=$MOUNT_OPTS
+LazyUnmount=yes
+UNIT
+
+# STDERR IS KEPT: a failure arrives in the journal with its own reason, never a blanket one (the
+# udisks call this replaces once logged every failure as "udisks refused to mount", HW 2026-09-03).
 err="$(mktemp)"
-
-# ONE CALL, NO RETRY. There was a retry loop here for two days, for failures whose cause I had not
-# looked for: after a format the unit came back "Object does not exist at path …", and once that was
-# retried, "No such interface org.freedesktop.UDisks2.Filesystem on object …". Both were f3probe's
-# doing — it writes across the whole device, and what it leaves behind reads to blkid as a
-# filesystem, so udev starts this unit for a partition that has none. The fix belongs in the
-# formatter, which now zeroes those sectors the moment the probe finishes, exactly as upstream does
-# and for the reason upstream gives. A retry here would only have made that quieter.
-#
-# If a genuine lag ever turns up, it will arrive as a failed unit naming its own reason, which is
-# the point of the message below.
-mountpoint="$(busctl call --timeout=120 \
-    org.freedesktop.UDisks2 "$OBJ" \
-    org.freedesktop.UDisks2.Filesystem Mount 'a{sv}' 3 \
-    as-user s "$PLAYER_USER" \
-    auth.no_user_interaction b true \
-    options s "$OPTS" \
-    2>"$err" | sed -n 's/^s "\(.*\)"$/\1/p')" || true
+mount_rc=0
+{ systemctl daemon-reload && systemctl start "$SHARE_UNIT"; } 2>"$err" || mount_rc=$?
 reason="$(tr -d '\r' < "$err" | tr '\n' ' ')"; rm -f "$err"
-
-if [ -z "$mountpoint" ]; then
-    log "could not mount $DEVICE: ${reason:-no mountpoint returned and no error text}"
+if [ "$mount_rc" != 0 ] || ! mountpoint -q "$SHARE"; then
+    log "could not mount $DEVICE: ${reason:-$SHARE_UNIT did not mount it}"
     exit 1
 fi
-log "mounted $DEVICE at $mountpoint ($OPTS)"
+mountpoint="$SHARE"
+log "mounted $DEVICE at $mountpoint ($MOUNT_OPTS)"
 
 # THE MOUNTPOINT MUST BE WRITABLE BY player, or the card mounts and then nothing can install to it.
 # root_owner= at mkfs time covers cards WE formatted; this covers everything else — a card formatted
@@ -181,17 +195,6 @@ if ! setpriv --clear-groups --reuid "$PLAYER_UID" --regid "$PLAYER_UID" test -w 
     log "$mountpoint is not writable by $PLAYER_USER; opening it up"
     chmod 777 "$mountpoint" 2>/dev/null || log "could not chmod $mountpoint — installs to this card will fail"
 fi
-
-# A COMPATIBILITY SYMLINK UNDER /run/media, which the reference platform also creates and which
-# exists because older tooling and user scripts hardcode the older mount point. Named after the
-# MOUNTPOINT when the filesystem has a label and after the device otherwise, which is upstream's
-# rule; a link named after the device would otherwise shadow the labelled name people actually see.
-if [ -n "$FSTYPE" ] && [ -n "${mountpoint##*/}" ] && [ "$(lsblk -no LABEL "$DEVICE" 2>/dev/null | head -n1)" != "" ]; then
-    link="/run/media/${mountpoint##*/}"
-else
-    link="/run/media/$DEVBASE"
-fi
-[ -d "$link" ] || ln -sfn "$mountpoint" "$link" 2>/dev/null || true
 
 # --- THE ROM FOLDERS ON THE CARD -----------------------------------------------------------------
 # The library reads <card>/roms/<system>/ (the plugin's rom_roots.gd, retroforge-scrape's rom_roots).
@@ -218,49 +221,8 @@ if [[ "$OPTS" == *,rw ]]; then
     fi
 fi
 
-# --- THE [sdcard] NETWORK SHARE ------------------------------------------------------------------
-# The share has to BE the card. It used to be the mount base, /run/media/player, with the card one
-# folder down: a folder made at the top of the share landed in /run (tmpfs), not on the card, and
-# the share opened with no card in (HW-caught 2026-11-26). The udisks path changes with the label,
-# so the card is bind-mounted at the one fixed path the share names.
-#
-# A MOUNT UNIT, not a bare mount --bind: BindsTo= the card's device unit AND the udisks mount's
-# unit, so when the card is pulled out, or unmounted in the UI, systemd takes the bind down with it
-# and nothing keeps the card's filesystem mounted behind udisks' back. (The remove path below the
-# header must not do it for a card still in: see there.) LazyUnmount, because a connected SMB client holds
-# the path and would otherwise make the stop fail. The folder is made 0000 before the mount, so if
-# it is ever left behind it can be neither listed nor written; the remove path deletes it.
-#
-# One card: a second partition, or a second card, does not take the share from the first.
-# DEVBASE is a kernel name (mmcblk0p1): no character in it needs escaping in a unit name.
-if [[ "$OPTS" == *,rw ]] && ! mountpoint -q "$SHARE" 2>/dev/null; then
-    # The udisks mount's unit, by asking systemd (it mangles a path into its mount unit name).
-    src_unit="dev-$DEVBASE.device $(systemctl show -P Id -- "$mountpoint" 2>/dev/null || true)"
-    mkdir -p "${SHARE%/*}"
-    [ -d "$SHARE" ] || mkdir -m 0000 "$SHARE"
-    cat > "/run/systemd/system/$SHARE_UNIT" <<UNIT
-# Written by $0 for $DEVICE: the [sdcard] network share (etc/ksmbd/ksmbd.conf).
-[Unit]
-Description=SD card for the sdcard network share
-BindsTo=$src_unit
-After=$src_unit
-
-[Mount]
-What=$mountpoint
-Where=$SHARE
-Type=none
-Options=bind
-LazyUnmount=yes
-UNIT
-    if systemctl daemon-reload && systemctl start "$SHARE_UNIT"; then
-        log "$mountpoint is the sdcard network share ($SHARE)"
-    else
-        log "could not bind $mountpoint at $SHARE: the sdcard network share is unavailable"
-    fi
-fi
-
-# --- NOBODY IS TOLD ABOUT THE MOUNT beyond udisks itself ----------------------------------------
+# --- NOBODY IS TOLD ABOUT THE MOUNT --------------------------------------------------------------
 # The Steam-era announcements (steam://addlibraryfolder after a mount, devicemountresult on a
 # failed fsck) went with the client; the reasoning behind dropping them is in git history.
-# OpenGamepadUI sees the card through UDisks2 on its own, and the RetroForge plugin finds its roms
+# OpenGamepadUI's Disks menu reads the mount table, and the RetroForge plugin finds its roms
 # folder by looking (rom_watch.gd polls every few seconds), so no signal is needed for hot swap.

@@ -352,7 +352,7 @@ grep -q "log \"udisks refused to mount" "$AUTO" \
   && bad "the old blanket message is back — it names udisks for failures udisks never saw" \
   || ok "the failure path no longer blames udisks for everything"
 code "$AUTO" | grep -q '2>"\$err"' \
-  && ok "busctl's stderr is captured instead of folded into the mountpoint pipe" \
+  && ok "the mount's stderr is captured instead of discarded" \
   || bad "stderr is not captured separately — the reason is discarded before it can be logged"
 code "$AUTO" | grep -q 'could not mount \$DEVICE: \${reason' \
   && ok "and the captured reason is what gets logged" \
@@ -668,8 +668,11 @@ code "$AUTO" | grep -q 'fsck.ext4 -y' \
 code "$AUTO" | grep -q 'OPTS="\$OPTS,ro"' \
   && ok "and one that cannot be repaired mounts read-only" \
   || bad "an unrepairable card would still mount read-write"
-code "$AUTO" | grep -q 'options s "\$OPTS"' \
-  && ok "the options reach udisks" || bad "OPTS is computed and then not passed"
+code "$AUTO" | grep -q 'MOUNT_OPTS="nosuid,nodev,\$OPTS"' && grep -q '^Options=\$MOUNT_OPTS$' "$AUTO" \
+  && ok "the options reach the mount" || bad "OPTS is computed and then not passed"
+grep -q 'uid=\$PLAYER_UID,gid=\$PLAYER_UID' "$AUTO" && grep -q 'errors=remount-ro' "$AUTO" \
+  && ok "exfat and vfat belong to the player and turn read-only on damage, as udisks mounted them" \
+  || bad "an exfat/vfat card is mounted without the player's uid or errors=remount-ro"
 code "$AUTO" | grep -q 'setpriv --clear-groups' \
   && ok "writability is tested as player, not inferred from mode bits" \
   || bad "nothing checks that player can write the mountpoint"

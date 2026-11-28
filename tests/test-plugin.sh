@@ -806,20 +806,22 @@ func test_game_dirs() -> void:
 	write(ps3 + "/Other/PS3_GAME/PARAM.SFO", "sfo")
 	check("rescan: a folder without its marker is no change", [watch.poll(false), watch.poll(false)], [false, false])
 
-## SD cards on an internal install: <mount>/<card>/roms/<system>/ holds games beside ~/roms, and a
-## card going in or out is a change the rescan sees (hot swap).
+## The SD card on an internal install: <card>/roms/<system>/ holds games beside ~/roms, and a card
+## going in or out is a change the rescan sees (hot swap). The card is mounted at one path
+## (/run/retroforge/sdcard); "$T/sd/card/GAMES" stands for it.
 func test_sd_cards() -> void:
 	var home := "$T/sd/home/roms"
-	var mounts := "$T/sd/media"
+	var mounts := "$T/sd/card"
+	var card := mounts + "/GAMES"
 	write(home + "/psx/A.chd", "a")
-	check("sd: no mounts folder -> ~/roms only", RomRoots.list(home, mounts), [{"path": home, "sd": false}])
-	check("sd: no mounts at all -> ~/roms only", RomRoots.list(home, ""), [{"path": home, "sd": false}])
-	DirAccess.make_dir_recursive_absolute(mounts + "/OTHER/DCIM")
-	check("sd: a card without a roms folder is left alone", RomRoots.list(home, mounts).size(), 1)
-	write(mounts + "/GAMES/roms/psx/B.chd", "b")
-	write(mounts + "/.hidden/roms/psx/H.chd", "h")
-	check("sd: a card's roms folder is a root after ~/roms; hidden mounts are skipped",
-		RomRoots.list(home, mounts), [{"path": home, "sd": false}, {"path": mounts + "/GAMES/roms", "sd": true}])
+	check("sd: the card's default path is the share's", RomRoots.card_dir(), "/run/retroforge/sdcard")
+	check("sd: no card mounted -> ~/roms only", RomRoots.list(home, card), [{"path": home, "sd": false}])
+	check("sd: no card path at all -> ~/roms only", RomRoots.list(home, ""), [{"path": home, "sd": false}])
+	DirAccess.make_dir_recursive_absolute(card + "/DCIM")
+	check("sd: a card without a roms folder is left alone", RomRoots.list(home, card).size(), 1)
+	write(card + "/roms/psx/B.chd", "b")
+	check("sd: the card's roms folder is a root after ~/roms",
+		RomRoots.list(home, card), [{"path": home, "sd": false}, {"path": card + "/roms", "sd": true}])
 	check("sd: ports are never read from a card",
 		[RomRoots.reads({"path": home, "sd": false}, "ports"), RomRoots.reads({"path": "/c/roms", "sd": true}, "ports"),
 			RomRoots.reads({"path": "/c/roms", "sd": true}, "psx")], [true, false, true])
@@ -835,7 +837,7 @@ func test_sd_cards() -> void:
 	DirAccess.remove_absolute(mounts + "/GAMES/roms/psx")
 	DirAccess.remove_absolute(mounts + "/GAMES/roms")
 	DirAccess.remove_absolute(mounts + "/GAMES")
-	var watch = RomWatch.new().setup(home, ["psx", "ports"], {}, mounts)
+	var watch = RomWatch.new().setup(home, ["psx", "ports"], {}, card)
 	watch.mark_loaded()
 	check("sd: nothing changes while no card is in", [watch.poll(false), watch.poll(false)], [false, false])
 	write(mounts + "/GAMES/roms/psx/B.chd", "b")

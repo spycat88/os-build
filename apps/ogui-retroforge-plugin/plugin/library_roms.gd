@@ -72,16 +72,16 @@ func roms_dir() -> String:
 	return RomRoots.home_roms()
 
 
-## Where the player's SD cards are mounted (rom_roots.gd).
-func sd_mounts_dir() -> String:
-	return RomRoots.mounts_dir()
+## Where the SD card is mounted (rom_roots.gd).
+func sd_card_dir() -> String:
+	return RomRoots.card_dir()
 
 
 func get_library_launch_items() -> Array[LibraryLaunchItem]:
 	var started := Time.get_ticks_msec()
 	var roms: Array[Dictionary] = []
 	var system_names := {}
-	var roots := RomRoots.list(roms_dir(), sd_mounts_dir())
+	var roots := RomRoots.list(roms_dir(), sd_card_dir())
 	for system in SYSTEMS:
 		system_names[system] = SYSTEMS[system]["name"]
 	for root in roots:

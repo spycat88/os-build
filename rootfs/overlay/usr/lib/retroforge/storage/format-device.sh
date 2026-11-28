@@ -135,20 +135,16 @@ PARTBASE="${DISK}p1"
 storage_lock "$PARTBASE" || die "refusing to format $DEVICE: something else is already working on $PARTBASE" 16
 
 # UNMOUNT, DO NOT MERELY REFUSE. A card that reached this point is a removable SD we are not running
-# from, and it is almost certainly mounted — by our OWN automount, under /run/media/player. Refusing
+# from, and it is almost certainly mounted — by our OWN automount, at /run/retroforge/sdcard. Refusing
 # on that basis makes formatting impossible in the only state the card is ever in, which is how the
 # original "refuse if mounted" check managed to be both useless and unsafe: it never fired, and
 # nothing else stopped wipefs from erasing signatures beneath live mounts (2026-09-02).
 #
 # Deepest first, and a failure here is fatal: umount refusing means something is still using the
-# filesystem, and erasing it anyway is precisely the damage this replaces.
-# The [sdcard] network share's bind of this card first, through its unit, so the share is taken out
-# of ksmbd's list as it goes (retroforge-sdcard-share.service is bound to it) rather than left
-# pointing at a card being erased.
-if findmnt -rn -o SOURCE --mountpoint /run/retroforge/sdcard 2>/dev/null | grep -q "^/dev/${DISK}p"; then
-    log "taking the sdcard network share down before formatting"
-    systemctl stop run-retroforge-sdcard.mount 2>/dev/null || umount -l /run/retroforge/sdcard 2>/dev/null || true
-fi
+# filesystem, and erasing it anyway is precisely the damage this replaces. A plain umount, not a stop
+# of the card's mount unit (automount.sh): that unit unmounts lazily, and a lazy unmount of a card
+# an SMB client still holds would leave its filesystem live under the erase. systemd sees the
+# unmount and marks the unit inactive.
 while read -r mnt; do
     [ -n "$mnt" ] || continue
     log "unmounting $mnt before formatting"
