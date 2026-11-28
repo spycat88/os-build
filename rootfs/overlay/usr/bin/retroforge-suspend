@@ -186,10 +186,18 @@ audio_park() {
         pa set-card-profile "$card" off || log "audio: could not park $card"
       done
 }
+# The restore is retried: just after the thaw pipewire-pulse can miss pactl's 3 s timeout, and a card
+# left "off" here stays off (pactl's profile is a saved one, so WirePlumber also stores "off" for it;
+# 50-retroforge-dont-restore-off.conf keeps that from surviving a reboot, this keeps it from lasting
+# until one).
 audio_unpark() {
   [ -s "$AUDIO_STATE" ] || { rm -f "$AUDIO_STATE"; return 0; }
   while IFS="$(printf '\t')" read -r card prof; do
-    pa set-card-profile "$card" "$prof" || log "audio: could not restore $card to $prof"
+    _t=1
+    until pa set-card-profile "$card" "$prof"; do
+      if [ "$_t" -ge 5 ]; then log "audio: could not restore $card to $prof"; break; fi
+      sleep 0.5; _t=$((_t + 1))
+    done
   done < "$AUDIO_STATE"
   rm -f "$AUDIO_STATE"
 }
