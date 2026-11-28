@@ -138,8 +138,16 @@ fi
 # databases can never change and refreshing them could only ever fetch the same bytes. With both
 # cached, a build whose makedepends were all fetched before needs no pacman network at all, which
 # is what lets it run while the snapshot host is down. (Sources makepkg fetches are rf-fetch and
-# rf-seed's business -- source-mirror first -- and are not covered here.) The marker .rf-synced is
-# written only after a -Sy that succeeded, so a half-written sync dir is never trusted.
+# rf-seed's business -- source-mirror first -- and are not covered here.)
+#
+# "Frozen" has two holes, so the skip is keyed on more than the snapshot name. The marker
+# <snapshot>/sync/.rf-synced is written only after a -Sy that succeeded, and it records what that
+# -Sy READ: the builder pin and a hash of the builder image's mirrorlist. A container skips -Sy only
+# when both match its own. (1) Mid-bump, snapshot.pin can move before builder.pin, and the old
+# builder image still syncs the OLD snapshot -- into the new snapshot's folder; once builder.pin
+# follows, the key differs and the next build syncs again instead of trusting it. (2) Valve has
+# republished a mash under its own name before (mash-20260528.1.pvt's rootfs, 2026-11-06); if they
+# do it to the databases, an install that fails on cached ones runs -Sy once and retries.
 #
 # Clearing the Go cache: `go clean -modcache` with GOMODCACHE pointed at it, or `chmod -R u+w` before
 # an rm -rf -- Go writes the toolchain it extracts read-only.
@@ -401,7 +409,7 @@ for name in "${BUILD_NAMES[@]}"; do
   echo "[overlay] === build $name (isolated container) ===" >&2
   ctr run --rm --platform linux/arm64 \
     -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" -e PKG="$name" -e USE_CCACHE="$USE_CCACHE" \
-    -e USE_DLCACHE="$USE_DLCACHE" \
+    -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" \
     -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "$DEVEL_REF" \
     bash -euo pipefail -c '
       useradd -m builder 2>/dev/null || true
@@ -417,16 +425,34 @@ for name in "${BUILD_NAMES[@]}"; do
       trap handback EXIT
       printf "builder ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/builder
       chmod 0440 /etc/sudoers.d/builder
-      # A frozen snapshot`s databases, once cached, are final: see DLCACHE in the host script.
-      if [ "$USE_DLCACHE" != 0 ] && [ -f /var/lib/pacman/sync/.rf-synced ]; then
-        echo "[overlay] package databases: cached for this snapshot, no -Sy" >&2
-      else
+      # Cached package databases (see DLCACHE in the host script). The marker records what the
+      # cached -Sy actually READ -- the builder image and the mirrorlist it carries -- and the cache
+      # is trusted only when both match this container. pacman_S retries once after a fresh -Sy if
+      # an install fails on cached databases, which covers a snapshot republished under its name.
+      sync_marker=/var/lib/pacman/sync/.rf-synced
+      sync_key="builder=$BUILDER_SHA mirrorlist=$(grep -v "^[[:space:]]*#" /etc/pacman.d/mirrorlist | grep . | sha256sum | cut -c1-16)"
+      synced_now=0
+      rf_sync() {
+        rm -f "$sync_marker"
         pacman -Sy --noconfirm
-        [ "$USE_DLCACHE" = 0 ] || touch /var/lib/pacman/sync/.rf-synced
+        synced_now=1
+        [ "$USE_DLCACHE" = 0 ] || printf "%s\n" "$sync_key" > "$sync_marker"
+      }
+      pacman_S() {
+        pacman -S "$@" && return 0
+        [ "$synced_now" = 0 ] || return 1
+        echo "[overlay] install failed on cached package databases; refreshing them and retrying" >&2
+        rf_sync
+        pacman -S "$@"
+      }
+      if [ "$USE_DLCACHE" != 0 ] && [ "$(cat "$sync_marker" 2>/dev/null)" = "$sync_key" ]; then
+        echo "[overlay] package databases: cached for this builder and mirrorlist, no -Sy" >&2
+      else
+        rf_sync
       fi
       ccache_env=()
       if [ "$USE_CCACHE" != 0 ]; then
-        pacman -S --needed --noconfirm ccache
+        pacman_S --needed --noconfirm ccache
         sed -i "s/^\(BUILDENV=.*\)!ccache/\1ccache/" /etc/makepkg.conf
         grep -q "^BUILDENV=.* ccache" /etc/makepkg.conf \
           || { echo "[overlay] could not enable ccache in makepkg.conf BUILDENV" >&2; exit 1; }
@@ -463,7 +489,7 @@ for name in "${BUILD_NAMES[@]}"; do
                | sort -u)
       if [ -n "$deps" ]; then
         # shellcheck disable=SC2086  # one dependency per word, as makepkg passes them
-        pacman -S --needed --noconfirm --asdeps $deps
+        pacman_S --needed --noconfirm --asdeps $deps
       fi
       echo "[overlay] makepkg in /stage/$PKG" >&2
       # Git sources clone over HTTP/1.1: this image`s git 2.53 sends its protocol-v2 POST over
