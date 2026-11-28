@@ -549,6 +549,10 @@ for o in --version --force --skip-validation --full --quick --owner --device --l
 done
 sed -n 's/^ *\(--[a-z|-]*\)).*/\1/p' "$FMT" | tr '|' '\n' | grep -qx -- --exfat \
   && ok "handles --exfat, ours (Settings > Disks)" || bad "--exfat is missing"
+# mkfs.exfat discards every block by default, minutes on an SD card: a quick format (the default)
+# passes -K, as mkfs.ext4 gets nodiscard.
+grep -q '\[ "\$DISCARD" = nodiscard \] && EXFAT_DISCARD=(-K)' "$FMT" && grep -q 'mkfs.exfat "\${EXFAT_DISCARD\[@\]}"' "$FMT" \
+  && ok "an exFAT quick format does not discard the card" || bad "mkfs.exfat discards the whole card on a quick format"
 grep -q '^VERSION_NUMBER=2$' "$FMT" && ok "and --version says 2, so a caller can tell" || bad "--exfat added without bumping VERSION_NUMBER"
 [ "$opts" = 9 ] \
   && ok "and handles nothing else (upstream's 8 long options plus --exfat)" \

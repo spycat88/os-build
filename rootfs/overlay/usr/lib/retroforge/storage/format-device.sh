@@ -240,9 +240,13 @@ udevadm settle --timeout=10 >/dev/null 2>&1 || true
 # the filesystem does not exist yet when the option is read.
 #
 # exFAT: mkfs.exfat (exfatprogs). A label is at most 11 characters there; longer is cut, not refused.
+# It discards the whole partition unless told not to (-K), which on an SD card is an erase of every
+# block and takes minutes; nodiscard (the default, --quick) skips it, as mkfs.ext4's -E does. Its
+# format is quick already: only -f zeroes the volume.
 mkfs_rc=0
 if [ "$FSTYPE" = exfat ]; then
-    mkfs_out="$(mkfs.exfat -L "${LABEL:0:11}" "$PART" 2>&1)" || mkfs_rc=$?
+    EXFAT_DISCARD=(); [ "$DISCARD" = nodiscard ] && EXFAT_DISCARD=(-K)
+    mkfs_out="$(mkfs.exfat "${EXFAT_DISCARD[@]}" -L "${LABEL:0:11}" "$PART" 2>&1)" || mkfs_rc=$?
 else
     mkfs_out="$(mkfs.ext4 -m 0 -O casefold -E "$DISCARD,root_owner=$OWNER" -L "$LABEL" -F "$PART" 2>&1)" || mkfs_rc=$?
 fi
