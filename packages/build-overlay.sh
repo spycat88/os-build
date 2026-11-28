@@ -412,7 +412,7 @@ for name in "${BUILD_NAMES[@]}"; do
       # --holdver: a git source that is ALREADY cloned is used as it is, not fetched into. The only
       # clones present here are the ones tools/source-mirror/rf-seed put down from source-mirror
       # (the staging dir is fresh per package, above), and rf-seed only keeps one that contains the
-      # lock's commit. Without the flag makepkg ran `git fetch --all -p` in it, and rf-seed's clone
+      # lock`s commit. Without the flag makepkg ran `git fetch --all -p` in it, and rf-seed`s clone
       # is a --mirror clone (+refs/*:refs/*) re-pointed at upstream, so that fetch pulled EVERY
       # upstream ref -- for tailscale, every branch and thousands of refs/pull/*, ~1,400 lines of
       # log and the network trip the seeding exists to avoid -- then pruned the seeded rf-mirror
