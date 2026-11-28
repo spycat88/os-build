@@ -399,7 +399,7 @@ RETROFORGE_CCACHE ?= $(if $(CI),0,1)
 .PHONY: help all image toolchain kernel fw-linux fw-qcom base overlay verify-lock check-hw-paths \
         rootfs relock mirror-lock mirror-sync \
         initramfs splash plugin gptk-interpose mesa-x86 grub sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
-        clean clean-base clean-overlay clean-ccache distclean
+        clean clean-base clean-overlay clean-ccache clean-dlcache distclean
 
 # An always-out-of-date prerequisite, for rules that must re-evaluate their own inputs every run
 # rather than trust a prerequisite's mtime. Only $(KERNEL_SRC_HASH) uses it; see the note there.
@@ -931,6 +931,10 @@ clean-overlay: ## Remove the built (arch-scoped) overlay pacman repo + build tre
 # it from inside a throwaway container. Only ever costs speed: the next build is a cold one.
 clean-ccache: ## Remove the kernel + overlay compiler caches (work/ccache)
 	$(CTR_RUN) --rm -v $(CURDIR)/work:/wb $(BUSYBOX) rm -rf /wb/ccache
+
+# chmod first: Go extracts the toolchains it downloads read-only, and a plain rm -rf then fails.
+clean-dlcache: ## Remove the overlay builds' pacman + Go download caches (work/dlcache)
+	$(CTR_RUN) --rm -v $(CURDIR)/work:/wb $(BUSYBOX) sh -c 'chmod -R u+w /wb/dlcache 2>/dev/null; rm -rf /wb/dlcache'
 
 # THE CACHES THIS DELIBERATELY DOES *NOT* REMOVE, all of which surprise people:
 #

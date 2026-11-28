@@ -110,6 +110,54 @@ if [ "$USE_CCACHE" != 0 ]; then
   CCACHE_MOUNT=(-v "$CCACHE_HOST":/ccache)
 fi
 
+# Download caches. Every package builds in a throwaway container, so without these each build
+# downloads again what the last one already fetched: ccache and the makedepends from the snapshot
+# (Go alone is 56M), and for the Go packages (tailscale, upterm) the Go toolchain and every module.
+# All live under work/dlcache/overlay-<arch>/:
+#   <snapshot>-<builder sha12>/pacman  -> /var/cache/pacman/pkg   downloaded packages
+#   <snapshot>-<builder sha12>/sync    -> /var/lib/pacman/sync    the package databases
+#   go                                 -> /gocache                GOMODCACHE (modules and toolchains)
+#                                                                 and GOCACHE (compile cache)
+# None is an input of inputhash.sh: like ccache they change how fast a package builds, never what
+# it is built from. Off on CI (a runner's cache dies with it) unless RETROFORGE_DLCACHE=1;
+# RETROFORGE_DLCACHE=0 turns them off locally.
+#
+# The pacman folders are keyed on the snapshot AND the builder pin, because those are what decide
+# their contents: the builder image's mirrorlist is written from the snapshot when it is imported,
+# and an image already imported keeps its own even if snapshot.pin has moved on. So a bump, or a
+# snapshot.pin changed before builder.pin, always starts from empty folders and never offers pacman
+# another snapshot's bytes. When a new folder is created, the other snapshots' folders are deleted.
+# The Go cache is shared: it is content-addressed and checked against go.sum.
+#
+# Cached databases: the snapshot is frozen (lib-pins.sh accepts only a fixed mash-YYYYMMDD.N[.pvt]),
+# so after one successful `pacman -Sy` the container skips it, and a build whose makedepends are all
+# cached needs no pacman network: it still works while the snapshot host is down. The marker
+# sync/.rf-synced is written only after a -Sy succeeds. Valve has republished a mash under the same
+# name before (mash-20260528.1.pvt's rootfs, 2026-11-06), so if an install fails on cached databases
+# the container runs -Sy once and retries; a failed retry leaves the marker in place, so one missing
+# package while the host is down fails only that build. Sources makepkg fetches are rf-fetch's and
+# rf-seed's business (source-mirror first) and are not covered here.
+#
+# Clear them with `make clean-dlcache`. Go writes the toolchains it extracts read-only, which is why
+# that target runs chmod -R u+w before rm -rf.
+if [ -n "${CI:-}" ]; then USE_DLCACHE="${RETROFORGE_DLCACHE:-0}"; else USE_DLCACHE="${RETROFORGE_DLCACHE:-1}"; fi
+DLCACHE_HOST="${RETROFORGE_DLCACHE_DIR:-$ROOT/work/dlcache/overlay-$ARCH}"
+DLCACHE_MOUNT=()
+if [ "$USE_DLCACHE" != 0 ]; then
+  pkgcache="$(pins_snapshot)"; pkgcache="${pkgcache##*/}-$(pins_builder_sha | cut -c1-12)"
+  if [ ! -d "$DLCACHE_HOST/$pkgcache" ]; then
+    for old in "$DLCACHE_HOST"/mash-*; do
+      [ -d "$old" ] || continue
+      echo "[overlay] removing the download cache of a previous snapshot: ${old##*/}" >&2
+      rm -rf "$old" || echo "[overlay] could not remove $old; make clean-dlcache clears it" >&2
+    done
+  fi
+  mkdir -p "$DLCACHE_HOST/$pkgcache/pacman" "$DLCACHE_HOST/$pkgcache/sync" "$DLCACHE_HOST/go"
+  DLCACHE_MOUNT=(-v "$DLCACHE_HOST/$pkgcache/pacman":/var/cache/pacman/pkg
+                 -v "$DLCACHE_HOST/$pkgcache/sync":/var/lib/pacman/sync
+                 -v "$DLCACHE_HOST/go":/gocache)
+fi
+
 # --- decide which packages need a (re)build ------------------------------------------------
 # A package is up-to-date when its stored input hash matches AND every artifact it last produced
 # is still present in the repo. Otherwise it is staged (PKGBUILD fetched/patched) and queued.
@@ -357,7 +405,8 @@ for name in "${BUILD_NAMES[@]}"; do
   echo "[overlay] === build $name (isolated container) ===" >&2
   ctr run --rm --platform linux/arm64 \
     -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" -e PKG="$name" -e USE_CCACHE="$USE_CCACHE" \
-    -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "$DEVEL_REF" \
+    -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" \
+    -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "$DEVEL_REF" \
     bash -euo pipefail -c '
       useradd -m builder 2>/dev/null || true
       # Hand everything this container touches back to the host user on ANY exit. The chowns at the
@@ -367,20 +416,51 @@ for name in "${BUILD_NAMES[@]}"; do
       handback() {
         chown -R "$HOSTUID:$HOSTGID" "/stage/$PKG" /repo 2>/dev/null || true
         [ ! -d /ccache ] || chown -R "$HOSTUID:$HOSTGID" /ccache 2>/dev/null || true
+        [ ! -d /gocache ] || chown -R "$HOSTUID:$HOSTGID" /gocache /var/cache/pacman/pkg /var/lib/pacman/sync 2>/dev/null || true
       }
       trap handback EXIT
       printf "builder ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/builder
       chmod 0440 /etc/sudoers.d/builder
-      pacman -Sy --noconfirm
+      # Cached package databases (see "Download caches" in the host script). rf_sync first: the
+      # cache is not trusted, so drop the marker before -Sy. rf_sync retry: an install missed on
+      # trusted databases, so keep the marker unless -Sy succeeds and rewrites it.
+      sync_marker=/var/lib/pacman/sync/.rf-synced
+      synced_now=0
+      rf_sync() {
+        [ "$1" = retry ] || rm -f "$sync_marker"
+        pacman -Sy --noconfirm
+        synced_now=1
+        [ "$USE_DLCACHE" = 0 ] || printf "builder=%s\n" "$BUILDER_SHA" > "$sync_marker"
+      }
+      pacman_S() {
+        pacman -S "$@" && return 0
+        [ "$synced_now" = 0 ] || return 1
+        echo "[overlay] install failed on cached package databases; refreshing them and retrying" >&2
+        rf_sync retry
+        pacman -S "$@"
+      }
+      if [ "$USE_DLCACHE" != 0 ] && [ "$(cat "$sync_marker" 2>/dev/null)" = "builder=$BUILDER_SHA" ]; then
+        echo "[overlay] package databases: cached, no -Sy" >&2
+      else
+        rf_sync first
+      fi
       ccache_env=()
       if [ "$USE_CCACHE" != 0 ]; then
-        pacman -S --needed --noconfirm ccache
+        pacman_S --needed --noconfirm ccache
         sed -i "s/^\(BUILDENV=.*\)!ccache/\1ccache/" /etc/makepkg.conf
         grep -q "^BUILDENV=.* ccache" /etc/makepkg.conf \
           || { echo "[overlay] could not enable ccache in makepkg.conf BUILDENV" >&2; exit 1; }
         chown -R builder /ccache
         ccache_env=(CCACHE_DIR=/ccache CCACHE_MAXSIZE=20G)
         sudo -u builder env "${ccache_env[@]}" ccache --zero-stats >/dev/null
+      fi
+      # The Go caches go to the builder, who runs makepkg; GOMODCACHE and GOCACHE set explicitly
+      # win over the GOPATH="$srcdir/gopath" the Go PKGBUILDs export, so those need no change.
+      dl_env=()
+      if [ "$USE_DLCACHE" != 0 ]; then
+        mkdir -p /gocache/mod /gocache/build
+        chown -R builder /gocache
+        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build)
       fi
       # PKGDEST separates what makepkg PRODUCED from what it merely DOWNLOADED. Without it the
       # copy below is a glob over the build directory, which also matches any .pkg.tar.zst a
@@ -403,7 +483,7 @@ for name in "${BUILD_NAMES[@]}"; do
                | sort -u)
       if [ -n "$deps" ]; then
         # shellcheck disable=SC2086  # one dependency per word, as makepkg passes them
-        pacman -S --needed --noconfirm --asdeps $deps
+        pacman_S --needed --noconfirm --asdeps $deps
       fi
       echo "[overlay] makepkg in /stage/$PKG" >&2
       # Git sources clone over HTTP/1.1: this image`s git 2.53 sends its protocol-v2 POST over
@@ -421,7 +501,7 @@ for name in "${BUILD_NAMES[@]}"; do
       # makepkg still clones it from upstream as before. (--holdver also skips pkgver(); none of
       # our PKGBUILDs has one, every version is pinned.)
       ( cd "/stage/$PKG" && sudo -u builder \
-          env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" \
+          env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" "${dl_env[@]}" \
               GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 \
           makepkg -sf --holdver --noconfirm --nocheck --skipinteg --noprogressbar )
       cp "/stage/$PKG/out"/*.pkg.tar.zst /repo/
