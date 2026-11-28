@@ -125,14 +125,21 @@ fi
 # it is built from. OFF on CI unless asked (RETROFORGE_DLCACHE=1), as ccache: a runner's cache dies
 # with it. RETROFORGE_DLCACHE=0 turns them off locally.
 #
+# The PACMAN cache is per snapshot (work/dlcache/overlay-<arch>/<snapshot>/pacman): it is the one
+# cache whose contents belong to a repo, and a snapshot bump or respin can carry a package under the
+# same name-version with different bytes, which a shared cache would offer pacman first and fail the
+# run on its signature or checksum. Keyed on the snapshot, a bump starts empty and the old folder is
+# plain to delete. The Go cache stays shared: it is keyed on content and checked against go.sum.
+#
 # Clearing the Go cache: `go clean -modcache` with GOMODCACHE pointed at it, or `chmod -R u+w` before
 # an rm -rf -- Go writes the toolchain it extracts read-only.
 if [ -n "${CI:-}" ]; then USE_DLCACHE="${RETROFORGE_DLCACHE:-0}"; else USE_DLCACHE="${RETROFORGE_DLCACHE:-1}"; fi
 DLCACHE_HOST="${RETROFORGE_DLCACHE_DIR:-$ROOT/work/dlcache/overlay-$ARCH}"
 DLCACHE_MOUNT=()
 if [ "$USE_DLCACHE" != 0 ]; then
-  mkdir -p "$DLCACHE_HOST/pacman" "$DLCACHE_HOST/go"
-  DLCACHE_MOUNT=(-v "$DLCACHE_HOST/pacman":/var/cache/pacman/pkg -v "$DLCACHE_HOST/go":/gocache)
+  snapshot_name="$(pins_snapshot)"; snapshot_name="${snapshot_name##*/}"   # mash-YYYYMMDD.N[.pvt]
+  mkdir -p "$DLCACHE_HOST/$snapshot_name/pacman" "$DLCACHE_HOST/go"
+  DLCACHE_MOUNT=(-v "$DLCACHE_HOST/$snapshot_name/pacman":/var/cache/pacman/pkg -v "$DLCACHE_HOST/go":/gocache)
 fi
 
 # --- decide which packages need a (re)build ------------------------------------------------
