@@ -155,3 +155,12 @@ glob usr/share/fonts/noto/Noto*-@(Thin|Light|Black)?(Italic|Condensed).ttf
 # pygame/__init__.py survives. 490 files, 14M raw, ~6.6M compressed on v0.0.13.
 # ------------------------------------------------------------------------------------------
 glob usr/lib/python3.*/site-packages/pygame/@(docs|examples|tests)
+
+# ------------------------------------------------------------------------------------------
+# The preserved package database's mtree files (rootfs/seal-rootfs.sh moves the database to
+# usr/lib/retroforge/pkgdb). An mtree is pacman's per-file checksum and mode record, read only by
+# `pacman -Qkk`, and a sealed root has no pacman. Provenance stays: `desc` (name, version) and
+# `files` (what each package owned, which guard-rootfs.sh reads after this trim) are kept.
+# Each mtree is already gzip, so it does not compress further: ~2.5M on v0.0.13.
+# ------------------------------------------------------------------------------------------
+glob usr/lib/retroforge/pkgdb/*/mtree
