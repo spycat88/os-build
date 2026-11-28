@@ -8,7 +8,7 @@ our own. Mainline/Linaro `sm8x50` base with vendor cherry-picks as needed.
 The build is **unified**: one `Image` for every supported SoC/board, built from the
 union of all fragments, patches and device trees. There is no SoC argument.
 
-The kernel is staged as **`vmlinuz.efi`**, an EFI zboot image: the `Image`, gzip-compressed,
+The kernel is staged as **`vmlinuz.efi`**, an EFI zboot image: the `Image`, zstd-compressed,
 behind a PE stub that decompresses it. Stage-2 GRUB boots `($slotroot)/boot/vmlinuz.efi` and
 needs no decompressor of its own (`grubaa64.efi` has none, which is why the plain `Image` used to
 be staged). Reading is what costs: GRUB gets ~7 MB/s off the card through the firmware, so the

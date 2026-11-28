@@ -5,7 +5,7 @@
 # config fragments, all out-of-tree patches, and all device trees. Every board DTB is staged
 # alongside it and the stage-2 grub.cfg picks one per menu entry.
 #
-# vmlinuz.efi, an EFI zboot image: the Image, gzip-compressed, behind a PE stub that unpacks it.
+# vmlinuz.efi, an EFI zboot image: the Image, zstd-compressed, behind a PE stub that unpacks it.
 # The stage-2 GRUB boots ($slotroot)/boot/vmlinuz.efi, and reading is what costs there (~7 MB/s
 # through the firmware's block driver; see kernel.config). GRUB needs no decompressor for it --
 # which grubaa64.efi lacks, the reason this staged the plain Image before -- so only vmlinuz.efi
@@ -216,8 +216,9 @@ fi
   #   =y  NETFILTER_NETLINK: no prompt of its own, so it is here only through NF_TABLES' select.
   #       Without it systemd execs modprobe at every unit start and waits (kernel.config, nfnetlink),
   #       a boot-time cost with no failure anywhere to show it.
-  #   =y  EFI_ZBOOT + KERNEL_GZIP: vmlinuz.efi is the only kernel staged, so without ZBOOT there is
-  #       nothing to stage; zstd in place of gzip still boots, and measured no faster (kernel.config).
+  #   =y  EFI_ZBOOT + KERNEL_ZSTD: vmlinuz.efi is the only kernel staged, so without ZBOOT there is
+  #       nothing to stage; zstd over gzip for the ~2.5M it takes off the image (kernel.config).
+  #       A silent fall back to the gzip default would only grow the image, so it is checked.
   #   =y  RD_ZSTD: the initramfs is zstd (image/mkinitramfs.sh). Without it the kernel cannot
   #       unpack it and panics before any log reaches a disk.
   #   =y  CPU_IDLE + ARM_PSCI_CPUIDLE: without them every core idles in WFI, a battery and heat
@@ -225,7 +226,7 @@ fi
   #   =y  USB_STORAGE + USB_UAS: a root on a USB drive. With UAS a module, usb-storage refuses a
   #       UAS drive and the initramfs, which loads no modules, never sees it.
   for pair in CFG80211=m MAC80211=m TOUCHSCREEN_CHIPONE_TDDI=m VIDEO_QCOM_IRIS=m \
-              NETFILTER_NETLINK=y EFI_ZBOOT=y KERNEL_GZIP=y RD_ZSTD=y CPU_IDLE=y ARM_PSCI_CPUIDLE=y \
+              NETFILTER_NETLINK=y EFI_ZBOOT=y KERNEL_ZSTD=y RD_ZSTD=y CPU_IDLE=y ARM_PSCI_CPUIDLE=y \
               USB_STORAGE=y USB_UAS=y \
               BLK_DEV_DM=y DM_VERITY=y VFAT_FS=y BLK_DEV_LOOP=y \
               ZRAM=y ZRAM_BACKEND_ZSTD=y \
