@@ -432,8 +432,11 @@ for name in "${BUILD_NAMES[@]}"; do
       sync_marker=/var/lib/pacman/sync/.rf-synced
       sync_key="builder=$BUILDER_SHA mirrorlist=$(grep -v "^[[:space:]]*#" /etc/pacman.d/mirrorlist | grep . | sha256sum | cut -c1-16)"
       synced_now=0
+      # rf_sync distrust: the cached databases are not trusted (key mismatch), so drop the marker
+      # before -Sy. rf_sync retry: the key matched and an install missed; keep the marker if -Sy
+      # fails, so one miss while the snapshot host is down does not stop later offline builds.
       rf_sync() {
-        rm -f "$sync_marker"
+        [ "$1" = retry ] || rm -f "$sync_marker"
         pacman -Sy --noconfirm
         synced_now=1
         [ "$USE_DLCACHE" = 0 ] || printf "%s\n" "$sync_key" > "$sync_marker"
@@ -442,13 +445,13 @@ for name in "${BUILD_NAMES[@]}"; do
         pacman -S "$@" && return 0
         [ "$synced_now" = 0 ] || return 1
         echo "[overlay] install failed on cached package databases; refreshing them and retrying" >&2
-        rf_sync
+        rf_sync retry
         pacman -S "$@"
       }
       if [ "$USE_DLCACHE" != 0 ] && [ "$(cat "$sync_marker" 2>/dev/null)" = "$sync_key" ]; then
         echo "[overlay] package databases: cached for this builder and mirrorlist, no -Sy" >&2
       else
-        rf_sync
+        rf_sync distrust
       fi
       ccache_env=()
       if [ "$USE_CCACHE" != 0 ]; then
