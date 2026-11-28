@@ -131,6 +131,16 @@ fi
 # run on its signature or checksum. Keyed on the snapshot, a bump starts empty and the old folder is
 # plain to delete. The Go cache stays shared: it is keyed on content and checked against go.sum.
 #
+# The snapshot's package DATABASES are cached beside its packages (<snapshot>/sync, pacman's
+# /var/lib/pacman/sync), and a build container whose cache already holds them skips `pacman -Sy`.
+# That is sound only because the snapshot is FROZEN: build/lib-pins.sh accepts nothing but a fixed
+# mash-YYYYMMDD.N[.pvt] revision and the builder image's mirrorlist names exactly that pin, so its
+# databases can never change and refreshing them could only ever fetch the same bytes. With both
+# cached, a build whose makedepends were all fetched before needs no pacman network at all, which
+# is what lets it run while the snapshot host is down. (Sources makepkg fetches are rf-fetch and
+# rf-seed's business -- source-mirror first -- and are not covered here.) The marker .rf-synced is
+# written only after a -Sy that succeeded, so a half-written sync dir is never trusted.
+#
 # Clearing the Go cache: `go clean -modcache` with GOMODCACHE pointed at it, or `chmod -R u+w` before
 # an rm -rf -- Go writes the toolchain it extracts read-only.
 if [ -n "${CI:-}" ]; then USE_DLCACHE="${RETROFORGE_DLCACHE:-0}"; else USE_DLCACHE="${RETROFORGE_DLCACHE:-1}"; fi
@@ -138,8 +148,10 @@ DLCACHE_HOST="${RETROFORGE_DLCACHE_DIR:-$ROOT/work/dlcache/overlay-$ARCH}"
 DLCACHE_MOUNT=()
 if [ "$USE_DLCACHE" != 0 ]; then
   snapshot_name="$(pins_snapshot)"; snapshot_name="${snapshot_name##*/}"   # mash-YYYYMMDD.N[.pvt]
-  mkdir -p "$DLCACHE_HOST/$snapshot_name/pacman" "$DLCACHE_HOST/go"
-  DLCACHE_MOUNT=(-v "$DLCACHE_HOST/$snapshot_name/pacman":/var/cache/pacman/pkg -v "$DLCACHE_HOST/go":/gocache)
+  mkdir -p "$DLCACHE_HOST/$snapshot_name/pacman" "$DLCACHE_HOST/$snapshot_name/sync" "$DLCACHE_HOST/go"
+  DLCACHE_MOUNT=(-v "$DLCACHE_HOST/$snapshot_name/pacman":/var/cache/pacman/pkg
+                 -v "$DLCACHE_HOST/$snapshot_name/sync":/var/lib/pacman/sync
+                 -v "$DLCACHE_HOST/go":/gocache)
 fi
 
 # --- decide which packages need a (re)build ------------------------------------------------
@@ -400,12 +412,18 @@ for name in "${BUILD_NAMES[@]}"; do
       handback() {
         chown -R "$HOSTUID:$HOSTGID" "/stage/$PKG" /repo 2>/dev/null || true
         [ ! -d /ccache ] || chown -R "$HOSTUID:$HOSTGID" /ccache 2>/dev/null || true
-        [ ! -d /gocache ] || chown -R "$HOSTUID:$HOSTGID" /gocache /var/cache/pacman/pkg 2>/dev/null || true
+        [ ! -d /gocache ] || chown -R "$HOSTUID:$HOSTGID" /gocache /var/cache/pacman/pkg /var/lib/pacman/sync 2>/dev/null || true
       }
       trap handback EXIT
       printf "builder ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/builder
       chmod 0440 /etc/sudoers.d/builder
-      pacman -Sy --noconfirm
+      # A frozen snapshot`s databases, once cached, are final: see DLCACHE in the host script.
+      if [ "$USE_DLCACHE" != 0 ] && [ -f /var/lib/pacman/sync/.rf-synced ]; then
+        echo "[overlay] package databases: cached for this snapshot, no -Sy" >&2
+      else
+        pacman -Sy --noconfirm
+        [ "$USE_DLCACHE" = 0 ] || touch /var/lib/pacman/sync/.rf-synced
+      fi
       ccache_env=()
       if [ "$USE_CCACHE" != 0 ]; then
         pacman -S --needed --noconfirm ccache
