@@ -57,6 +57,11 @@ path usr/share/gir-1.0
 # Static libraries — 100M, of which Qt6's libQt6QmlDom.a + libQt6QmlLS.a (QML tooling for an IDE)
 # are 41M. Nothing links a .a at runtime, by definition.
 glob usr/lib/*.a
+# The same, one level down where the first glob cannot see it: python's libpython3.14.a (11M raw,
+# ~2.6M compressed) lives in its config-<ver>-<triplet>/ directory, for embedding python into a
+# program at LINK time. The interpreter itself runs on libpython3.14.so. The version is a glob so
+# the row survives a python bump.
+glob usr/lib/python3.*/config-*/libpython3.*.a
 
 # ------------------------------------------------------------------------------------------
 # Documentation. None of it is reachable from the Deck shell: there is no terminal in the
