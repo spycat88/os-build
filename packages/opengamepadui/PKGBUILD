@@ -73,6 +73,11 @@ build() {
 
 package() {
   cp -a "${srcdir}/opengamepadui/usr" "${pkgdir}/"
+  # Upstream ships the Rust core with its full .symtab/.strtab: 15M, of which 4.9M is the symbol
+  # table nothing reads at runtime (Godot finds the GDExtension entry point through .dynsym, which
+  # --strip-unneeded keeps). The engine binary and reaper already come stripped. Only this file,
+  # rather than dropping '!strip' above, so makepkg's strip never touches the engine binary.
+  strip --strip-unneeded "${pkgdir}/usr/share/opengamepadui/${_core}"
   install -m644 "OpenGamepadUI-${pkgver}/build/opengamepad-ui.pck" \
     "${pkgdir}/usr/share/opengamepadui/opengamepad-ui.pck"
   install -Dm644 "OpenGamepadUI-${pkgver}/LICENSE" -t "${pkgdir}/usr/share/licenses/${pkgname}"
