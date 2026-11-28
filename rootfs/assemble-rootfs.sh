@@ -543,13 +543,20 @@ install -d -m0755 "$varstage"
 # giving ~1G of headroom under the 6 GiB slot. It is a WRITE-TIME property recorded per extent;
 # reads decompress transparently, so no mount option is needed and the ro root needs no fstab change.
 #
+# :15, the highest level btrfs takes, because mkfs is the only writer this root ever has. zstd
+# decompresses at much the same speed whatever level it was compressed at, and btrfs caps the
+# window at 128K either way, so the device pays nothing for it: it is build time traded for bytes.
+# Measured 2026-11-28 by compressing the v0.0.13 tree in btrfs' own 128K extents: 501M of data at
+# the default level 3, 447M at 15 -- about 54M off every slot and off every RAUC bundle. Every
+# compressed extent changes once, so the first OTA after this lands fetches nearly the whole image.
+#
 # The LABEL is slot A's, not a generic one. This image is written verbatim to rootfs-a by
 # make-sdcard.sh AND shipped as the RAUC bundle payload, so it lands byte-for-byte on whichever
 # slot an update targets — which is why the post-install hook has to re-label (and re-randomise
 # the fsid of) the slot it just wrote. Labelling here rather than in make-sdcard.sh is what avoids
 # a second full multi-gigabyte copy of the image purely to stamp eleven characters on it.
 rm -f "$IMG"
-mkfs.btrfs --rootdir "$stage" --compress zstd --shrink -L retroforge-root-A -f "$IMG" >/dev/null
+mkfs.btrfs --rootdir "$stage" --compress zstd:15 --shrink -L retroforge-root-A -f "$IMG" >/dev/null
 
 # The identity sidecar (see release-marker), beside the image and written only now that there is an image
 # to describe. This is the /etc/retroforge-release that is INSIDE $IMG, byte for byte — genbundle.sh
