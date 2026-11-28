@@ -132,3 +132,18 @@ glob usr/share/opengamepadui/scripts/update_systemd_ext.sh
 glob usr/share/opengamepadui/scripts/make_nice
 glob usr/share/polkit-1/actions/org.shadowblip.setcap.policy
 glob usr/share/polkit-1/actions/org.shadowblip.nixos_updater.policy
+
+# ------------------------------------------------------------------------------------------
+# noto-fonts: the extreme weights, not any script.
+#
+# Every noto family ships six weights (Thin, Light, Regular, Medium, Bold, Black; NotoSans,
+# NotoSerif and their Display cuts in italic too, and one family a Condensed pair). The UI and
+# the store set text in Regular and Bold, and Medium is kept for the splash (NotoSansMono-Medium,
+# rootfs/lib-assemble-splash.sh) and anything that asks for a semibold. fontconfig matches a
+# request for Thin/Light to Regular and for Black to Bold, so a page asking for one still renders.
+#
+# Every script keeps its coverage: each family that loses a weight keeps its Regular. 205 files,
+# 40M raw, ~19.6M compressed on v0.0.13 (measured per file, 2026-11-28). `?(...)` is extglob for
+# zero or one of the alternatives, so the row also takes each weight's Italic and Condensed cut.
+# ------------------------------------------------------------------------------------------
+glob usr/share/fonts/noto/Noto*-@(Thin|Light|Black)?(Italic|Condensed).ttf
