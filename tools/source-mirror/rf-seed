@@ -12,8 +12,9 @@
 #
 # Git (git+URL[#frag]): the lock's git row for URL and fragment names the commit and its bundle
 # (git/<dir>-<tag>-<commit12>.bundle on the mirror), which is cloned as makepkg's own bare clone,
-# STAGEDIR/<dir>, with origin set to URL so makepkg takes it as its clone. makepkg then only
-# tries `git fetch`, which it lets fail (offline builds). A bundle that is missing, or lacks the
+# STAGEDIR/<dir>, with origin set to URL so makepkg takes it as its clone. build-overlay.sh runs
+# makepkg with --holdver, so it uses this clone as it is and never fetches into it (a fetch here
+# would pull every upstream ref: the clone is --mirror). A bundle that is missing, or lacks the
 # commit, is dropped and makepkg clones upstream as before: git is checked by its commit, not by
 # a file hash.
 #

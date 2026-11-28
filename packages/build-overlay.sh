@@ -408,10 +408,22 @@ for name in "${BUILD_NAMES[@]}"; do
       echo "[overlay] makepkg in /stage/$PKG" >&2
       # Git sources clone over HTTP/1.1: this image`s git 2.53 sends its protocol-v2 POST over
       # HTTP/2 and GitHub answers 103 then 401 ("could not read Username") on every GitHub source.
+      #
+      # --holdver: a git source that is ALREADY cloned is used as it is, not fetched into. The only
+      # clones present here are the ones tools/source-mirror/rf-seed put down from source-mirror
+      # (the staging dir is fresh per package, above), and rf-seed only keeps one that contains the
+      # lock's commit. Without the flag makepkg ran `git fetch --all -p` in it, and rf-seed's clone
+      # is a --mirror clone (+refs/*:refs/*) re-pointed at upstream, so that fetch pulled EVERY
+      # upstream ref -- for tailscale, every branch and thousands of refs/pull/*, ~1,400 lines of
+      # log and the network trip the seeding exists to avoid -- then pruned the seeded rf-mirror
+      # ref. Every git source we build is pinned to a #commit= or #tag= the seeded clone already
+      # has, so the fetch never had anything to add. A source the mirror lacks is not seeded, and
+      # makepkg still clones it from upstream as before. (--holdver also skips pkgver(); none of
+      # our PKGBUILDs has one, every version is pinned.)
       ( cd "/stage/$PKG" && sudo -u builder \
           env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" \
               GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 \
-          makepkg -sf --noconfirm --nocheck --skipinteg --noprogressbar )
+          makepkg -sf --holdver --noconfirm --nocheck --skipinteg --noprogressbar )
       cp "/stage/$PKG/out"/*.pkg.tar.zst /repo/
       chown -R "$HOSTUID:$HOSTGID" "/stage/$PKG" /repo
       if [ "$USE_CCACHE" != 0 ]; then
