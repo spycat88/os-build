@@ -154,3 +154,24 @@ glob usr/share/polkit-1/actions/org.shadowblip.nixos_updater.policy
 # To bring a script back, add its family prefix to the second alternation.
 # ------------------------------------------------------------------------------------------
 glob usr/share/fonts/noto/!(@(NotoSans|NotoSerif|NotoSansMono)-*|@(NotoSansArabic|NotoNaskhArabic|NotoKufiArabic|NotoSansHebrew|NotoSansThai|NotoSansDevanagari|NotoSansBengali|NotoSansTamil|NotoSansArmenian|NotoSansGeorgian|NotoSansKhmer|NotoSansLao|NotoSansSymbols|NotoSansMath)*)
+
+# ------------------------------------------------------------------------------------------
+# gettext's TRANSLATOR toolchain. The package stays: its runtime half is what shell scripts call
+# to look a translated string up -- gettext, ngettext, printf_gettext, printf_ngettext, envsubst
+# and gettext.sh, which link nothing but libc -- and glibc carries libintl itself.
+#
+# What goes is the half that MAKES translations: xgettext (13M on its own -- it embeds parsers for
+# every language it can extract strings from), the msg* catalogue tools, autopoint/gettextize and
+# their autoconf/m4/ITS templates, plus the three libraries only those tools link (libgettextsrc,
+# libgettextlib, libtextstyle -- checked by NEEDED against every binary and library on v0.0.13,
+# 2026-11-28: nothing outside this list links them). Nothing in os-build, the overlay or the image
+# calls any of them; a read-only root never builds a .pot or compiles a .mo. ~15M raw, ~3M compressed.
+# ------------------------------------------------------------------------------------------
+glob usr/bin/xgettext
+glob usr/bin/msg@(attrib|cat|cmp|comm|conv|en|exec|filter|fmt|grep|init|merge|pre|unfmt|uniq)
+glob usr/bin/@(autopoint|gettextize|po-fetch|recode-sr-latin|spit)
+glob usr/lib/lib@(gettextsrc|gettextlib|textstyle)*.so*
+path usr/lib/gettext
+path usr/share/gettext
+path usr/share/gettext-1.0
+glob usr/share/emacs/site-lisp/@(po-compat|po-mode|start-po).el*
