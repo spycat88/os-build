@@ -24,7 +24,7 @@ system, and one RetroAchievements sign-in.
 | gb, gbc, gba | **armGBA** (`armgba_libretro.so` + `.info`) | `MagnominusGit/armGBA` release zip `armGBA-<v>-aarch64.zip`, GitHub sha256 digest | yes (memory described as mGBA's / gambatte-libretro's) |
 | snes | Snes9x (`snes9x_libretro`) | libretro buildbot nightly linux/aarch64 | yes |
 | md, segacd | Genesis Plus GX (`genesis_plus_gx_libretro`) | buildbot | yes |
-| n64 (Phase 6) | armN64 (`armn64_libretro`, MagnominusGit v1.3; was Mupen64Plus-Next, D7b/D7c) | GitHub release | yes |
+| n64 (Phase 6) | armN64 (`armn64_libretro`, MagnominusGit v1.4.1; was Mupen64Plus-Next, D7b/D7c/D7d) | GitHub release | yes |
 
 RetroArch itself: `pkgforge-dev/RetroArch-AppImage-Enhanced`, `RetroArch-<v>-anylinux-aarch64.AppImage`
 (1.22.2, 35 MB, sharun, GitHub digests), format `appimage-sharun`.
@@ -72,6 +72,10 @@ RetroArch itself: `pkgforge-dev/RetroArch-AppImage-Enhanced`, `RetroArch-<v>-any
   core. Fix: seed a per-core override `config/armN64/armN64.cfg` = `video_driver = "glcore"`
   (auto_overrides_enable is on by default); every other system stays on Vulkan. HW 2026-11-17, Air X
   (A610): Super Mario 64 at 2x, 60 fps, no crackle, main thread ~27% of one core.
+- **D7d (2026-11-28, user) armN64.cfg dropped, pin v1.4.1.** armN64 1.4 hands its GL pictures to
+  RetroArch's Vulkan driver through shared memory instead of a per-frame readback (its release notes;
+  the fix is before 1.4.1), so the glcore override is no longer seeded and N64 runs on Vulkan like every
+  system. Homes seeded before keep their armN64.cfg until it is deleted. HW recheck on the A610 owed.
 
 ## What we know (2026-11-09)
 

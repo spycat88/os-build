@@ -427,16 +427,13 @@ done
 [ ! -e "$SEED_DIR/retroarch/Mupen64Plus-Next.opt" ] && ! grep -q 'Mupen64Plus-Next.opt' "$SEED_DIR/retroarch/emulator.json" \
   && ok "retroarch: no Mupen64Plus-Next options file seeded (armN64 keeps its defaults)" \
   || bad "retroarch: a Mupen64Plus-Next leftover is still seeded"
-# armN64 shares RetroArch's context only when RetroArch draws with GL; beside Vulkan it reads every
-# frame back at native size (slow, Resolution lost: the 2026-11-09 SM6115 result). The per-core
-# override puts N64 alone on the GL driver (HW 2026-11-17, Air X: Super Mario 64 2x at 60 fps).
-has retroarch/armN64.cfg 'video_driver = "glcore"' "N64 core override draws with RetroArch's GL driver"
-python3 - "$SEED_DIR/retroarch/emulator.json" <<'PY' && ok "retroarch: armN64.cfg seeded as config/armN64/armN64.cfg (the core's override path)" || bad "retroarch: armN64.cfg is not seeded at config/armN64/armN64.cfg"
-import json, sys
-seed = json.load(open(sys.argv[1]))["seed"]
-assert {"file": "armN64.cfg", "to": ".config/retroarch/config/armN64/armN64.cfg"} in seed, seed
-PY
-lacks retroarch/retroarch.cfg '^auto_overrides_enable = "false"' "per-core overrides turned off (armN64.cfg needs them)"
+# armN64 1.4+ hands its GL pictures to RetroArch's Vulkan driver through shared memory, so N64 runs
+# on Vulkan like every system: the per-core override that put it on the GL driver (armN64.cfg,
+# video_driver glcore, for 1.3's per-frame readback) is no longer seeded (user 2026-11-28).
+[ ! -e "$SEED_DIR/retroarch/armN64.cfg" ] \
+  && python3 -c 'import json,sys; sys.exit(any("armN64" in s["to"] for s in json.load(open(sys.argv[1]))["seed"]))' "$SEED_DIR/retroarch/emulator.json" \
+  && ok "retroarch: no glcore override seeded for armN64 (1.4+ draws through the Vulkan driver)" \
+  || bad "retroarch: armN64.cfg (the glcore override) is still seeded"
 has retroarch/retroforge-pad.cfg 'input_vendor_id = "1118"' "pad matched by InputPlumber's vendor id (045e)"
 has retroarch/retroforge-pad.cfg 'input_product_id = "2816"' "pad matched by InputPlumber's product id (0b00)"
 has retroarch/retroforge-pad.cfg 'input_b_btn = "0"' "RetroPad B on south"
@@ -688,6 +685,13 @@ bad_def "an unknown format" 'd["format"] = "flatpak"'
 bad_def "args without {rom}" 'd["args"] = ["-batch", "--"]'
 bad_def "args with {rom} twice" 'd["args"] = ["{rom}", "--", "{rom}"]'
 bad_def "gui_args with {rom}" 'd["gui_args"] = ["{rom}"]'
+bad_def "a reset path that is a whole ~/.config" 'd["reset"] = [".config"]'
+bad_def "a reset path of two components (~/.local/share)" 'd["reset"] = [".local/share"]'
+bad_def "a reset path out of \$HOME" 'd["reset"] = ["../../x/y"]'
+bad_def "a reset path that is not a list" 'd["reset"] = ".config/x/y"'
+bad_def "a reset pattern that is \"*\" alone" 'd["reset"] = [".config/x/y/*"]'
+bad_def "a reset pattern in a parent folder" 'd["reset"] = [".config/*/y/z.ini"]'
+bad_def "a reset pattern with ? or [ ]" 'd["reset"] = [".config/x/y/a?.ini"]'
 bad_def "a binary outside the download (..)" 'd["binary"] = "../../usr/bin/sh"'
 bad_def "an env value that is not a string" 'd["env"] = {"X": 1}'
 bad_def "a format that is not a string" 'd["format"] = ["appimage"]'
@@ -2700,6 +2704,93 @@ grep -qx -- "-uz $T/mnt.dwarfs" "$T/fusermount.log" \
 grep -q "mnt.otherdw" "$T/fusermount.log" \
   && bad "another AppImage's dwarfs mount was touched" || ok "another AppImage's dwarfs mount is left alone"
 : > "$T/mounts"
+
+# =================================================================================================
+CASE="reset settings (--reset)"
+# Apps > <emulator> > Reset settings: the files the definition names go (seeds, options files,
+# achievements files, its "reset" folders), with the options restore journal and the seed-board
+# record; nothing else in those folders (PPSSPP's PSP/SAVEDATA sits next to PSP/SYSTEM), and none of
+# RetroForge's own choices. The next launch seeds again (a seed is copied when it is missing).
+RH="$T/reset-home"; rm -rf "$RH"
+mk() { mkdir -p "$(dirname "$RH/$1")" && echo "${2:-x}" > "$RH/$1"; }
+for p in .config/retroarch/retroarch.cfg .config/retroarch/autoconfig/sdl2/retroforge-pad.cfg \
+         .config/retroarch/config/armN64/armN64.opt .config/retroarch/config/armPSX/armPSX.opt \
+         .config/retroarch/config/armPSX/armPSX.cfg .config/retroarch/shaders/mine.slangp \
+         .config/retroarch/autoconfig/sdl2/other-pad.cfg saves/n64/m.srm states/n64/m.state1 \
+         .local/state/retroforge/restore/retroarch.json .local/state/retroforge/restore/ppsspp.json \
+         .config/retroforge/seed-board/retroarch .config/retroforge/emulators/retroarch.conf \
+         .config/retroforge/retroachievements.json \
+         .config/ppsspp/PSP/SYSTEM/ppsspp.ini .config/ppsspp/PSP/SYSTEM/controls.ini \
+         .config/ppsspp/PSP/SAVEDATA/ULUS10000/DATA.BIN .config/ppsspp/PSP/SYSTEM/ppsspp_retroachievements.dat; do
+  mk "$p"
+done
+reset_run() { HOME="$RH" RETROFORGE_STATE_DIR="$RH/.local/state/retroforge" "$LAUNCH" --reset "$1" 2>"$T/reset.err"; echo $?; }
+[ "$(reset_run retroarch)" = 0 ] && ok "retroarch: exit 0" || bad "retroarch: exit $(reset_run retroarch): $(cat "$T/reset.err")"
+gone=""; for p in .config/retroarch/retroarch.cfg .config/retroarch/autoconfig/sdl2/retroforge-pad.cfg \
+                  .config/retroarch/config .local/state/retroforge/restore/retroarch.json \
+                  .config/retroforge/seed-board/retroarch; do
+  [ -e "$RH/$p" ] && gone="$gone $p"
+done
+[ -z "$gone" ] && ok "retroarch: its seeds, every core's options/overrides (config/), its journal and seed-board record removed" \
+  || bad "retroarch: still there:$gone"
+kept=""; for p in .config/retroarch/shaders/mine.slangp .config/retroarch/autoconfig/sdl2/other-pad.cfg saves/n64/m.srm \
+                  states/n64/m.state1 .config/retroforge/emulators/retroarch.conf .config/retroforge/retroachievements.json \
+                  .local/state/retroforge/restore/ppsspp.json .config/ppsspp/PSP/SYSTEM/ppsspp.ini; do
+  [ -f "$RH/$p" ] || kept="$kept $p"
+done
+[ -z "$kept" ] && ok "retroarch: saves, states, shaders, other pads, RetroForge's choices and sign-in, other emulators kept" \
+  || bad "retroarch: removed what it must keep:$kept"
+[ "$(reset_run ppsspp)" = 0 ] && [ ! -e "$RH/.config/ppsspp/PSP/SYSTEM/ppsspp.ini" ] && [ ! -e "$RH/.config/ppsspp/PSP/SYSTEM/controls.ini" ] \
+  && [ ! -e "$RH/.config/ppsspp/PSP/SYSTEM/ppsspp_retroachievements.dat" ] && [ -f "$RH/.config/ppsspp/PSP/SAVEDATA/ULUS10000/DATA.BIN" ] \
+  && ok "ppsspp: its settings files go, PSP/SAVEDATA beside them stays" || bad "ppsspp: $(cd "$RH/.config/ppsspp" && find . -type f)"
+[ "$(reset_run ppsspp)" = 0 ] && ok "nothing left to reset: exit 0" || bad "a second reset failed: $(cat "$T/reset.err")"
+# Per-game settings (each path from the emulator's source; the definitions' notes cite it).
+mk .config/ppsspp/PSP/SYSTEM/ULUS10041_ppsspp.ini; mk .config/ppsspp/PSP/SYSTEM/NPJH50017_ppsspp.ini
+mk .config/ppsspp/PSP/SYSTEM/ppsspp.ini; mk .config/ppsspp/PSP/SYSTEM/notes_ppsspp.txt
+mkdir -p "$RH/.config/ppsspp/PSP/SYSTEM/ODD_ppsspp.ini"; mk .config/ppsspp/PSP/SYSTEM/ODD_ppsspp.ini/inside
+[ "$(reset_run ppsspp)" = 0 ] && [ ! -e "$RH/.config/ppsspp/PSP/SYSTEM/ULUS10041_ppsspp.ini" ] \
+  && [ ! -e "$RH/.config/ppsspp/PSP/SYSTEM/NPJH50017_ppsspp.ini" ] && [ ! -e "$RH/.config/ppsspp/PSP/SYSTEM/ppsspp.ini" ] \
+  && [ -f "$RH/.config/ppsspp/PSP/SYSTEM/notes_ppsspp.txt" ] && [ -f "$RH/.config/ppsspp/PSP/SYSTEM/ODD_ppsspp.ini/inside" ] \
+  && [ -f "$RH/.config/ppsspp/PSP/SAVEDATA/ULUS10000/DATA.BIN" ] \
+  && ok "ppsspp: every <GAMEID>_ppsspp.ini goes (the pattern), a folder by that name and other files stay" \
+  || bad "ppsspp per-game: $(cd "$RH/.config/ppsspp/PSP" && find . | sort | tr '\n' ' ')"
+for p in .config/rpcs3/config.yml .config/rpcs3/custom_configs/config_BLUS30443.yml .config/rpcs3/input_configs/global/Default.yml \
+         .config/rpcs3/input_configs/BLUS30443/Default.yml .config/rpcs3/dev_hdd0/home/00000001/savedata/S/DATA \
+         .config/rpcs3/dev_flash/vsh/etc/version.txt; do mk "$p"; done
+[ "$(reset_run rpcs3)" = 0 ] && [ ! -e "$RH/.config/rpcs3/config.yml" ] && [ ! -e "$RH/.config/rpcs3/custom_configs" ] \
+  && [ ! -e "$RH/.config/rpcs3/input_configs" ] && [ -f "$RH/.config/rpcs3/dev_hdd0/home/00000001/savedata/S/DATA" ] \
+  && [ -f "$RH/.config/rpcs3/dev_flash/vsh/etc/version.txt" ] \
+  && ok "rpcs3: config, custom_configs/ and input_configs/ go; dev_hdd0 (saves) and dev_flash (firmware) stay" \
+  || bad "rpcs3: $(cd "$RH/.config/rpcs3" && find . -type f | sort | tr '\n' ' ')"
+python3 - "$SEED_DIR" <<'PY' && ok "the shipped reset lists: each emulator's per-game settings, nothing broader" || bad "a shipped reset list changed"
+import json, os, sys
+want = {"retroarch": [".config/retroarch/config"], "armsx2": [".config/ARMSX2/gamesettings"],
+        "azahar": [".config/azahar-emu/custom"], "cemu": [".config/Cemu/gameProfiles"],
+        "dolphin": [".local/share/dolphin-emu/GameSettings"], "dsperate": [".config/dsperate/games"],
+        "duckstation": [".local/share/duckstation/gamesettings"], "ppsspp": [".config/ppsspp/PSP/SYSTEM/*_ppsspp.ini"],
+        "rpcs3": [".config/rpcs3/custom_configs", ".config/rpcs3/input_configs"]}
+got = {}
+for e in sorted(os.listdir(sys.argv[1])):
+    p = os.path.join(sys.argv[1], e, "emulator.json")
+    if os.path.isfile(p):
+        r = json.load(open(p)).get("reset")
+        if r is not None:
+            got[e] = r
+want = {e: v for e, v in want.items() if os.path.isdir(os.path.join(sys.argv[1], e))}
+assert got == want, (got, want)
+PY
+# A symlinked settings file: the link goes, never its target.
+mk elsewhere/real.cfg keep; mkdir -p "$RH/.config/retroarch"; ln -sfn "$RH/elsewhere/real.cfg" "$RH/.config/retroarch/retroarch.cfg"
+[ "$(reset_run retroarch)" = 0 ] && [ ! -L "$RH/.config/retroarch/retroarch.cfg" ] && [ "$(cat "$RH/elsewhere/real.cfg")" = keep ] \
+  && ok "a symlinked settings file: the link is removed, its target kept" || bad "symlink: $(ls -la "$RH/.config/retroarch" "$RH/elsewhere")"
+# A folder where the definition names a file: left alone, exit 5, the rest still removed.
+mkdir -p "$RH/.config/retroarch/retroarch.cfg"; mk .config/retroarch/retroarch.cfg/inside; mk .config/retroarch/autoconfig/sdl2/retroforge-pad.cfg
+rc="$(reset_run retroarch)"
+[ "$rc" = 5 ] && [ -f "$RH/.config/retroarch/retroarch.cfg/inside" ] && [ ! -e "$RH/.config/retroarch/autoconfig/sdl2/retroforge-pad.cfg" ] \
+  && grep -q "could not remove .*retroarch.cfg" "$T/reset.err" \
+  && ok "a folder where a settings file belongs: kept, exit 5, the other files still removed" || bad "folder in the way: exit $rc, $(cat "$T/reset.err")"
+[ "$(HOME="$RH" "$LAUNCH" --reset ../retroarch >/dev/null 2>&1; echo $?)" = 2 ] && ok "a bad emulator name: exit 2" || bad "--reset ../retroarch was accepted"
+[ "$(HOME="$RH" "$LAUNCH" --reset nosuchemu >/dev/null 2>&1; echo $?)" = 2 ] && ok "an emulator with no definition: exit 2" || bad "--reset nosuchemu was accepted"
 
 echo
 echo "$PASS passed, $FAIL failed"

@@ -4,6 +4,7 @@
 #   retroforge-launch <system> <rom>
 #   retroforge-launch --gui <emulator>
 #   retroforge-launch --psn-install
+#   retroforge-launch --reset <emulator>                 (its settings back to the seeds: emu_reset)
 #   retroforge-launch --restore-display <launcher pid>   (the detached watcher; window_size module)
 #
 # --gui starts the emulator's own UI with no ROM: Main menu > Emulators > Open, for the settings OGUI
@@ -143,12 +144,13 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "retroforge", "python"))
 import achievements  # noqa: E402
+import emu_reset  # noqa: E402
 import emuopts  # noqa: E402
 import fastcores  # noqa: E402
 import gui_mouse  # noqa: E402
 from launch_common import (CONFIG_HOME, EMU_DATA_DIR, EMU_DIR, ENV, HOME, VRAM_REPORT_LIMIT_VARS,  # noqa: E402
                            Exit, device_field, emulator_child, log)
-from launch_def import (FILE, ROM, SYSTEM, SYSTEM_ID, TEXT, apply_system_settings,  # noqa: E402
+from launch_def import (FILE, ROM, SEED_BOARD_DIR, SYSTEM, SYSTEM_ID, TEXT, apply_system_settings,  # noqa: E402
                         dual_screen, emulator_for, load_definition, missing_requirement,
                         missing_requirements, seed_first_run,
                         sync_files, systems_of)
@@ -176,7 +178,7 @@ VRAM_REPORT_LIMIT_MIB = 4096
 TURNIP_HEAP_SHARE = 15 / 16  # heap_memory_percent in drirc.d/01-retroforge-turnip.conf
 INSTALL_SETTLE = 1.0  # s to wait after an install step for OGUI's Exit to reach us too (below)
 
-USAGE = "usage: retroforge-launch <system> <rom> | --gui <emulator> | --psn-install"
+USAGE = "usage: retroforge-launch <system> <rom> | --gui <emulator> | --psn-install | --reset <emulator>"
 EMU_ID = re.compile(r"[a-z0-9_-]+")
 # Where OpenGamepadUI (its patch 0024) reads the running game's gamepad profile (gamepad_profile,
 # below): the profile's path, then the pid owning the declaration. Same env knob for the tests.
@@ -432,9 +434,25 @@ def apply_options(emulator, options, confs, system):
                          systems=systems_of(emulator), system=system)
 
 
+def reset_settings(emulator):
+    """--reset: the emulator's settings files removed (emu_reset), seeded again at its next launch.
+    Exit 0, 2 (bad name or definition), 5 (a file that could not be removed; the others are gone)."""
+    if not EMU_ID.fullmatch(emulator):
+        raise Exit(2, f"bad emulator name '{emulator}'")
+    definition = load_definition(emulator)
+    options = load_options(emulator, definition)
+    failed = emu_reset.reset(emulator, definition, options, systems_of(emulator), STATE_DIR, SEED_BOARD_DIR, log)
+    if failed:
+        raise Exit(5, f"{emulator}: reset: {failed} file(s) could not be removed")
+    log(f"{emulator}: settings reset; the next launch seeds them again")
+    return 0
+
+
 def run(argv):
     if argv == ["--psn-install"]:
         return psn_install()
+    if len(argv) == 2 and argv[0] == "--reset":
+        return reset_settings(argv[1])
     system, rom, emulator = parse_args(argv)
     if emulator is None:
         emulator = emulator_for(system)

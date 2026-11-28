@@ -6,7 +6,8 @@
     "gamepad_profile guide-hotkeys.yaml: hold Guide for L1 quick load, R1 quick save (the selected slot, game slot 1), R2 fast-forward, Start quit — as keyboard F1-F4, bound in the seeded settings.ini [Hotkeys] (LoadSelectedSaveState, SaveSelectedSaveState, FastForward, PowerOff). PowerOff is the pause menu's shut down: resume state and memory cards written, and -batch quits the app. Select + Start (pause menu) stays.",
     "achievements: the player's one RetroAchievements sign-in (Settings > Library > RetroAchievements) and Hardcore toggle, written into settings.ini [Cheevos] at every launch (plan standalone-cheevos). DuckStation keeps Token encrypted with /etc/machine-id and the user name: {duckstation_token}.",
     "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. PS1 pictures are 240 lines at 1x; [GPU] ResolutionScale multiplies them (default 1, 0 = automatic: the display is left alone).",
-    "APPIMAGE: the rolling `latest` builds are official releases, and on Linux those refuse to start unless $APPIMAGE names an existing file and the binary runs from the runtime's FUSE mount (Core::ProcessStartup, src/core/core.cpp: 'repackaging them is not permitted'). The launcher mounts the AppImage and runs usr/bin/duckstation-qt from that mount, which the FUSE check accepts, but only the runtime's own AppRun sets APPIMAGE: every start, games and Open, ended in an empty 'Process Startup Failed' box (HW 2026-11-26, Pocket FIT). current is the link to the installed build. DuckStation's updater, which also reads APPIMAGE, stays off ([AutoUpdater] CheckAtStartup = false in the seeded settings.ini)."
+    "APPIMAGE: the rolling `latest` builds are official releases, and on Linux those refuse to start unless $APPIMAGE names an existing file and the binary runs from the runtime's FUSE mount (Core::ProcessStartup, src/core/core.cpp: 'repackaging them is not permitted'). The launcher mounts the AppImage and runs usr/bin/duckstation-qt from that mount, which the FUSE check accepts, but only the runtime's own AppRun sets APPIMAGE: every start, games and Open, ended in an empty 'Process Startup Failed' box (HW 2026-11-26, Pocket FIT). current is the link to the installed build. DuckStation's updater, which also reads APPIMAGE, stays off ([AutoUpdater] CheckAtStartup = false in the seeded settings.ini).",
+    "reset (Apps > DuckStation > Reset settings): settings.ini and its per-game settings ~/.local/share/duckstation/gamesettings (EmuFolders::GameSettings = DataRoot/gamesettings, src/core/settings.cpp at latest). Memory cards and states stay."
   ],
   "format": "appimage",
   "binary": "usr/bin/duckstation-qt",
@@ -72,5 +73,8 @@
         }
       ]
     }
+  ],
+  "reset": [
+    ".local/share/duckstation/gamesettings"
   ]
 }

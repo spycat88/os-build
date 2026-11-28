@@ -53,6 +53,9 @@
 #                                                  RetroAchievements sign-in: the player's one
 #                                                  sign-in is written there at every launch
 #                                                  (the achievements module's header)
+#    "reset": [".config/x/per-game"],              more paths under $HOME (files or folders) that
+#                                                  --reset removes with the settings files the
+#                                                  definition names (the emu_reset module's header)
 #    "notes": ["..."]}                             why, for people; ignored here
 #
 # Anything else in it, or a format this script does not know, is refused (exit 2): a definition that
@@ -127,6 +130,7 @@ import re
 import shutil
 
 import achievements
+import emu_reset
 import emuopts
 import window_size
 from launch_common import EMU_DATA_DIR, ENV, HOME, Exit, device_field, log
@@ -139,7 +143,7 @@ DEFINITION_KEYS = {"format", "root", "binary", "args", "gui_args", "gui_requires
                    "system_settings", "env",
                    "seed", "sync", "install", "stub", "core_dumps", "exit_resend",
                    "gamepad_profile", "achievements", "secondary_window_title", "dual_screen_args",
-                   "window_size", "notes"}
+                   "window_size", "reset", "notes"}
 EXIT_RESEND_MAX = 30  # s: an exit_resend longer than this is a typo, not a plan
 TITLE_MAX = 256  # characters of a secondary_window_title regex
 ROM = "{rom}"
@@ -313,6 +317,10 @@ def load_definition(emulator):
     if exit_resend is not None and not (isinstance(exit_resend, (int, float)) and not isinstance(exit_resend, bool)
                                         and 0 < exit_resend <= EXIT_RESEND_MAX):
         raise bad(f"exit_resend must be a number of seconds, more than 0 and at most {EXIT_RESEND_MAX}")
+    reset = d.get("reset", [])
+    if not (isinstance(reset, list) and all(emu_reset.reset_entry_ok(p, safe_relative) for p in reset)):
+        raise bad(f"reset must be a list of paths under $HOME, relative, without '..' or braces, of at least "
+                  f"{emu_reset.RESET_MIN_DEPTH} components (never a whole ~/.config or ~/.local/share)")
     size = d.get("window_size")
     if isinstance(size, dict):
         why = window_size.check_display(size)
@@ -324,7 +332,8 @@ def load_definition(emulator):
             "system_args": system_args, "system_requires": system_requires, "gui_requires": gui_requires, "system_settings": system_settings, "env": env, "seed": seed,
             "sync": sync, "install": install, "stub": stub, "core_dumps": core_dumps,
             "exit_resend": exit_resend, "gamepad_profile": gamepad_profile, "achievements": cheevos,
-            "secondary_window_title": title, "dual_screen_args": dual_screen_args, "window_size": size}
+            "secondary_window_title": title, "dual_screen_args": dual_screen_args, "window_size": size,
+            "reset": reset}
 
 
 def regex_ok(pattern):

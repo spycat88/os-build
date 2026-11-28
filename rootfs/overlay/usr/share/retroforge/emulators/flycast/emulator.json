@@ -6,7 +6,8 @@
     "gui_args: Flycast's own pad-driven UI and game list (~/roms/dc).",
     "gamepad_profile guide-hotkeys.yaml: hold Guide for L1 load state, R1 save state (the current slot, 0: the one AutoSaveState also writes on exit), R2 fast-forward on/off, Start quit (btn_escape: dc_exit, as SIGTERM) — as keyboard F1-F4, bound in the seeded keyboard mapping (kbd.cfg, SDL_Keyboard.cfg: Flycast's keyboard defaults no longer load).",
     "achievements: the player's one RetroAchievements sign-in and Hardcore toggle, written into emu.cfg [achievements] at every launch (plan standalone-cheevos).",
-    "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. Dreamcast pictures are 480 lines; rend.Resolution is the lines drawn (default 480), hence per 480."
+    "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. Dreamcast pictures are 480 lines; rend.Resolution is the lines drawn (default 480), hence per 480.",
+    "reset (Apps > Flycast > Reset settings): emu.cfg and the pad mappings; its per-game settings are sections named by game id inside emu.cfg (Option::load gameSpecific, core/cfg/option.h, 2.7), so nothing more. VMU and states stay."
   ],
   "format": "appimage-sharun",
   "binary": "bin/flycast",

@@ -33,6 +33,7 @@ const LaunchArgs := preload("launch_args.gd")
 const Credits := preload("credits.gd")
 const EmuOptions := preload("emu_options.gd")
 const EmuState := preload("emu_state.gd")
+const EmuReset := preload("emu_reset.gd")
 const PROGRESS_POLL := 0.5  # s between download progress samples
 const CHECK_TIMEOUT := 60.0  # s a background `check` may take (two GitHub calls)
 const EXIT_TEXT := {
@@ -298,6 +299,16 @@ func _add_emulator(id: String, emu: Dictionary) -> void:
 	fast.toggled.connect(_set_fast_cores.bind(id, name_text, fast))
 	_rows.add_child(fast)
 
+	# Before the options: a row after a dropdown reads as the dropdown's header (above).
+	if EmuReset.for_emulator(id):
+		var reset = row_scene.instantiate()
+		reset.text = "Reset settings"
+		reset.description = EmuReset.description(id)
+		reset.button_text = "Reset"
+		reset.separator_visible = false
+		reset.button_up.connect(_reset.bind(id, name_text, reset))
+		_rows.add_child(reset)
+
 	for option in EmuOptions.options_for(id):
 		_add_option(id, name_text, option)
 
@@ -455,6 +466,30 @@ func _remove(id: String, name_text: String, row: Control) -> void:
 	_busy.erase(id)
 	_notify(name_text + (" deleted" if code == 0 else " could not be deleted"))
 	_reload()
+
+
+## `retroforge-launch --reset <id>` (emu_reset.gd's header), never while a game runs: the emulator
+## writes its settings back when it exits.
+func _reset(id: String, name_text: String, row: Control) -> void:
+	if _busy.has(id):
+		return
+	if not launch_manager.get_running().is_empty():
+		_notify("Close the running game before resetting " + name_text)
+		return
+	var dialog := get_tree().get_first_node_in_group("dialog") as Dialog
+	if dialog:
+		dialog.open(row, EmuReset.confirm_text(name_text), "Reset", "Cancel")
+		if not await dialog.choice_selected:
+			return
+	_busy[id] = true
+	var cmd := Command.create(LAUNCHER, ["--reset", id])
+	var code := -1
+	if cmd.execute() == OK:
+		code = await cmd.finished as int
+	_busy.erase(id)
+	if code != 0:
+		logger.warn("%s: reset settings exited %d: %s" % [id, code, cmd.stderr])
+	_notify(name_text + ("'s settings are reset" if code == 0 else "'s settings could not all be reset"))
 
 
 func _reload() -> void:

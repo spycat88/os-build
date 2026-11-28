@@ -5,7 +5,8 @@
     "-f before -g (boost's implicit value); -g starts the game with no game list. ROMs: .wua (best: game, update and DLC in one), .wud/.wux (need disc keys in ~/bios/keys.txt), or an extracted game's code/<name>.rpx.",
     "Wii U titles never quit and Cemu has no pad menu or pad stop shortcut: OpenGamepadUI's Exit (SIGTERM) or Guide+Start (gamepad_profile, below) is the way out; Cemu handles SIGTERM with an immediate _Exit(0), no dialog (games write their saves themselves).",
     "gui_args: Cemu's own window and game list (touch screen; Cemu has no pad-driven UI).",
-    "gamepad_profile guide-hotkeys.yaml: hold Guide for R2 toggle fast-forward and Start Exit application — as keyboard F3/F4, bound in the seeded settings.xml <Hotkeys>; no L1/R1 (no save states). Exit application closes the main window without a veto, Cemu's normal quit (the hotkey is nightly-only, since Cemu 07371327f, 2025-12-26: not in v2.6). Cemu runs keyboard hotkeys on key release."
+    "gamepad_profile guide-hotkeys.yaml: hold Guide for R2 toggle fast-forward and Start Exit application — as keyboard F3/F4, bound in the seeded settings.xml <Hotkeys>; no L1/R1 (no save states). Exit application closes the main window without a veto, Cemu's normal quit (the hotkey is nightly-only, since Cemu 07371327f, 2025-12-26: not in v2.6). Cemu runs keyboard hotkeys on key release.",
+    "reset (Apps > Cemu > Reset settings): settings.xml, the seeded controller profile, and the player's game profiles ~/.config/Cemu/gameProfiles/<title id>.ini (GameProfile.cpp, GetConfigPath; the bundled defaults are in the data path and stay). mlc01 (saves, updates) stays."
   ],
   "format": "appimage-sharun",
   "binary": "bin/cemu",
@@ -26,5 +27,8 @@
       "file": "controller0.xml",
       "to": ".config/Cemu/controllerProfiles/controller0.xml"
     }
+  ],
+  "reset": [
+    ".config/Cemu/gameProfiles"
   ]
 }

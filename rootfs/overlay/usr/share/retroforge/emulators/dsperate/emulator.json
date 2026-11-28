@@ -6,7 +6,8 @@
     "Dual-screen boards (device-env RETROFORGE_SECONDARY_CONNECTOR set): the same seed, and the launcher adds --dual-window (dual_screen_args) when the game's Xwayland shows both panels as RandR monitors (gamescope patch 0045): one window per DS screen, the top screen on the upper panel ([video] screen = top), the bottom one titled 'DSperate (Bottom)', which goes to the second panel by its title (secondary_window_title, which the launcher hands to gamescope patch 0041); Guide+L2 swaps the panels. Dual-window is never in the seed: with fewer than two SDL displays DSperate exits at start ('--dual-window needs two video displays', main.cpp), and it has no flag to turn a seeded dual_window off. Without the flag it opens one window on the main panel, in the seed's layout, and the game starts.",
     "gamepad_profile guide-hotkeys.yaml: hold Guide for L1 load state, R1 save state, R2 fast-forward (held), Start quit, L2 swap screens, Y next layout, Select pause menu, R3 microphone (held). They are keyboard keys bound in the seed's [hotkeys]; DSperate's own Guide pad hotkeys are all off there (Guide never reaches it).",
     "achievements: the player's one RetroAchievements sign-in, written at every launch (plan standalone-cheevos): dsperate.ini [cheevos] enabled and username, and the token alone in ~/.config/dsperate/retroforge-cheevos.token (removed when signed out), named by token_file, which wins over a sign-in made in DSperate's own menu. use_system_login false: DSperate otherwise imports other front ends' sign-ins. DSperate has NO Hardcore mode: with RetroForge's Hardcore on it still plays Casual (save states allowed); nothing is written for it.",
-    "gui_requires: Open (no game) boots the DS menu, which needs the real BIOS and firmware dumps (~/bios/bios9.bin, bios7.bin, firmware.bin, the seeded dsperate.ini [paths]). Without them DSperate printed 'the DS menu needs real dumps' and quit at once, and OpenGamepadUI's menu came back with no word (HW 2026-11-26, Pocket FIT, a fresh card); the launcher now stops first and the plugin names the missing files. Games boot without them (built-in FreeBIOS, direct boot)."
+    "gui_requires: Open (no game) boots the DS menu, which needs the real BIOS and firmware dumps (~/bios/bios9.bin, bios7.bin, firmware.bin, the seeded dsperate.ini [paths]). Without them DSperate printed 'the DS menu needs real dumps' and quit at once, and OpenGamepadUI's menu came back with no word (HW 2026-11-26, Pocket FIT, a fresh card); the launcher now stops first and the plugin names the missing files. Games boot without them (built-in FreeBIOS, direct boot).",
+    "reset (Apps > DSperate > Reset settings): dsperate.ini and its per-game files ~/.config/dsperate/games/<GAMECODE>.ini and <rom>.ini (Config::game_path_code/_rom, v3.4.1). Saves and states stay."
   ],
   "format": "binary",
   "binary": "current",
@@ -78,5 +79,8 @@
       "format": "secret",
       "value": "{token}"
     }
+  ],
+  "reset": [
+    ".config/dsperate/games"
   ]
 }

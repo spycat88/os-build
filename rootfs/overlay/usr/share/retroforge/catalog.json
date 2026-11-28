@@ -148,11 +148,11 @@
         },
         "armn64": {
           "github": "MagnominusGit/armN64",
-          "tag": "v1.3",
+          "tag": "v1.4.1",
           "tag_pattern": "^v[0-9]+(\\.[0-9]+)+$",
           "asset": "^armn64_libretro-[0-9][0-9.]*-aarch64\\.zip$",
-          "sha256": "d6baa00ca13ac89e9949a2211d262f937fa185c411d5ad31d56debbcb3237002",
-          "size": 721693
+          "sha256": "9ea693f2644e813ede8d6d9f0baf39cd586754d0089889477bbe993d543d8775",
+          "size": 1962054
         }
       },
       "folders": [

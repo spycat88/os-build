@@ -5,7 +5,8 @@
     "gui_args: Dolphin's own window (touch screen; Dolphin has no pad-driven UI).",
     "gamepad_profile guide-hotkeys.yaml: hold Guide for L1 load state slot 1, R1 save it, R2 no speed limit (held), Start stop — as keyboard F1-F4, bound in the seeded Hotkeys.ini on Dolphin's XInput2 keyboard. Stop with -b quits Dolphin, the same clean path as Select + Start; save states stay in Dolphin's own folder.",
     "achievements: the player's one RetroAchievements sign-in and Hardcore toggle, written into RetroAchievements.ini [Achievements] at every launch (plan standalone-cheevos). HardcoreEnabled defaults to True in Dolphin: always written.",
-    "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. GC/Wii draw a 640x528 EFB at 1x; GFX.ini [Settings] InternalResolution multiplies it (default 1, 0 = automatic: the display is left alone). The display keeps its 16:9 shape, so Dolphin's own aspect (auto = the game's) still decides the bars."
+    "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. GC/Wii draw a 640x528 EFB at 1x; GFX.ini [Settings] InternalResolution multiplies it (default 1, 0 = automatic: the display is left alone). The display keeps its 16:9 shape, so Dolphin's own aspect (auto = the game's) still decides the bars.",
+    "reset (Apps > Dolphin > Reset settings): its config files and the per-game GameSettings/<id>.ini in the XDG data dir (D_GAMESETTINGS_IDX = user path + GameSettings, FileUtil.cpp, 2609), which also hold that game's cheat codes: those go too. GC/Wii saves stay."
   ],
   "format": "appimage-sharun",
   "binary": "bin/dolphin-emu",
@@ -82,5 +83,8 @@
         }
       ]
     }
+  ],
+  "reset": [
+    ".local/share/dolphin-emu/GameSettings"
   ]
 }

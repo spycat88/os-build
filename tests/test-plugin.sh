@@ -433,6 +433,7 @@ const InternalInstall := preload("$SRC/internal_install.gd")
 const SteamApps := preload("$SRC/steam_apps.gd")
 const SteamWatch := preload("$SRC/steam_watch.gd")
 const CheevosText := preload("$SRC/cheevos_text.gd")
+const EmuReset := preload("$SRC/emu_reset.gd")
 const SYSTEMS := {"psx": "PlayStation", "ps2": "PlayStation 2"}
 var failed := 0
 
@@ -539,7 +540,24 @@ func _init() -> void:
 	test_internal_install()
 	test_steam_apps()
 	test_cheevos_text()
+	test_emu_reset()
 	quit(1 if failed else 0)
+
+# Apps > <emulator> > Reset settings (emu_reset.gd): shown for an emulator whose definition or
+# options.json names a settings file; the shipped definitions decide which.
+func test_emu_reset() -> void:
+	check("reset: a seed is something to reset", EmuReset.has_settings('{"seed": [{"file": "a", "to": "b"}]}', ""), true)
+	check("reset: a reset folder alone too", EmuReset.has_settings('{"reset": [".config/x/y"]}', ""), true)
+	check("reset: an options file alone too", EmuReset.has_settings('{}', '{"files": {"main": {"path": "x"}}}'), true)
+	check("reset: nothing named, no row (PortMaster)", EmuReset.has_settings('{"seed": [], "sync": [{"file": "a", "to": "b"}]}', ""), false)
+	check("reset: unreadable files, no row", [EmuReset.has_settings("", ""), EmuReset.has_settings("{", "[")], [false, false])
+	var data := "$ROOT/rootfs/overlay/usr/share/retroforge/emulators"
+	check("reset: the shipped definitions: RetroArch and PPSSPP have a row, PortMaster none",
+		[EmuReset.for_emulator("retroarch", data), EmuReset.for_emulator("ppsspp", data), EmuReset.for_emulator("portmaster", data)],
+		[true, true, false])
+	check("reset: RetroArch's text says every core's options go too",
+		EmuReset.description("retroarch").contains("every core's options"), true)
+	check("reset: the others' text does not", EmuReset.description("ppsspp").contains("core"), false)
 
 # Settings > Library > RetroAchievements (cheevos_settings.gd): retroforge-cheevos' exit codes and
 # status -> what the player reads.

@@ -9,7 +9,8 @@
     "SDL_NO_SIGNAL_HANDLERS=1: RPCS3's own SDL3 otherwise catches SIGTERM and turns it into an SDL quit event RPCS3 never reads (its loop is Qt's), so OpenGamepadUI's Exit did nothing (HW 2026-10-07, Pocket FIT: SigCgt had SIGTERM). With the hint SIGTERM keeps its default action and ends RPCS3 at once (RPCS3 saves nothing on exit anyway).",
     "gamepad_profile guide-hotkeys.yaml: hold Guide for L1 reboot from the newest savestate, R1 create a savestate (experimental in RPCS3: a game can refuse it), R2 frame limit off/on (a toggle), Start stop -- as keyboard F1-F4, bound in the seeded CurrentSettings.ini [Shortcuts]. Guide+Start is game_window_stop, RPCS3's graceful shutdown (the game gets its exit request; unlike SIGTERM), and --no-gui then quits RPCS3.",
     "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. PS3 pictures are 720 lines at 100%; Video/Resolution Scale is a percent (default 100), hence per 100. At 100% the display is the normal 720p one already.",
-    "sync Arial.ttf (the image's Noto Sans Regular, a link to /usr/share/fonts/noto) into ~/.config/rpcs3/dev_flash/data/font/: RPCS3's own UI (Big Picture, overlays) draws Latin text from the first of Arial.ttf, arial.ttf, /usr/share/fonts/{truetype/dejavu,TTF}/DejaVuSans.ttf or the firmware's SCE-PS3-VR-R-LATIN.TTF it finds, never recursively and never Noto on Linux (Emu/RSX/Overlays/overlay_fonts.cpp). The image has none of them, so before the firmware is installed Big Picture died at start: 'Failed to initialize font for character 0x54 on codepage 0' (HW 2026-11-26, Pocket FIT). dev_flash/data/font/ is one of its lookup dirs that fontconfig does not scan (no second Noto Sans for every other app) and the firmware writes no Arial.ttf there. Japanese/Korean text still needs the firmware's fonts (RPCS3 skips Arial for those)."
+    "sync Arial.ttf (the image's Noto Sans Regular, a link to /usr/share/fonts/noto) into ~/.config/rpcs3/dev_flash/data/font/: RPCS3's own UI (Big Picture, overlays) draws Latin text from the first of Arial.ttf, arial.ttf, /usr/share/fonts/{truetype/dejavu,TTF}/DejaVuSans.ttf or the firmware's SCE-PS3-VR-R-LATIN.TTF it finds, never recursively and never Noto on Linux (Emu/RSX/Overlays/overlay_fonts.cpp). The image has none of them, so before the firmware is installed Big Picture died at start: 'Failed to initialize font for character 0x54 on codepage 0' (HW 2026-11-26, Pocket FIT). dev_flash/data/font/ is one of its lookup dirs that fontconfig does not scan (no second Noto Sans for every other app) and the firmware writes no Arial.ttf there. Japanese/Korean text still needs the firmware's fonts (RPCS3 skips Arial for those).",
+    "reset (Apps > RPCS3 > Reset settings): config.yml, vfs.yml, CurrentSettings.ini, and the per-game custom_configs/config_<id>.yml and input_configs/ (global/ and one folder per title id) (rpcs3/Emu/system_utils.cpp, fs::get_config_dir = ~/.config/rpcs3/ on Linux). dev_hdd0, dev_flash (firmware) and savestates stay."
   ],
   "format": "appimage",
   "binary": "usr/bin/rpcs3",
@@ -72,5 +73,9 @@
         "{file}"
       ]
     }
+  ],
+  "reset": [
+    ".config/rpcs3/custom_configs",
+    ".config/rpcs3/input_configs"
   ]
 }

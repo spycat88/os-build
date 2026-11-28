@@ -6,7 +6,8 @@
     "ARMSX2 keeps its settings in ~/.config/ARMSX2/inis/PCSX2.ini (the seed must carry [UI] SettingsVersion = 1).",
     "gamepad_profile guide-hotkeys.yaml: hold Guide for L1 load state, R1 save state (slot 1), R2 fast-forward (HoldTurbo), Start quit — as keyboard F1-F4, bound in the seeded PCSX2.ini [Hotkeys] (LoadStateFromSlot1, SaveStateToSlot1, HoldTurbo, ShutdownVM). ShutdownVM is the pause menu's shut down: resume state and memory cards written, and -batch quits the app. Select + Start (pause menu) stays.",
     "achievements: the player's one RetroAchievements sign-in and Hardcore toggle, written at every launch (plan standalone-cheevos): Enabled, ChallengeMode, Username in PCSX2.ini [Achievements], the token in inis/secrets.ini where PCSX2 keeps it. A Token in PCSX2.ini is removed: PCSX2 would move it over ours into secrets.ini at start.",
-    "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. PS2 pictures are 448 lines at 1x (NTSC); [EmuCore/GS] upscale_multiplier multiplies them (default 1)."
+    "Games display = the picture (window_size; launch_def, window_size module): before a game the launcher sizes gamescope's games display to the picture's height (stepped up to 430 lines, 16:9 kept, no larger than the output) and gives the normal size back at exit, so the emulator draws it 1:1 and the DPU plane does the upscale. PS2 pictures are 448 lines at 1x (NTSC); [EmuCore/GS] upscale_multiplier multiplies them (default 1).",
+    "reset (Apps > ARMSX2 > Reset settings): PCSX2.ini and secrets.ini, and its per-game settings ~/.config/ARMSX2/gamesettings (EmuFolders::GameSettings = DataRoot/gamesettings, Pcsx2Config.cpp, 2.9; DataRoot ~/.config/ARMSX2). Memory cards, states and BIOS stay."
   ],
   "format": "appimage",
   "binary": "usr/bin/armsx2-qt",
@@ -80,5 +81,8 @@
         }
       ]
     }
+  ],
+  "reset": [
+    ".config/ARMSX2/gamesettings"
   ]
 }
