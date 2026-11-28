@@ -66,9 +66,20 @@ build() {
   export HOME="${srcdir}/home" XDG_CONFIG_HOME="${srcdir}/home/.config" \
          XDG_DATA_HOME="${srcdir}/home/.local/share" XDG_CACHE_HOME="${srcdir}/home/.cache"
   mkdir -p "${HOME}" build
-  "${godot}" --headless --import
-  "${godot}" --headless --export-pack "Linux/X11 aarch64" build/opengamepad-ui.pck
+  # The editor's output goes to a log beside the build, not the terminal: an import plus an export
+  # print ~9,000 lines (a progress line per stored file, fontconfig errors from a container with no
+  # fontconfig, the leak report at exit), none of which fails the build. A step that does fail
+  # shows the end of its log. Kept at src/OpenGamepadUI-<ver>/build/godot-*.log under the staging dir.
+  _godot_quiet build/godot-import.log "${godot}" --headless --import
+  _godot_quiet build/godot-export.log "${godot}" --headless --export-pack "Linux/X11 aarch64" build/opengamepad-ui.pck
   test -s build/opengamepad-ui.pck
+}
+
+# _godot_quiet LOG CMD... -- run CMD with its output in LOG; on failure print LOG's last 80 lines.
+_godot_quiet() {
+  local log="$1"; shift
+  echo "  -> ${*:2:3} (log: ${log})"
+  "$@" >"${log}" 2>&1 || { local rc=$?; tail -n 80 "${log}" >&2; return "${rc}"; }
 }
 
 package() {
