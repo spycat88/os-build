@@ -147,3 +147,11 @@ glob usr/share/polkit-1/actions/org.shadowblip.nixos_updater.policy
 # zero or one of the alternatives, so the row also takes each weight's Italic and Condensed cut.
 # ------------------------------------------------------------------------------------------
 glob usr/share/fonts/noto/Noto*-@(Thin|Light|Black)?(Italic|Condensed).ttf
+
+# ------------------------------------------------------------------------------------------
+# pygame-ce's documentation, examples and test suite (packages/pygame-ce/prebuilt.pin). The
+# wheel ships them inside the package directory, where usr/share/doc's row cannot see them. The
+# installer UI imports pygame itself and nothing under these three; guard-rootfs.sh still asserts
+# pygame/__init__.py survives. 490 files, 14M raw, ~6.6M compressed on v0.0.13.
+# ------------------------------------------------------------------------------------------
+glob usr/lib/python3.*/site-packages/pygame/@(docs|examples|tests)
