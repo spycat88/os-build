@@ -34,12 +34,20 @@ deleted, one exFAT partition labelled RETROFORGE written, and the card
 mounted again with roms/ and its system folders. The menu does not
 rebuild the cards while it runs, then shows the card again, focused on
 its button.
+
+Pulling the card out with focus on it crashed OGUI (SIGSEGV, HW
+2026-11-28): the rebuild removes its card from the tree, the card's
+deferred focus_exited handler then called gui_get_focus_owner() on
+get_viewport(), null out of the tree, and a release build calls a
+method on null instead of failing the call. The handler now stops
+outside the tree, the card's focus groups leave the focus stack before
+it is freed, and the focus goes back to the menu.
 ---
- core/systems/disks/shown_disks.gd             | 122 +++++++++++++++++
- .../card_ui/settings/disks_settings_menu.gd   | 128 +++++++++++++-----
- core/ui/components/drive_card.gd              |  32 ++++-
+ core/systems/disks/shown_disks.gd             | 122 +++++++++++++++
+ .../card_ui/settings/disks_settings_menu.gd   | 141 +++++++++++++-----
+ core/ui/components/drive_card.gd              |  39 ++++-
  core/ui/components/partition_card.gd          |  14 +-
- 4 files changed, 255 insertions(+), 41 deletions(-)
+ 4 files changed, 273 insertions(+), 43 deletions(-)
  create mode 100644 core/systems/disks/shown_disks.gd
 
 diff --git a/core/systems/disks/shown_disks.gd b/core/systems/disks/shown_disks.gd
@@ -171,7 +179,7 @@ index 0000000..da2a339
 +		data.append_array(file.get_buffer(4096))
 +	return data.get_string_from_utf8()
 diff --git a/core/ui/card_ui/settings/disks_settings_menu.gd b/core/ui/card_ui/settings/disks_settings_menu.gd
-index 9dfef94..e9d8a4c 100644
+index 9dfef94..918ce32 100644
 --- a/core/ui/card_ui/settings/disks_settings_menu.gd
 +++ b/core/ui/card_ui/settings/disks_settings_menu.gd
 @@ -2,8 +2,17 @@ extends ScrollContainer
@@ -208,7 +216,7 @@ index 9dfef94..e9d8a4c 100644
  
  
  # Called when the node enters the scene tree for the first time.
-@@ -22,26 +32,30 @@ func _ready():
+@@ -22,59 +32,69 @@ func _ready():
  	if not udisks2.is_running():
  		return
  
@@ -253,8 +261,20 @@ index 9dfef94..e9d8a4c 100644
 +	_shown = shown
  	logger.debug("Got updated drives")
  
- 	# Clear the current grid of items
-@@ -52,29 +66,27 @@ func _on_drives_updated(devices: Array[BlockDevice]) -> void:
+-	# Clear the current grid of items
++	# Clear the current grid of items. Focus inside a card that goes (the SD card pulled out, or
++	# formatted) is given back to the menu once the new cards are in.
+ 	var keep_nodes := [focus_group]
++	var focus_owner := get_viewport().gui_get_focus_owner()
++	var had_focus := false
+ 	for child in container.get_children():
+ 		if child in keep_nodes:
+ 			continue
++		had_focus = had_focus or (focus_owner != null and child.is_ancestor_of(focus_owner))
++		# Nor may the focus stack keep the card's groups: a group freed under it is a crash later
++		for node in child.find_children("*", "", true, false):
++			if node is FocusGroup and node.focus_stack:
++				node.focus_stack.stack.erase(node)
  		container.remove_child(child)
  		child.queue_free()
  
@@ -297,7 +317,7 @@ index 9dfef94..e9d8a4c 100644
  
  		# Set up focus
  		var drive_focus: FocusGroup = drive_card.drive_focus_group
-@@ -82,3 +94,51 @@ func _on_drives_updated(devices: Array[BlockDevice]) -> void:
+@@ -82,3 +102,54 @@ func _on_drives_updated(devices: Array[BlockDevice]) -> void:
  			last_focus.focus_neighbor_bottom = drive_focus
  			drive_focus.focus_neighbor_top = last_focus
  		last_focus = drive_focus
@@ -305,6 +325,9 @@ index 9dfef94..e9d8a4c 100644
 +	# Show a label if no drives are available
 +	no_drive_label.visible = last_focus == null
 +	container.visible = last_focus != null
++	if had_focus and last_focus:
++		focus_group.current_focus = null
++		focus_group.grab_focus()
 +
 +
 +## Confirms, then formats the SD card and shows it again: its new size and free space, focused on
@@ -350,7 +373,7 @@ index 9dfef94..e9d8a4c 100644
 +		if child is DriveCard and child.device_path == disk and child.format_button.visible:
 +			child.format_button.grab_focus.call_deferred()
 diff --git a/core/ui/components/drive_card.gd b/core/ui/components/drive_card.gd
-index 7bca717..cab0a91 100644
+index 7bca717..db0a8c8 100644
 --- a/core/ui/components/drive_card.gd
 +++ b/core/ui/components/drive_card.gd
 @@ -5,6 +5,7 @@ var steam_disks := load("res://core/systems/disks/steam_removable_media_manager.
@@ -441,6 +464,25 @@ index 7bca717..cab0a91 100644
  		partition_card.visible = true
  		partition_card.init_partition.connect(_srm_init_drive)
  
+@@ -205,6 +227,11 @@ func _gui_input(event: InputEvent) -> void:
+ 			button_up.emit()
+ 
+ func _on_unfocus() -> void:
++	# Deferred from focus_exited, which a card's removal from the menu sends too (the Disks menu
++	# rebuilds its cards as an SD card comes and goes): out of the tree there is no viewport, and a
++	# release build crashes on a method of null rather than failing the call (SIGSEGV, HW 2026-11-28).
++	if not is_inside_tree():
++		return
+ 	# Emit a signal if a non-child node grabs focus
+ 	var focus_owner := get_viewport().gui_get_focus_owner()
+ 	if not self.is_ancestor_of(focus_owner):
+@@ -224,5 +251,5 @@ func _on_focus_change(focused: Control) -> void:
+ 	# of its children have focus.
+ 	nonchild_focused.emit()
+ 	var viewport := get_viewport()
+-	if viewport.gui_focus_changed.is_connected(_on_focus_change):
++	if viewport and viewport.gui_focus_changed.is_connected(_on_focus_change):
+ 		viewport.gui_focus_changed.disconnect(_on_focus_change)
 diff --git a/core/ui/components/partition_card.gd b/core/ui/components/partition_card.gd
 index 09c594b..2ebdd8f 100644
 --- a/core/ui/components/partition_card.gd
