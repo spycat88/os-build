@@ -49,7 +49,24 @@ build() {
   export GOTOOLCHAIN="${_gotoolchain}" GOPATH="${srcdir}/gopath" GOFLAGS='-modcacherw -mod=readonly' \
          GOPROXY=off CGO_ENABLED=0
   local ldflags="-s -w -X tailscale.com/version.longStamp=${pkgver}-retroforge -X tailscale.com/version.shortStamp=${pkgver}"
-  go build -trimpath -tags ts_include_cli -ldflags "${ldflags}" -o tailscaled ./cmd/tailscaled
+  # FEATURES THIS NODE NEVER USES, left out of the binary (feature/featuretags at this tag lists them
+  # all; each is a ts_omit_<name> build tag). The node is a plain tailnet CLIENT driven by Settings >
+  # Network > VPN: `tailscale up --json` (with its QR code), `status --json`, `set --operator`, and
+  # reached over the tailnet by our own OpenSSH. So it never routes for others (exit node, subnet
+  # routes, BGP, relay, app connectors), never serves (Serve/Funnel, web client, ACME, Drive,
+  # Taildrop, Tailscale SSH), never updates itself (the root is read-only; RAUC updates it), and
+  # runs on no cloud, Kubernetes, Synology, TPM or tray. Every tag here is a leaf, or omitted along
+  # with everything that depends on it (bird -> advertiseroutes, webclient -> serve), so no kept
+  # feature loses a dependency. Kept deliberately: cli, qrcodes and ipnbus (the VPN page uses all
+  # three), osrouter, nattraversal, portmapper, dns, netstack, iptables (--netfilter-mode is still
+  # passed) and tailnetlock (a tailnet that turns it on would otherwise lock this node out).
+  local omit=(aws kube bird tap synology cloud tpm systray capture completion completion_scripts
+              clientupdate advertiseexitnode advertiseroutes relayserver appconnectors conn25
+              serve webclient acme drive taildrop ssh wakeonlan flashappliance posture oauthkey
+              identityfederation netlog)
+  local tags=ts_include_cli
+  local t; for t in "${omit[@]}"; do tags+=",ts_omit_${t}"; done
+  go build -trimpath -tags "${tags}" -ldflags "${ldflags}" -o tailscaled ./cmd/tailscaled
 }
 
 package() {
