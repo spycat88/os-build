@@ -330,7 +330,9 @@ PLUGIN_SRC   := apps/ogui-retroforge-plugin/build.sh $(wildcard apps/ogui-retrof
 #
 # rootfs/conf/seal.list + rootfs/seal-rootfs.sh are assembler inputs too: the seal is the last thing
 # that touches the staged tree (Phase 4a step 3), so editing what gets stripped changes the image
-# exactly as editing rootfs/overlay/ does.
+# exactly as editing rootfs/overlay/ does. rootfs/conf/trim.list + rootfs/trim-rootfs.sh likewise: the
+# trim runs right after the seal on a release build, and without them here an edited trim.list did
+# not re-assemble -- the next `make bundle` re-wrapped the previous rootfs.img, trim unchanged.
 #
 # rootfs/guard-rootfs.sh is listed for the opposite reason -- it changes no bytes in the image, but
 # it decides whether one is produced at all (Phase 4a step 4). A tightened assertion has to re-run
@@ -344,6 +346,7 @@ PLUGIN_SRC   := apps/ogui-retroforge-plugin/build.sh $(wildcard apps/ogui-retrof
 # rootfs.img and the change would appear to have been "verified" against bytes that predate it.
 ASSEMBLE_SRC := $(shell find $(ROOTFS_DIR)/assemble-rootfs.sh $(ROOTFS_DIR)/lib-assemble-*.sh \
                               $(ROOTFS_DIR)/seal-rootfs.sh $(ROOTFS_DIR)/conf/seal.list \
+                              $(ROOTFS_DIR)/trim-rootfs.sh $(ROOTFS_DIR)/conf/trim.list \
                               $(ROOTFS_DIR)/guard-rootfs.sh rootfs/overlay -type f 2>/dev/null)
 # The internal installer ships from installer/, listed in installer/shipped-files.
 ASSEMBLE_SRC += installer/shipped-files \
