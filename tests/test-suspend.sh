@@ -169,8 +169,8 @@ else
   bad "audio_park/audio_unpark are not both called"
 fi
 
-CASE="kernel-sleep-mem-mode"
-# RETROFORGE_SUSPEND_MODE=mem boards suspend the kernel from kernel_sleep. Run the shipped function
+CASE="kernel-sleep"
+# Every board suspends the kernel from kernel_sleep. Run the shipped function
 # against a fake /sys/power: libinput is a stub function (the real one would grab this machine's keys)
 # and the debounce is 0, so nothing sleeps or blocks.
 [ -n "$(extract kernel_sleep)" ] || { echo "could not extract kernel_sleep() from the shipped script" >&2; exit 1; }
@@ -191,15 +191,15 @@ out="$(ks "$W/pw2")"
 mkdir -p "$W/pw3"
 out="$(ks "$W/pw3")"
 [ "$out" != rc=0 ] && ok "fails when there is no writable state ($out)" || bad "returned 0 with no state file"
-if grep -qE '^\s*kernel_sleep \|\| wait_for_wake\s*$' "$SUSPEND"; then
-  ok "a refused kernel suspend falls back to waiting for the power key"
+if grep -qE '^\s*kernel_sleep \|\| log ' "$SUSPEND"; then
+  ok "the engine always suspends the kernel and resumes when the kernel refuses"
 else
-  bad "the mem dispatch does not fall back to wait_for_wake"
+  bad "the sleep dispatch does not call kernel_sleep unconditionally"
 fi
-if grep -qE 'RETROFORGE_SUSPEND_MODE:=.*device-env.*RETROFORGE_SUSPEND_MODE=' "$SUSPEND"; then
-  ok "the mode comes from the board profile via device-env"
+if grep -qE 'wait_for_wake|RETROFORGE_SUSPEND_MODE' "$SUSPEND"; then
+  bad "the fake-suspend wait or the per-board mode is back"
 else
-  bad "retroforge-suspend does not read RETROFORGE_SUSPEND_MODE from device-env"
+  ok "no fake-suspend wait and no per-board suspend mode"
 fi
 
 echo

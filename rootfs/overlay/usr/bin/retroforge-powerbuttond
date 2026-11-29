@@ -2,7 +2,7 @@
 # retroforge-powerbuttond — power-key dispatcher. logind is told to ignore the key (logind.conf.d
 # 10-retroforge-powerkey.conf) so it neither suspends nor powers off, leaving this daemon the ONLY
 # handler while awake. Short press -> RETROFORGE_POWER_SHORT_CMD (default: a logind suspend, which
-# lands in retroforge-suspend's fake-suspend); long hold -> RETROFORGE_POWER_LONG_CMD (default: power
+# lands in the retroforge-suspend engine); long hold -> RETROFORGE_POWER_LONG_CMD (default: power
 # off). The shell can replace either through /etc/retroforge/rest.conf once it draws its own power menu.
 #
 # Runs as a ROOT system service: it reads the power-key evdev directly (no session-ACL dependency).

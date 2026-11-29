@@ -1,12 +1,14 @@
 #!/bin/sh
-# retroforge-suspend — userspace suspend/resume ENGINE (SteamOS layer C). Replaces the immature kernel
-# s2idle/s2ram path (out of scope on these SoCs) with a cgroup-freeze "fake suspend": it stops the
-# running session so the game actually halts, lowers power, then BLOCKS until the power key wakes it.
+# retroforge-suspend — suspend/resume ENGINE (SteamOS layer C). It wraps the kernel's suspend-to-RAM:
+# blank the panel, park audio, cgroup-freeze the running session so the game actually halts, lower
+# power, then write mem to /sys/power/state, which BLOCKS until a wakeup source (the power key)
+# resumes the kernel, and undo it all in reverse.
 #
 # Invoked as systemd-suspend.service's ExecStart (via a drop-in), so EVERY logind-mediated Suspend()
 # lands here — the shell's power menu, an idle timeout, or the power key (retroforge-powerbuttond
-# turns a short press into a logind Suspend()). logind's sleep lifecycle lasts exactly as long as this one blocking call, just as an in-kernel suspend
-# would. Resume is OURS: this engine grabs the power key and wakes on it; there is no wake daemon.
+# turns a short press into a logind Suspend()). logind's sleep lifecycle lasts exactly as long as this one
+# blocking call. The power key is grabbed across the kernel sleep so the wake press never reaches
+# retroforge-powerbuttond and suspends us again.
 #
 # Only user.slice is frozen: this engine, journald, logind and the SYSTEM bus all live in system.slice
 # and stay responsive, so a system-wide freeze's "thaw before you can reach dbus" hazard does not apply
@@ -20,13 +22,15 @@
 # by adding a thaw-then-retry; the call simply does not belong inside the frozen window.
 #
 # Freezing a narrower subtree would keep the session bus live, but it is not obviously expressible on
-# our layout and is NOT a drop-in — see the "narrow the fake-suspend freeze set" entry in docs/worklog/DONE.md.
+# our layout and is NOT a drop-in — see the "narrow the fake-suspend freeze set" entry in docs/worklog/DONE.md
+# (written when this engine waited in userspace instead of suspending the kernel).
 #
 # gamescope is inside user.slice and is frozen DELIBERATELY: it holds the blank KMS modeset statically
 # while frozen, so we blank BEFORE the freeze and unblank AFTER the thaw.
 #
-# A board whose profile sets RETROFORGE_SUSPEND_MODE=mem suspends the kernel to RAM inside that same
-# blanked, frozen window instead of waiting in userspace (kernel_sleep); everything around it is shared.
+# There is no userspace-only "fake suspend" any more (dropped 2026-11-29): every board suspends the
+# kernel to RAM inside the blanked, frozen window (kernel_sleep). If the kernel refuses, the engine
+# logs it and resumes at once rather than waiting with the kernel awake.
 set -u
 
 CONF=/etc/retroforge/rest.conf
@@ -39,16 +43,12 @@ CONF=/etc/retroforge/rest.conf
 # number is per-login. Expanded (split + globbed) in freeze(), so keep it unquoted there.
 : "${RETROFORGE_SUSPEND_FREEZE_CGROUPS:=/sys/fs/cgroup/user.slice/user-1000.slice/session-*.scope}"
 : "${RETROFORGE_SUSPEND_SKIP:=}"          # power ops to skip: cpu rfkill governor gpugov led (e.g. "rfkill" over SSH)
-: "${RETROFORGE_WAKE_KEY:=KEY_POWER}"
-: "${RETROFORGE_WAKE_DEBOUNCE_MS:=1000}"  # ignore a KEY_POWER within this of arming the wait (press bounce)
-# fake (default) or mem, from the board profile; rest.conf can override it.
-: "${RETROFORGE_SUSPEND_MODE:=$("${RETROFORGE_DEVICE_ENV:-/usr/lib/retroforge/device-env}" 2>/dev/null | sed -n 's/^RETROFORGE_SUSPEND_MODE=//p')}"
+: "${RETROFORGE_WAKE_DEBOUNCE_MS:=1000}"  # keep the power key grabbed this long after the wake (press bounce)
 : "${RETROFORGE_POWER_DIR:=/sys/power}"
 # No XDG_RUNTIME_DIR default here: this runs as root, the session as `player`, and gs_resolve_display
 # exports the runtime dir it finds the live socket in.
 
 STATE=/run/retroforge/suspended
-FIFO=/run/retroforge/wake.fifo
 LOG=/var/log/retroforge-suspend.log
 # Log to a FILE, not the journal, on the suspend/resume path — habit from when the whole system froze;
 # harmless now that journald stays up (system.slice), and it keeps a durable trace on plain disk I/O.
@@ -70,7 +70,7 @@ POW_LIB=/usr/lib/retroforge/power-ops.sh
 if [ -r "$POW_LIB" ]; then . "$POW_LIB"; else power_enter() { :; }; power_leave() { :; }; fi
 
 # Hand the fan + clocks to retroforge-powerd for the sleep window: its Suspend() parks the fan on the
-# suspend curve (closing the "fan keeps spinning during fake-suspend" gap — power-ops.sh never owned
+# suspend curve (closing the "fan keeps spinning during suspend" gap — power-ops.sh never owned
 # the fan) and pins CPU/GPU to minimum; Resume() restores the limits that were in force before (whatever
 # PowerStation or the kernel defaults had set). powerd is in
 # system.slice, never frozen, so this D-Bus call lands even while user.slice is frozen. Best-effort:
@@ -82,10 +82,8 @@ powerd_call() {  # $1 = Suspend | Resume
     || log "powerd $1 call failed (daemon down?)"
 }
 
-now_ms() { date +%s%3N; }   # GNU date; millisecond epoch for the wake debounce
-
 # Echo the first /dev/input/event* whose kernel name looks like a power key (pmic_pwrkey on SM8650,
-# "Power Button" on gpio-keys boards); non-zero if none — caller then grabs all devices.
+# "Power Button" on gpio-keys boards); non-zero if none — kernel_sleep then grabs all devices.
 find_power_dev() {
   for d in /dev/input/event*; do
     [ -e "$d" ] || continue
@@ -215,10 +213,8 @@ do_suspend() {
     log "no KMS blank; falling back to the backlight"
     bl_power 4 || log "no writable bl_power either — SLEEPING WITH THE PANEL LIT"
   fi
-  if [ "$RETROFORGE_SUSPEND_MODE" = mem ]; then
-    log "parking audio"
-    audio_park
-  fi
+  log "parking audio"
+  audio_park
   log "freezing: $RETROFORGE_SUSPEND_FREEZE_CGROUPS"
   freeze 1
   # Lower power AFTER the freeze (no frozen workload left to schedule): offline non-boot CPUs, block
@@ -232,39 +228,11 @@ do_suspend() {
   log "suspended"
 }
 
-# Block until the power key wakes us. The key is grabbed EXCLUSIVELY (EVIOCGRAB via libinput --grab)
-# so the wake press does NOT also reach the (un-frozen) retroforge-powerbuttond forwarder and bounce us
-# straight back into suspend on thaw. A short debounce ignores the tail of the press that got us here.
-li=""
-wake_cleanup() { [ -n "$li" ] && kill "$li" 2>/dev/null; li=""; rm -f "$FIFO"; }
-wait_for_wake() {
-  command -v libinput >/dev/null 2>&1 || { log "libinput missing; cannot arm wake — resuming"; return 0; }
-  rm -f "$FIFO"; mkfifo "$FIFO" 2>/dev/null || true
-  pdev=$(find_power_dev || true)
-  if [ -n "$pdev" ]; then
-    log "waiting for wake ($RETROFORGE_WAKE_KEY on $pdev, grabbed)"
-    libinput debug-events --grab --device "$pdev" > "$FIFO" 2>/dev/null &
-  else
-    log "waiting for wake ($RETROFORGE_WAKE_KEY, all devices grabbed)"
-    libinput debug-events --grab > "$FIFO" 2>/dev/null &
-  fi
-  li=$!
-  t0=$(now_ms)
-  while IFS= read -r line; do
-    case "$line" in
-      *"$RETROFORGE_WAKE_KEY"*pressed*)
-        [ $(( $(now_ms) - t0 )) -lt "$RETROFORGE_WAKE_DEBOUNCE_MS" ] && continue
-        log "wake ($RETROFORGE_WAKE_KEY)"; break ;;
-    esac
-  done < "$FIFO"
-  wake_cleanup   # release the grab so the key works again once awake
-}
-
-# RETROFORGE_SUSPEND_MODE=mem: suspend the kernel to RAM, "deep" where the platform offers it, else
-# s2idle. The write blocks until a wakeup source (the power key) resumes the kernel. The key stays
-# grabbed across the sleep and for the debounce after it, so the wake press never reaches
-# retroforge-powerbuttond (which acts on a release it saw pressed) and suspends us again. Non-zero
-# when the kernel refuses; the caller then waits for the key as in fake suspend.
+# Suspend the kernel to RAM, "deep" where the platform offers it, else s2idle. The write blocks until
+# a wakeup source (the power key) resumes the kernel. The key stays grabbed across the sleep and for
+# the debounce after it, so the wake press never reaches retroforge-powerbuttond (which acts on a
+# release it saw pressed) and suspends us again. Non-zero when the kernel refuses; the caller then
+# resumes at once.
 kernel_sleep() {
   [ -w "$RETROFORGE_POWER_DIR/state" ] || { log "no writable $RETROFORGE_POWER_DIR/state"; return 1; }
   grep -qw deep "$RETROFORGE_POWER_DIR/mem_sleep" 2>/dev/null \
@@ -325,21 +293,16 @@ do_resume() {
 case "${1:-sleep}" in
   sleep|suspend)
     [ -e "$STATE" ] && exit 0
-    # If the unit is stopped/killed mid-sleep (e.g. `systemctl stop systemd-suspend.service` as a
-    # force-wake), always release the grab and resume so nothing is stranded frozen.
-    trap 'wake_cleanup; do_resume; exit 0' INT TERM
+    # If the unit is stopped/killed mid-suspend, always resume so nothing is stranded frozen.
+    trap 'do_resume; exit 0' INT TERM
     do_suspend
-    if [ "$RETROFORGE_SUSPEND_MODE" = mem ]; then
-      kernel_sleep || wait_for_wake
-    else
-      wait_for_wake
-    fi
+    kernel_sleep || log "resuming without having slept"
     do_resume
     trap - INT TERM
     ;;
   resume)
-    # Manual/override resume: stop the blocked engine (its trap releases the grab + resumes), then
-    # resume here too (idempotent) in case the engine already exited.
+    # Manual/override resume: stop the engine (its trap resumes), then resume here too (idempotent)
+    # in case the engine already exited.
     systemctl stop systemd-suspend.service 2>/dev/null || true
     do_resume ;;
   status)  if [ -e "$STATE" ]; then echo suspended; else echo awake; fi ;;

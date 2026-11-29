@@ -32,7 +32,7 @@ liveness placeholder until OpenGamepadUI lands), plus `RETROFORGE_GAMESCOPE_SHEL
 gamescope flags that shell needs.
 
 **HW-support — Qualcomm backings for handheld affordances**
-`retroforge-rest` (userspace "rest mode"/fake-suspend), the suspend engine (a `systemd-suspend.service`
+`retroforge-rest` (userspace "rest mode", a bring-up tool for the power ops), the suspend engine (a `systemd-suspend.service`
 drop-in redirects logind `Suspend()` into `retroforge-suspend`; `retroforge-powerbuttond` runs a
 configurable short/long-press action, suspend and power-off by default), the power-policy daemon
 `retroforge-powerd`, the key-pairing agent `retroforge-pairingd`, Bluetooth, and `systemd-timesyncd`.
