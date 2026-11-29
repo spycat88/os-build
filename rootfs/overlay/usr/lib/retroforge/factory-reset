@@ -30,7 +30,7 @@
 #               installer does: Wi-Fi, pairings, machine-id, SSH host keys gone. Both, because the
 #               OTA path copies the running /var onto the other slot, and a stale one would bring the
 #               old state back on a rollback.
-# The Wi-Fi/Bluetooth addresses are GRUB's (retroforge_radiomac), not /var's: they come back the same.
+# The Wi-Fi/Bluetooth addresses come from the SoC serial (kernel 1015), not /var: they come back the same.
 #
 # ONLY THIS DISK. The partitions are the ones named RETROFORGE-ESP, retroforge-home, retroforge-var-A
 # and -B ON THE DISK THAT HOLDS --var-dev, found through sysfs (PARTNAME in each partition's uevent):

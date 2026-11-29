@@ -17,9 +17,6 @@ git_tag:    grub-2.14
 #   0002  grub-core/commands/efi/retroforge.c    the boot-attempts counter module
 #   0003  grub-core/Makefile.core.def          GRUB's module manifest -- the stanza that builds it
 #   0004  grub-core/commands/efi/retroforge.c    retroforge_dt_model and retroforge_conf_get
-#   0005  grub-core/loader/efi/fdt.c           a fixup hook on the devicetree handed to Linux
-#   0006  grub-core/commands/efi/retroforge_radiomac.c  per-unit radio addresses from the SoC serial
-#   0007  grub-core/Makefile.core.def          the stanza that builds 0006
 #
 # 0001 is a three-commit series by kbader94 <kyle.bader94@gmail.com> (2024-06-17), carried
 # verbatim: it rewrites the fb dirty-region tracking to be 2D, adds a `rotation` enum to

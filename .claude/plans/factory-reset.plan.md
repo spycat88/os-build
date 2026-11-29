@@ -26,8 +26,8 @@ next boot carries it out from the initramfs, which runs a reset script out of th
 
 ## Settled by the code (no work)
 
-- **Device identity**: the stable Wi-Fi/BT addresses come from GRUB (`retroforge_radiomac`,
-  `boot/gen-grub-cfg.sh:401`), not `/var`: the same after any reset.
+- **Device identity**: the stable Wi-Fi/BT addresses come from the SoC serial in the kernel
+  (`kernel/patches/1015`), not `/var`: the same after any reset.
 - **Dev cards**: the dev SSH key is seeded into `/root` from the read-only root by
   `retroforge-offload-prepare` at every boot, and the var seed is built from the same tree as the
   card's var images (`rootfs/assemble-rootfs.sh:431-456`), so a reset dev card should stay reachable
