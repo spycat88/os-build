@@ -305,6 +305,9 @@ SPLASH_GEOM  := $(wildcard rootfs/overlay/usr/lib/retroforge/devices/*.conf)
 # The boot data every Boot Loader Specification entry is written from (boot/gen-bls.sh): the board
 # table, with out/boot/cmdline as its co-product.
 BOOTDATA     := $(OUT)/boot/boards.tsv
+# The GRUB fallback (boot/grub.sh), for firmware that does not read the BLS entries. Co-products in
+# out/boot/grub: grub.cfg (the board menu each slot's boot partition carries) and fonts/.
+GRUB         := $(OUT)/boot/grub/grub-esp.efi
 SDCARD       := $(OUT)/images/sdcard.img
 # The LD_PRELOAD library PortMaster's gptokeyb2 runs with (apps/retroforge-gptk-interpose; its exclusive
 # pad grab under sdl2-compat). aarch64, built in the container like the splash.
@@ -397,7 +400,7 @@ RETROFORGE_CCACHE ?= $(if $(CI),0,1)
 # ==============================================================================
 .PHONY: help all image toolchain kernel fw-linux fw-qcom base overlay verify-lock check-hw-paths \
         rootfs relock mirror-lock mirror-sync \
-        initramfs splash plugin gptk-interpose mesa-x86 bootdata sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
+        initramfs splash plugin gptk-interpose mesa-x86 bootdata grub sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
         clean clean-base clean-overlay clean-ccache clean-dlcache distclean
 
 # An always-out-of-date prerequisite, for rules that must re-evaluate their own inputs every run
@@ -430,6 +433,7 @@ plugin:    $(PLUGIN_ZIP) ## Build the RetroForge OpenGamepadUI plugin zip (host,
 mesa-x86:  $(MESA_X86_STAMP) ## Build our x86_64 + i686 Mesa for the FEX guest's overlay (x86_64 container)
 gptk-interpose: $(GPTK_LIB) ## Build PortMaster gptokeyb2's pad interposer (in container)
 bootdata:  $(BOOTDATA)     ## Generate the board table + boot cmdline the BLS entries are written from
+grub:      $(GRUB)         ## Build the GRUB fallback: ESP slot picker + board menu (in container)
 sdcard:    $(SDCARD)       ## Build the flashable SD-card image (in container)
 
 # Asserts the BUILT card the way guard-rootfs.sh asserts the built tree — the guard stops at the
@@ -491,6 +495,7 @@ test: verify-lock ## Run every offline suite (host, no build needed)
 	bash $(TESTS_DIR)/test-suspend.sh
 	bash $(TESTS_DIR)/test-gamescope-display.sh
 	bash $(TESTS_DIR)/test-bls.sh
+	bash $(TESTS_DIR)/test-grub-fallback.sh
 	bash $(TESTS_DIR)/test-device-env.sh
 	bash $(TESTS_DIR)/test-partition-table.sh
 	bash $(TESTS_DIR)/test-units.sh
@@ -794,7 +799,7 @@ $(SSHKEY_STAMP):
 # /usr/lib/retroforge/boot data the RAUC hook writes the slot's entry FROM.
 # That is what makes "this root and the software that boots it came from one build" true by
 # construction. No cycle: the initramfs is built from work/base, never from the assembled root.
-$(ROOTFS): $(KERNEL) $(INITRAMFS) $(BOOTDATA) boot/splash-dtbs.sh $(BASE_STAMP) $(FW_LINUX) $(FW_QCOM) $(PLUGIN_ZIP) $(GPTK_LIB) $(MESA_X86_DEP) $(ASSEMBLE_SRC) $(MODE_STAMP) $(VERSION_STAMP) $(SCRAPER_STAMP) $(SSHKEY_STAMP) $(DEV_CA) | $(BUILD_STAMP)
+$(ROOTFS): $(KERNEL) $(INITRAMFS) $(BOOTDATA) $(GRUB) boot/splash-dtbs.sh $(BASE_STAMP) $(FW_LINUX) $(FW_QCOM) $(PLUGIN_ZIP) $(GPTK_LIB) $(MESA_X86_DEP) $(ASSEMBLE_SRC) $(MODE_STAMP) $(VERSION_STAMP) $(SCRAPER_STAMP) $(SSHKEY_STAMP) $(DEV_CA) | $(BUILD_STAMP)
 	$(DOCKER) $(DEV_ENV) $(SCRAPER_ENV) $(ID_ENV) -e RETROFORGE_DEBUG -e RETROFORGE_X86_MESA $(BUILD_IMG) \
 	  $(ROOTFS_DIR)/assemble-rootfs.sh /src/work/base
 
@@ -831,6 +836,13 @@ $(SPLASH_ASSET): $(IMAGE_DIR)/mksplash.sh $(IMAGE_DIR)/png2nds1.py $(IMAGE_DIR)/
 $(BOOTDATA): boot/gen-bls.sh boot/boards.map $(wildcard kernel/dts/qcom/*.dts kernel/dts/qcom/*.dtsi)
 	bash boot/gen-bls.sh $(OUT)/boot
 
+# The GRUB fallback. The patch set and the board table are prerequisites because both change the
+# artifacts: a patch changes grub-esp.efi, a board row changes grub.cfg. make only stats
+# grub-esp.efi; deleting a co-product on its own does not retrigger this.
+$(GRUB): boot/grub.sh boot/gen-esp-cfg.sh boot/gen-grub-cfg.sh boot/grub.pin $(BOOTDATA) \
+         $(wildcard boot/patches/grub/*.patch) | $(BUILD_STAMP)
+	$(INBUILD) boot/grub.sh
+
 # var.img and var-b.img are co-products of the same assembler run as rootfs.img.
 $(VARIMG): $(ROOTFS)
 $(VARIMG_B): $(ROOTFS)
@@ -839,7 +851,7 @@ $(VARIMG_B): $(ROOTFS)
 # $(INBUILD), so neither reached the container and `RETROFORGE_SLOT_B=1 make sdcard` silently did
 # nothing at all. Slot B is empty on every card unless RETROFORGE_SLOT_B=1 asks for it. No mode stamp is needed on top: $(ROOTFS) already depends
 # on $(MODE_STAMP), so flipping the mode rebuilds the rootfs and this rule with it.
-$(SDCARD): $(ROOTFS) $(VARIMG) $(VARIMG_B) $(BOOTDATA) boot/splash-dtbs.sh $(IMAGE_DIR)/make-sdcard.sh | $(BUILD_STAMP)
+$(SDCARD): $(ROOTFS) $(VARIMG) $(VARIMG_B) $(BOOTDATA) $(GRUB) boot/splash-dtbs.sh $(IMAGE_DIR)/make-sdcard.sh | $(BUILD_STAMP)
 	$(DOCKER) -e RETROFORGE_DEV -e RETROFORGE_SLOT_B $(BUILD_IMG) $(IMAGE_DIR)/make-sdcard.sh
 
 # Signed RAUC OTA bundle (Phase 4). Dev builds mint an ephemeral cert. For a real signature use

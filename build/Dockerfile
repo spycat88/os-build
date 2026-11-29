@@ -104,10 +104,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # on a user's device. dump.erofs reads the image unprivileged — no loop device, no FUSE, which is
 # what makes the check runnable inside this container at all.
 
-# Boot stage: there is no bootloader to build. OpenABL boots Boot Loader Specification entries
-# straight off the ESP, and the entries are text (boot/gen-bls.sh, lib-bls.sh), so the GRUB build
-# deps that used to live here (AutoGen, autopoint, gawk, fontconfig/freetype for grub-mkfont,
-# grub-common, gnu-efi) are gone.
+# Boot stage: OpenABL boots Boot Loader Specification entries, which are text (boot/gen-bls.sh,
+# lib-bls.sh). GRUB is the FALLBACK for firmware that does not read them: it sits at the ESP's
+# \EFI\BOOT\BOOTAA64.EFI, which a loader without BLS support boots by content.
+#
+# GRUB is built from the GNU 2.14 RELEASE tarball, which vendors gnulib — so there is no
+# ./bootstrap and no gnulib checkout to pin. It does still need ./autogen.sh, because our patches
+# add modules to grub-core/Makefile.core.def and the tables generated from that manifest ship
+# pre-generated: hence autogen (the AutoGen tool, which gentpl.py drives), autoconf-archive and
+# autopoint on top of the autotools. It also needs gawk: grub-core's genmoddep.awk uses
+# asorti(), which mawk does not implement, and Ubuntu's default awk is mawk.
+#
+# grub-common carries the host-side tools: grub-mkfont (the menu font), grub-mkimage and
+# grub-script-check (which tests/test-grub-fallback.sh runs over the generated configs).
 #
 # zstd is the BINARY, which GNU tar shells out to for --zstd; tar 1.35 accepts the flag either way
 # and fails at run time without it. rootfs/assemble-rootfs.sh needs it for var-seed.tar.zst, the
@@ -119,4 +128,8 @@ RUN dpkg --add-architecture arm64 && apt-get update && apt-get install -y --no-i
       git \
       libc6-dev-arm64-cross \
       autoconf automake libtool pkg-config gettext \
+      autogen autoconf-archive autopoint \
+      gawk \
+      fontconfig fonts-dejavu-core libfreetype-dev \
+      grub-common \
     && rm -rf /var/lib/apt/lists/*

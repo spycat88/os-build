@@ -204,8 +204,15 @@ if use_fs "${DEV[RETROFORGE]}" "$T/esp"; then
                      || ok "no /dtbs on the ESP"
   [ -e "$esp/loader/entries" ] && [ -n "$(ls -A "$esp/loader/entries" 2>/dev/null)" ] \
     && bad "the ESP carries entries -- they belong on the slots' boot partitions" || ok "no entries on the ESP"
-  for junk in /KERNEL /RETROFORGE /SteamOS /retroforge /EFI/BOOT/bootaa64.efi /EFI/steamos; do
+  for junk in /KERNEL /RETROFORGE /SteamOS /retroforge /EFI/steamos; do
     [ -e "$esp$junk" ] && bad "$junk present on the ESP" || ok "no $junk"
+  done
+  # The GRUB fallback: the slot picker at the default path, and its state with A first and B,
+  # still empty, not OK.
+  [ -s "$esp/EFI/BOOT/BOOTAA64.EFI" ] && ok "/EFI/BOOT/BOOTAA64.EFI (the GRUB fallback) present" \
+                                       || bad "no /EFI/BOOT/BOOTAA64.EFI -- a loader without BLS cannot boot this disk"
+  for kv in "ORDER=A B" A_OK=1 A_TRY=0 B_OK=0; do
+    grep -qx "$kv" "$esp/EFI/retroforge/grubenv" 2>/dev/null && ok "grubenv: $kv" || bad "grubenv does not say $kv"
   done
   release_fs
 else
@@ -243,6 +250,14 @@ if use_fs "${DEV[retroforge-boot-A]}" "$T/boot-a"; then
   ls "$boota/dtbs/"*.dtb >/dev/null 2>&1 \
     && ok "/dtbs on boot-a carries the DTBs OpenABL installs and lists as Device models" \
     || bad "/dtbs on boot-a is empty -- OpenABL has no devicetree to install for slot A"
+  # The GRUB fallback's half of slot A: the board menu, and slot.env naming this disk's root.
+  [ -s "$boota/EFI/retroforge/grub.cfg" ] && ok "boot-a carries the GRUB board menu" \
+                                          || bad "no /EFI/retroforge/grub.cfg on boot-a"
+  u="$(part_uuid "$DISK" "${IDX[retroforge-root-A]}")"
+  grep -qx 'rf_slot=A' "$boota/EFI/retroforge/slot.env" 2>/dev/null \
+    && grep -q "^rf_options=.*root=PARTUUID=$u\( \|$\)" "$boota/EFI/retroforge/slot.env" \
+    && ok "slot.env names slot A and root PARTUUID $u" \
+    || bad "slot.env on boot-a does not name slot A with root PARTUUID $u"
   release_fs
 else
   bad "cannot read boot-a"

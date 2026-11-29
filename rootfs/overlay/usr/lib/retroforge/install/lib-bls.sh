@@ -18,6 +18,21 @@
 #   boot-b  the same for B
 #   ESP    \loader\loader.conf                     `default retroforge-<slot>.conf` -- the primary
 #
+# GRUB IS THE FALLBACK, for firmware that does not read Boot Loader Specification entries. A loader
+# that does not finds the ESP's \EFI\BOOT\BOOTAA64.EFI by content, and that is GRUB (boot/grub.sh,
+# boot/gen-esp-cfg.sh). OpenABL with BLS support reaches it only when no entry would boot. GRUB
+# cannot rename files, so it cannot move the entries' counters: it keeps its own slot state in the
+# ESP's \EFI\retroforge\grubenv (ORDER, A_OK, A_TRY, B_OK, B_TRY), and every writer here keeps
+# that file in step with the entries (the "grub" block below). It boots the same files off the
+# same partition, through two more on it:
+#
+#   boot-a  \EFI\retroforge\slot.env                 rf_slot, rf_kver and rf_options (the entry's
+#                                                    command line before the board's arguments)
+#          \EFI\retroforge\grub.cfg + fonts\        the board menu (boot/gen-grub-cfg.sh), from
+#                                                    the root in that slot
+#   ESP    \EFI\BOOT\BOOTAA64.EFI                    GRUB, with the slot picker in its memdisk
+#          \EFI\retroforge\grubenv                   its slot state and the board it last booted
+#
 # AN ENTRY NAMES NO DEVICETREE. OpenABL installs the devicetree of its Device model setting, read
 # from the \dtbs folder of the partition the entry it boots sits on, so slot A boots with slot A's
 # DTBs and slot B with slot B's. The same folders are what OpenABL lists its Device models from.
@@ -269,14 +284,15 @@ bls_set_tries() {  # <slotfs> <A|B> <left>
   bls_sync "$fs/$BLS_ENTRIES"
 }
 
-# Takes away everything that boots the slot: its entry and its debug entry, so nothing on its
-# partition is bootable while the partition is being rewritten.
+# Takes away everything that boots the slot: its entry, its debug entry and what GRUB boots it with,
+# so nothing on its partition is bootable while the partition is being rewritten.
 bls_remove() {  # <slotfs> <A|B>
   local fs="$1" f
   while f="$(bls_entry_file "$fs" "$2")"; do
     rm -f "$f" || die "cannot remove ${f##*/}"
   done
-  rm -f "$fs/$BLS_ENTRIES/$(bls_debug_name "$2")" || die "cannot remove slot $2's debug entry"
+  rm -f "$fs/$BLS_ENTRIES/$(bls_debug_name "$2")" "$fs/$BLS_GRUB_DIR/slot.env" \
+    || die "cannot remove slot $2's debug entry"
   bls_sync "$fs"
 }
 
@@ -344,6 +360,117 @@ bls_install_slot_files() {  # <slotfs> <rootmnt>
 
 bls_slot_files_present() {  # <slotfs>
   compgen -G "$1/vmlinuz-*" >/dev/null
+}
+
+# --- grub: the fallback's state and files ---------------------------------------------------------
+# A GRUB environment block is exactly 1024 bytes: the signature line, `key=value` lines, and `#`
+# padding to the end. GRUB's save_env rewrites it in place through its block list, so it must keep
+# that size; a block that does not is refused by GRUB and left as it was. Values here never carry
+# a newline or a backslash, the two characters the format escapes.
+BLS_GRUBENV=EFI/retroforge/grubenv
+BLS_GRUB_DIR=EFI/retroforge
+BLS_GRUB_STAGE1=EFI/BOOT/BOOTAA64.EFI
+BLS_GRUBENV_SIG='# GRUB Environment Block'
+
+bls_grubenv_text() {  # <key=value>... -> the 1024-byte block on stdout
+  local body kv pad
+  body="$BLS_GRUBENV_SIG"$'\n'
+  for kv in "$@"; do body="$body$kv"$'\n'; done
+  pad=$(( 1024 - ${#body} ))
+  [ "$pad" -ge 0 ] || die "a GRUB environment block cannot hold: $*"
+  printf '%s' "$body"
+  printf '%*s' "$pad" '' | tr ' ' '#'
+}
+
+bls_grubenv_get() {  # <file> <key> -> its value, or nothing
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" | head -1
+}
+
+# Sets keys in a block, keeping every other key; creates the block when there is none. One rename.
+bls_grubenv_set() {  # <file> <key=value>...
+  local f="$1" kv k line keep=() out=()
+  shift
+  if [ -f "$f" ]; then
+    while IFS= read -r line; do
+      case "$line" in '#'*|'') continue ;; *=*) ;; *) continue ;; esac
+      k="${line%%=*}"
+      for kv in "$@"; do [ "${kv%%=*}" = "$k" ] && continue 2; done
+      keep+=("$line")
+    done < <(tr -d '\0' <"$f")
+  fi
+  out=("${keep[@]}" "$@")
+  bls_put "$f" "$(bls_grubenv_text "${out[@]}")"
+}
+
+# The fallback's view of a slot: bad once GRUB has spent its three tries, or once it was demoted.
+# "good" when the ESP carries no grubenv at all: then there is no fallback to have an opinion.
+bls_grub_state() {  # <esp> <A|B> -> good|bad
+  local env="$1/$BLS_GRUBENV" s="${2^^}" ok try
+  [ -f "$env" ] || { echo good; return 0; }
+  ok="$(bls_grubenv_get "$env" "${s}_OK")"
+  try="$(bls_grubenv_get "$env" "${s}_TRY")"
+  case "$try" in ''|*[!0-9]*) try=0 ;; esac
+  if [ "$ok" = 0 ] || [ "$try" -ge "$BLS_TRIES" ]; then echo bad; else echo good; fi
+}
+
+# The slot's state to the fallback, when the ESP has one. good: OK and no tries spent. bad: not OK.
+# primary: first in ORDER, OK, no tries spent.
+bls_grub_mark() {  # <esp> <A|B> <good|bad|primary>
+  local env="$1/$BLS_GRUBENV" s="${2^^}"
+  [ -f "$env" ] || return 0
+  case "$3" in
+    good)    bls_grubenv_set "$env" "${s}_OK=1" "${s}_TRY=0" ;;
+    bad)     bls_grubenv_set "$env" "${s}_OK=0" ;;
+    primary) bls_grubenv_set "$env" "ORDER=$s $(bls_other "$s")" "${s}_OK=1" "${s}_TRY=0" ;;
+    *) die "bls_grub_mark: unknown state '$3'" ;;
+  esac
+}
+
+# What GRUB boots a slot with, beside the slot's entries: the slot letter (how GRUB finds the
+# partition), the kernel version (the file names) and the command line WITHOUT the board's
+# arguments, which the board menu adds. Written LAST, like the entry, and taken away first
+# (bls_remove), so GRUB never picks a slot whose files are half written.
+bls_write_slot_env() {  # <slotfs> <A|B> <kernel-version> <cmdline-without-board-args>
+  bls_put "$1/$BLS_GRUB_DIR/slot.env" "$(bls_grubenv_text "rf_slot=${2^^}" "rf_kver=$3" "rf_options=$4")"
+}
+
+# The same, from a root's boot data: the kernel it names and the command line every board shares.
+bls_slot_env_args() {  # <bootdir> <A|B> <root-uuid> <var-uuid> -> "<kver>\n<cmdline>"
+  local bootdir="$1" kver
+  kver="$(bls_release "$bootdir/release" kernel)"
+  [ -n "$kver" ] || die "no kernel version in $bootdir/release"
+  printf '%s\n' "$kver"
+  bls_cmdline "$(head -1 "$bootdir/cmdline")" "" "$2" "$3" "$4"
+}
+
+# The slot's board menu and its font, out of the root that slot boots. Nothing when the root ships
+# no GRUB (status 0: the fallback is optional, the entries are not).
+bls_install_grub_stage2() {  # <slotfs> <rootmnt>
+  local src="$2/usr/lib/retroforge/boot/grub" fs="$1" f
+  [ -f "$src/grub.cfg" ] || return 0
+  mkdir -p "$fs/$BLS_GRUB_DIR/fonts" || die "cannot create $fs/$BLS_GRUB_DIR/fonts"
+  for f in "$src"/fonts/*.pf2; do
+    [ -f "$f" ] && { cp "$f" "$fs/$BLS_GRUB_DIR/fonts/" || die "cannot copy ${f##*/} to $fs"; }
+  done
+  bls_put "$fs/$BLS_GRUB_DIR/grub.cfg" "$(cat "$src/grub.cfg")"$'\n'
+}
+
+# The ESP's GRUB, out of the root being installed, and a grubenv when there is none: <first> first
+# and OK, the other slot not OK until something arms it. The GRUB is written last, through one
+# rename, so a power cut leaves the old GRUB or the new one.
+bls_install_esp_grub() {  # <esp> <rootmnt> <first-slot>
+  local esp="$1" src="$2/usr/lib/retroforge/boot/grub" s="${3^^}" dst
+  [ -f "$src/grub-esp.efi" ] || return 0
+  [ -f "$esp/$BLS_GRUBENV" ] \
+    || bls_grubenv_set "$esp/$BLS_GRUBENV" "ORDER=$s $(bls_other "$s")" "${s}_OK=1" "${s}_TRY=0" \
+         "$(bls_other "$s")_OK=0" "$(bls_other "$s")_TRY=0"
+  dst="$esp/$BLS_GRUB_STAGE1"
+  mkdir -p "${dst%/*}" || die "cannot create ${dst%/*}"
+  cp "$src/grub-esp.efi" "$dst.new" || die "cannot copy GRUB to $dst.new"
+  bls_sync "$dst.new"
+  mv -f "$dst.new" "$dst" || die "cannot move GRUB into place at $dst"
+  bls_sync "${dst%/*}"
 }
 
 # --- on a running device ------------------------------------------------------------------------

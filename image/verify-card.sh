@@ -127,10 +127,24 @@ esp_fslabel=$(mlabel -i "$IMG@@$espoff" -s :: 2>/dev/null \
   && ok "ESP FAT label '$esp_fslabel' (<= 11 chars)" \
   || bad "ESP FAT label is empty or over the 11-char FAT limit: '$esp_fslabel'"
 
-# Nothing of the GRUB chain or the ones before it: OpenABL would boot \EFI\BOOT\BOOTAA64.EFI only when
-# no entry ran, and an old loader there would be a boot path nothing maintains.
-for f in ::/EFI/BOOT/bootaa64.efi ::/EFI/steamos ::/KERNEL ::/SteamOS; do
+# Nothing of the chains before this one: a loader there would be a boot path nothing maintains.
+for f in ::/EFI/steamos ::/KERNEL ::/SteamOS; do
   mdir -i "$IMG@@$espoff" "$f" >/dev/null 2>&1 && bad "${f#::} present on the card" || ok "no ${f#::}"
+done
+
+# The GRUB fallback: this build's slot picker at the default path, which a loader that does not read
+# the entries boots, and its state, A first, B OK only when B is populated.
+GRUBOUT="$ROOT/out/boot/grub"
+mtype -i "$IMG@@$espoff" ::/EFI/BOOT/BOOTAA64.EFI >"$T/stage1" 2>/dev/null || true
+cmp -s "$T/stage1" "$GRUBOUT/grub-esp.efi" && ok "/EFI/BOOT/BOOTAA64.EFI is this build's grub-esp.efi" \
+  || bad "/EFI/BOOT/BOOTAA64.EFI is missing or not this build's grub-esp.efi"
+mtype -i "$IMG@@$espoff" ::/EFI/retroforge/grubenv >"$T/grubenv" 2>/dev/null || true
+[ "$(wc -c <"$T/grubenv")" = 1024 ] && head -1 "$T/grubenv" | grep -qx '# GRUB Environment Block' \
+  && ok "/EFI/retroforge/grubenv is a 1024-byte GRUB environment block" \
+  || bad "/EFI/retroforge/grubenv is missing or not a 1024-byte GRUB environment block"
+want_b_ok=$([ "$SLOT_B" = 1 ] && echo 1 || echo 0)
+for kv in "ORDER=A B" A_OK=1 A_TRY=0 "B_OK=$want_b_ok" B_TRY=0; do
+  grep -qx "$kv" "$T/grubenv" && ok "grubenv: $kv" || bad "grubenv does not say $kv"
 done
 
 # The fresh-card loader.conf: slot A first, and no menu held up.
@@ -198,6 +212,26 @@ check_slot_files() {  # <a|b> <offset>
                                 || bad "boot-$1 /initramfs-$KVER.img is missing or not this build's initramfs"
 }
 check_slot_files a "$efiaoff"
+# What the GRUB fallback boots a populated slot with: its board menu and font, and slot.env naming
+# the slot, this build's kernel and the slot's partitions.
+check_slot_grub() {  # <A|B> <offset> <root-uuid> <var-uuid>
+  local S="$1" s off="$2"
+  s=$(printf '%s' "$S" | tr 'AB' 'ab')
+  mtype -i "$IMG@@$off" ::/EFI/retroforge/grub.cfg >"$T/g-$s" 2>/dev/null || true
+  cmp -s "$T/g-$s" "$GRUBOUT/grub.cfg" && ok "boot-$s /EFI/retroforge/grub.cfg is this build's board menu" \
+    || bad "boot-$s /EFI/retroforge/grub.cfg is missing or not this build's"
+  mdir -i "$IMG@@$off" ::/EFI/retroforge/fonts/dejavu-mono.pf2 >/dev/null 2>&1 && ok "boot-$s carries the menu font" \
+    || bad "boot-$s has no /EFI/retroforge/fonts/dejavu-mono.pf2"
+  mtype -i "$IMG@@$off" ::/EFI/retroforge/slot.env >"$T/se-$s" 2>/dev/null || true
+  [ "$(wc -c <"$T/se-$s")" = 1024 ] || bad "boot-$s /EFI/retroforge/slot.env is missing or not 1024 bytes"
+  grep -qx "rf_slot=$S" "$T/se-$s" && grep -qx "rf_kver=$KVER" "$T/se-$s" \
+    && ok "boot-$s slot.env: slot $S, kernel $KVER" || bad "boot-$s slot.env does not name slot $S and kernel $KVER"
+  for want in "root=PARTUUID=$3" "retroforge.var=PARTUUID=$4" "retroforge.slot=$S"; do
+    grep -q "^rf_options=.*$want" "$T/se-$s" || bad "boot-$s slot.env: no $want"
+  done
+}
+check_slot_grub A "$efiaoff" "$(part_uuid "$P_ROOTA")" "$(part_uuid "$P_VARA")"
+[ "$SLOT_B" = 1 ] && check_slot_grub B "$efiboff" "$(part_uuid "$P_ROOTB")" "$(part_uuid "$P_VARB")"
 if [ "$SLOT_B" = 1 ]; then
   check_slot_files b "$efiboff"
 else

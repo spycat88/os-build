@@ -67,6 +67,7 @@ INITRAMFS="$OUT/initramfs.cpio.zst"
 BOARDS_TSV="$BOOT/boards.tsv"           # boot/gen-bls.sh: model -> DTB + board args
 CMDLINE="$BOOT/cmdline"                 # boot/gen-bls.sh: the args every entry carries
 RELEASE="$BOOT/release"                 # rootfs/lib-assemble-boot.sh: build + kernel version
+GRUBOUT="$BOOT/grub"                    # boot/grub.sh: the fallback for loaders without BLS
 # The entry builders, shared with every on-device writer.
 # shellcheck source=../rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh
 . "$ROOT/rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh"
@@ -87,6 +88,9 @@ done
   echo "btrfstune not found — run inside retroforge-build (or set RETROFORGE_SLOT_B=0)" >&2; exit 1; }; }
 for f in "$BOARDS_TSV" "$CMDLINE"; do
   [ -f "$f" ] || { echo "no boot artifact: ${f#"$ROOT"/} (run boot/gen-bls.sh)" >&2; exit 1; }
+done
+for f in grub-esp.efi grub.cfg fonts/dejavu-mono.pf2; do
+  [ -f "$GRUBOUT/$f" ] || { echo "no boot artifact: ${GRUBOUT#"$ROOT"/}/$f (run boot/grub.sh)" >&2; exit 1; }
 done
 [ -f "$RELEASE" ] || { echo "no boot artifact: ${RELEASE#"$ROOT"/} (run rootfs/build-image.sh)" >&2; exit 1; }
 BLS_VERSION="$(bls_release "$RELEASE" version)"
@@ -202,11 +206,17 @@ fatdir() {  # <img> <msdos path, no leading '::'>
 }
 #
 #   ESP    /loader/loader.conf       `default retroforge-a.conf`
+#          /EFI/BOOT/BOOTAA64.EFI    the GRUB fallback's slot picker, for a loader that does not read
+#                                    the entries (boot/gen-esp-cfg.sh); OpenABL reaches it last
+#          /EFI/retroforge/grubenv   the fallback's slot state: A first; B OK only when populated
 #   boot-a  /loader/entries/retroforge-a+3.conf, retroforge-debug-a.conf
 #                                    slot A's OS entry (3 tries) and its debug entry
 #          /vmlinuz-<kver>, /initramfs-<kver>.img, /dtbs/
 #                                    slot A's kernel, initramfs and DTBs; the DTBs are also
 #                                    OpenABL's Device model list (boot/splash-dtbs.sh)
+#          /EFI/retroforge/slot.env, grub.cfg, fonts/
+#                                    what the GRUB fallback boots slot A with: the slot letter,
+#                                    kernel version and command line, and the board menu
 #   boot-b  /loader/entries/, plus the same entries and files for slot B when this card populates
 #          B; an empty entries directory otherwise, which the first update fills
 #
@@ -238,6 +248,14 @@ fatdir "$esp" /loader
 entries="$(mktemp -d)"
 bls_loader_conf_text A >"$entries/loader.conf"
 mcopy -i "$esp" "$entries/loader.conf" ::/loader/loader.conf
+# The GRUB fallback: the slot picker at the default path, and its state. B is not OK on a card that
+# leaves B empty, so the fallback never spends a try on it; the first update arms it.
+fatdir "$esp" /EFI/BOOT
+fatdir "$esp" /EFI/retroforge
+mcopy -i "$esp" "$GRUBOUT/grub-esp.efi" "::/$BLS_GRUB_STAGE1"
+bls_grubenv_text "ORDER=A B" A_OK=1 A_TRY=0 "B_OK=$([ "$SLOT_B" = 1 ] && echo 1 || echo 0)" B_TRY=0 \
+  >"$entries/grubenv"
+mcopy -i "$esp" "$entries/grubenv" "::/$BLS_GRUBENV"
 
 # A slot's own files, named by kernel version as bls_install_slot_files names them on a device,
 # and its two entries: the OS entry with all its tries, and the debug entry. The command line is
@@ -256,6 +274,13 @@ slot_files() {  # <img> <A|B> <root-uuid> <var-uuid>
     >"$entries/$(bls_debug_name "$slot")"
   mcopy -i "$img" "$entries/$(bls_entry_name "$slot" "$BLS_TRIES")" "$entries/$(bls_debug_name "$slot")" \
     ::/loader/entries/
+  # The GRUB fallback's half: the board menu and font, and slot.env, the command line WITHOUT board
+  # arguments (the menu adds the picked board's).
+  fatdir "$img" "/$BLS_GRUB_DIR/fonts"
+  mcopy -i "$img" "$GRUBOUT/grub.cfg" "::/$BLS_GRUB_DIR/grub.cfg"
+  mcopy -i "$img" "$GRUBOUT"/fonts/*.pf2 "::/$BLS_GRUB_DIR/fonts/"
+  bls_grubenv_text "rf_slot=$slot" "rf_kver=$BLS_KVER" "rf_options=$cmd" >"$entries/slot-$slot.env"
+  mcopy -i "$img" "$entries/slot-$slot.env" "::/$BLS_GRUB_DIR/slot.env"
 }
 boot_a="$(mktemp)"; boot_b="$(mktemp)"
 mkfat "$boot_a" "$BOOT_SIZE_MIB" BOOT-A
@@ -267,7 +292,7 @@ slot_files "$boot_a" A "$uuid_root_a" "$uuid_var_a"
 # B gets files and entries only when B is populated: an entry for an empty slot would be a try spent
 # on a root that is not there, and the first update writes B's files with its entries.
 [ "$SLOT_B" = 1 ] && slot_files "$boot_b" B "$uuid_root_b" "$uuid_var_b"
-echo "  esp    loader.conf (default slot A)"
+echo "  esp    loader.conf (default slot A), GRUB fallback + grubenv"
 echo "  boot-a  slot A's entry + debug entry, kernel $BLS_KVER"
 if [ "$SLOT_B" = 1 ]; then echo "  boot-b  slot B's entry + debug entry, kernel $BLS_KVER"
 else echo "  boot-b  empty entries directory"; fi
@@ -279,7 +304,7 @@ write_part() {  # <partnum> <file> <label>
   dd if="$2" of="$IMG" bs=512 seek="$start" conv=notrunc status=none
   echo "  p$1  $3"
 }
-write_part "$P_ESP"   "$esp"    "RETROFORGE (loader.conf)"
+write_part "$P_ESP"   "$esp"    "RETROFORGE (loader.conf, GRUB fallback)"
 write_part "$P_BOOTA"  "$boot_a"  "retroforge-boot-A (slot A's entries + kernel)"
 write_part "$P_BOOTB"  "$boot_b"  "retroforge-boot-B ($([ "$SLOT_B" = 1 ] && echo "slot B's entries + kernel" || echo "no entries yet"))"
 write_part "$P_ROOTA" "$ROOTFS"   "retroforge-root-A (btrfs, ro)"
@@ -312,8 +337,12 @@ One OS entry per slot, the same on every board: set OpenABL's Device model to th
 loads the right DTB off the slot's partition. Once the first boot is confirmed healthy, the booted
 slot's entries are rewritten with this board's own kernel arguments.
 
-ESP:   /loader/loader.conf
-boot-a: /loader/entries/*.conf, /vmlinuz-$BLS_KVER, /initramfs-$BLS_KVER.img, /dtbs/$([ "$SLOT_B" = 1 ] && echo '
+A loader that does not read the entries boots /EFI/BOOT/BOOTAA64.EFI instead: the GRUB fallback,
+which picks the slot from /EFI/retroforge/grubenv and the board from the firmware's devicetree, or
+from a menu it remembers.
+
+ESP:   /loader/loader.conf, /EFI/BOOT/BOOTAA64.EFI, /EFI/retroforge/grubenv
+boot-a: /loader/entries/*.conf, /vmlinuz-$BLS_KVER, /initramfs-$BLS_KVER.img, /dtbs/, /EFI/retroforge/$([ "$SLOT_B" = 1 ] && echo '
 boot-b: the same files, with the entries for slot B' || echo '
 boot-b: /loader/entries/ (empty until the first update)')
 Filesystem labels: ESP RETROFORGE | boot-A BOOT-A | boot-B BOOT-B (cosmetic; nothing resolves by them)

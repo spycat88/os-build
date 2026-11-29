@@ -385,7 +385,9 @@ fi
 # keyring means bundles verify against NOTHING while still reporting success; a missing board table
 # or command line under /usr/lib/retroforge/boot means the post-install hook of the root BEFORE this
 # one refuses to install it (it reads them to write the slot's boot entry); and a missing
-# retroforge-bootctl fails every slot-state call RAUC's custom backend makes.
+# retroforge-bootctl fails every slot-state call RAUC's custom backend makes. The GRUB fallback under
+# /usr/lib/retroforge/boot/grub is on the list too: the writers skip it quietly when a root has none,
+# so a root built without it would leave loaders that do not read the entries on the old GRUB.
 #
 # lib-slotwrite.sh and lib-bls.sh are on the list because the hook SOURCES them: since the primitives
 # were factored out for the internal installer to share, a root without them has a post-install that
@@ -404,6 +406,8 @@ for f in usr/bin/rauc etc/rauc/keyring.pem etc/rauc/system.conf \
          usr/lib/systemd/system/retroforge-boot-bad.service \
          usr/lib/retroforge/boot/boards.tsv usr/lib/retroforge/boot/cmdline \
          usr/lib/retroforge/boot/release \
+         usr/lib/retroforge/boot/grub/grub-esp.efi usr/lib/retroforge/boot/grub/grub.cfg \
+         usr/lib/retroforge/boot/grub/fonts/dejavu-mono.pf2 \
          boot/vmlinuz boot/initramfs-retroforge.img \
          usr/lib/rauc/post-install.sh \
          usr/lib/retroforge/install/lib-slotwrite.sh \
