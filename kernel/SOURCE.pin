@@ -1,13 +1,14 @@
 # Kernel source pin. kernel/build.sh reads the five fields below; CI's upstream-watch reads
 # `version:`. Everything else here is notes for the next bump and the next HW gate.
 #
-# Current: 7.3.5, pinned 2026-11-17 (issue #49). Builds; not booted yet. The per-board HW gate
-# for the 7.3 series is not finished (see "7.3.x on hardware" below).
-version:    7.3.5
-url:        https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.5.tar.xz
-sha256:     8f293f83d54f0b7b9be56863ebc5e4ea79d73e530b4ae55c572be97ef39f0990
-git_tag:    v7.3.5
-git_commit: 988117cc1bb17338c586a4e21ade88b5397eac33
+# Current: 7.4-rc4, pinned 2026-11-29. A mainline release candidate: patches rebased and applied,
+# not built and not booted yet. See "7.4-rc4" below for what that pin means for the fields and
+# for CI. The 7.3 series HW gate was not finished either (see "7.3.x on hardware").
+version:    7.4-rc4
+url:        https://git.kernel.org/torvalds/t/linux-7.4-rc4.tar.gz
+sha256:     9f13091e6dd2d3576ad86e0c42ffa76b9993805a3f3a00f06981b242ea48aef9
+git_tag:    v7.4-rc4
+git_commit: b6a9fa34ce4187cb69d3c588a4bbffc31ce5db8f
 
 # ============================== The fields ==============================
 #
@@ -58,9 +59,87 @@ git_commit: 988117cc1bb17338c586a4e21ade88b5397eac33
 #                       load-bearing.
 #   7.3.5   2026-11-17  issue #49: 0897's q6apm/q6prm half landed (apr.c half kept); 1018
 #                       replaced by stable's own fix for the same qrtr HELLO race.
+#   7.4-rc4 2026-11-29  new series, from an -rc: 26 of ours landed and were deleted, 13
+#                       reworked, the rest rebased (see "7.4-rc4" below).
 #
 # A point release inside a series is a prediction about effort, never about risk: 7.2.5 needed a
 # new patch and 7.2.6 broke Wi-Fi, and both were found on hardware, not by an offline gate.
+
+# ============================== 7.4-rc4 ==============================
+#
+# A series bump taken at an -rc, on request. Done as 7.3.1 was: a git tree of pristine 7.3.5 with
+# one commit per patch (all 382 applied at --fuzz=0), rebased onto a v7.4-rc4 tree, so every hunk
+# got a three-way merge. Then each patch was re-applied in order onto pristine 7.4-rc4 and kept
+# when it produced the rebased commit's tree, regenerated (header kept) when it did not.
+#
+# The fields: kernel.org publishes no tarball or signed sha256sums for an -rc, so url is
+# git.kernel.org's snapshot of the tag (gzip; build.sh names it .tar.xz and tar detects the
+# compression) and sha256 is what that served. Two downloads hashed the same, and
+# `git get-tar-commit-id` on it gives back git_commit (`git ls-remote ... 'v7.4-rc4^{}'`), so the
+# tarball is the tag's tree. Re-pin to the 7.4 release tarball from the signed .asc when it is out.
+# upstream-watch reads `version:` as series "7.4-rc4", which matches no release line, so it stays
+# quiet on this pin, including when 7.4 itself is released.
+# mirror/sources.lock's kernel row was moved to this url and sha256 by hand (the row lock.py
+# writes from these fields); source-mirror has no copy yet, so rf-fetch falls back to the url.
+#
+# Deleted, in v7.4 (DROP CHECK below, then read): 0133 (icc-rpm 7.4 vote fixes), 0142 + 1150 (CX
+# power domain on GCC), 0220 (msm THP + shrinker modparam), 0280 + 0283 (Adreno 830, active-slice
+# GMEM), 0284 (GMU rail votes), 0290 (GMU wrapper resume), 0310 (DPU bandwidth from the new
+# state), 0343 (SM8750 GC block), 0861 + 0877 (qcom headset jack helpers, per-DAI board data), 0865
+# (wsa881x shared powerdown), 0951 (spmi temp-alarm map), 1000 (ksmbd chained decompression), 1014
+# (pwrseq_is_controllable), 1027 (ath12k EHT-MCS15), 1060 (pcie-qcom #iommu-cells), 1070 (UFS lane
+# clocks enabled twice: v7.4 guards ufs_qcom_enable_lane_clks() itself), 1105 + 1110 + 1135 (PCIe
+# root-port properties: phys, perst/wake GPIOs, wake polarity, now in the port nodes), 1160 +
+# 1161 + 1162 (SM8750 GPU clock controllers, GPU/GMU nodes, GPU cooling), 1280 (the 7.4 iris/venus
+# backport; the rebased iris and venus trees are identical to the 7.3.5 stack's but for 7.4's
+# treewide devm_kzalloc_obj(s) conversions).
+#
+# Reduced: 0110 (the clk-alpha-pll Lucid Ole guard landed; the dispcc-sm8550 half stays), 0288
+# (the CLX HFI landed; the SCM QCOM_SCM_GPU_CLX_EN_REQ request in a6xx_gmu.c did not), 0942 (v7.4
+# maps USB_TYPE to USB_ADAP_TYPE; our clamp stays).
+#
+# Reworked, each with a "7.4-rc4 bump" note in its header:
+#   0210 0240 0289  v7.4 split a6xx_catalog.c: A7xx entries are in a7xx_catalog.c, A8xx in
+#                   a8xx_catalog.c. Same lines, retargeted. v7.4 gives X285 and A840 CLX tables,
+#                   not A830.
+#   0841            es8326 STANDBY now writes PGA_PDN 0x58 + ANA_PDN 0x13; kept, after our MCLK
+#                   enable.
+#   0858            wcd939x port enables are per channel (port_config ch_mask) in v7.4.
+#   0862            v7.4 has a per-SoC SoundWire EE in the match data. SM4450 (v1.7.0) now just
+#                   takes SWRM_EE_CPU0; v1.7 has no register-window shift, so the writes are the
+#                   ones we had.
+#   0960 0965       bq256xx gained extcon and a three-way state-change result; ours sit inside it.
+#   1067            dw_pcie_suspend_noirq() also enters L2 on pp.suspend_poweroff; force is ORed
+#                   in, and v7.4's new pcie-rcar-gen4.c caller passes false.
+#   1200            v7.4 reference-counts iris instances (iris_inst_put()); m2m release kept after
+#                   iris_remove_session(), before the put, as the 1280 stack had it.
+# Context only, regenerated with no code change: 0020 (rsi.o left arm64's obj-y), 0030 (v7.4 made
+# psci_idle_init a subsys_initcall; still late_initcall_sync here), 0055, 0282, 0360, 0480, 0560,
+# 0705, 0826, 0842, 0860, 0864, 0872, 0895, 0987, 0988, 0990, 0993, 1002, 1006, 1020, 1085, 1086,
+# 1088, 1090, 1185 (its tcsr syscon now sits before upstream's gpu node). 1184 applies unchanged
+# to upstream's GPU OPP table: the same 10 OPPs with the same peak votes.
+#
+# PATCHES: all 356 applied cumulatively at --fuzz=0 to the unpacked tarball, no rejects, and the
+# result is the rebased tree file for file. check-order.py: no problems.
+# DROP CHECK: every hunk of the 7.3.5 stack reverse-applied --dry-run --fuzz=0 to pristine 7.4-rc4;
+# whole patches that reversed were deleted, partial ones read. A clean three-way merge can still
+# duplicate what upstream added elsewhere (1160/1161 merged as a second gpu and gmu node before they
+# were dropped), so the rebased tree was checked for function definitions, #defines, DT labels,
+# sibling nodes and node properties that occur twice where neither 7.3.5+stack nor 7.4 has them
+# twice: none left (1105/1110 left a second `phys` in four root ports, which is how they were
+# found). For every file a patch touches, our delta on 7.4 was compared with our delta on 7.3.5:
+# 327 identical, the rest are the files above.
+# DT: every &label, #include and dt-bindings constant our kernel/dts/qcom files use exists in the
+# patched 7.4 tree (pm7250b_sbu_out was already unresolved at 7.3.5).
+# CONFIG: all 811 symbols named in kernel/*.config exist in the patched tree (CONFIG_x /
+# CONFIG_ARCH_x are comment placeholders). Not run: the merge + olddefconfig assert and `make
+# kernel` (not asked for), so a =y whose dependencies 7.4 changed is not yet caught.
+#
+# Owed: `make kernel` and its warnings by file; the config assert; the upstream-intersection read
+# of the 7.3.5..7.4-rc4 changes beside us (step 2 below) was only done where a patch conflicted or
+# landed; then the HW gate below on one board per SoC, with the GPU on SM8750 (upstream's node
+# and OPPs now), audio on SM4450 (0862), PCIe Wi-Fi on SM8250/8550/8650 (root-port properties
+# now upstream's), and iris on SM6115.
 
 # ============================== 7.3.5 ==============================
 #

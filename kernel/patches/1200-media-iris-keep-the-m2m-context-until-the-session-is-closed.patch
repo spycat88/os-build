@@ -44,14 +44,16 @@ decodes; fifteen ffmpeg decodes killed mid-stream close without a kernel
 message.
 
 Signed-off-by: sunshineinabox <aqemail@gmail.com>
----
- drivers/media/platform/qcom/iris/iris_vidc.c | 12 ++++++++++--
- 1 file changed, 10 insertions(+), 2 deletions(-)
 
+7.4-rc4 bump: v7.4 frees the instance through iris_inst_put() (reference
+counted); the m2m context and device are still released after
+iris_remove_session(), right before the put.
+---
 diff --git a/drivers/media/platform/qcom/iris/iris_vidc.c b/drivers/media/platform/qcom/iris/iris_vidc.c
+index 05aab6e..0d9f2f6 100644
 --- a/drivers/media/platform/qcom/iris/iris_vidc.c
 +++ b/drivers/media/platform/qcom/iris/iris_vidc.c
-@@ -289,8 +289,14 @@ int iris_close(struct file *filp)
+@@ -311,8 +311,14 @@ int iris_close(struct file *filp)
  	struct iris_inst *inst = iris_get_inst(filp);
  
  	v4l2_ctrl_handler_free(&inst->ctrl_handler);
@@ -68,12 +70,12 @@ diff --git a/drivers/media/platform/qcom/iris/iris_vidc.c b/drivers/media/platfo
  	mutex_lock(&inst->lock);
  	iris_session_close(inst);
  	iris_inst_change_state(inst, IRIS_INST_DEINIT);
-@@ -301,6 +307,8 @@ int iris_close(struct file *filp)
+@@ -323,6 +329,8 @@ int iris_close(struct file *filp)
  	iris_check_num_queued_internal_buffers(inst, V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE);
  	iris_remove_session(inst);
  	mutex_unlock(&inst->lock);
 +	v4l2_m2m_ctx_release(inst->m2m_ctx);
 +	v4l2_m2m_release(inst->m2m_dev);
- 	mutex_destroy(&inst->ctx_q_lock);
- 	mutex_destroy(&inst->lock);
- 	kfree(inst->fmt_src);
+ 	iris_inst_put(inst);
+ 
+ 	return 0;

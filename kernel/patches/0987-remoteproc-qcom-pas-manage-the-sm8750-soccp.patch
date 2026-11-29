@@ -30,10 +30,10 @@ after a crash would run without it and could hang the next wake.
 [RetroForge: this paragraph and its line are ours.]
 ---
 diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
-index 07e689c..2172829 100644
+index 0e4006c..44bc9c2 100644
 --- a/drivers/remoteproc/qcom_q6v5_pas.c
 +++ b/drivers/remoteproc/qcom_q6v5_pas.c
-@@ -10,9 +10,11 @@
+@@ -11,9 +11,11 @@
  #include <linux/clk.h>
  #include <linux/delay.h>
  #include <linux/firmware.h>
@@ -45,7 +45,7 @@ index 07e689c..2172829 100644
  #include <linux/module.h>
  #include <linux/of.h>
  #include <linux/of_address.h>
-@@ -21,6 +23,7 @@
+@@ -22,6 +24,7 @@
  #include <linux/platform_device.h>
  #include <linux/pm_domain.h>
  #include <linux/pm_runtime.h>
@@ -53,7 +53,7 @@ index 07e689c..2172829 100644
  #include <linux/firmware/qcom/qcom_pas.h>
  #include <linux/firmware/qcom/qcom_scm.h>
  #include <linux/regulator/consumer.h>
-@@ -64,6 +67,7 @@ struct qcom_pas_data {
+@@ -84,6 +87,7 @@ struct qcom_pas_data {
  	int region_assign_vmid;
  	bool early_boot;
  	bool needs_tzmem;
@@ -61,11 +61,10 @@ index 07e689c..2172829 100644
  };
  
  struct qcom_pas {
-@@ -123,6 +127,12 @@ struct qcom_pas {
- 
- 	struct qcom_pas_context *pas_ctx;
+@@ -146,6 +150,11 @@ struct qcom_pas {
  	struct qcom_pas_context *dtb_pas_ctx;
-+
+ 
+ 	struct qmi_tmd_client *tmd_inst;
 +	/* Bus vote for an image the bootloader left running, see boot_bus_vote */
 +	struct icc_path *boot_path;
 +	struct regmap *dstate;
@@ -74,7 +73,7 @@ index 07e689c..2172829 100644
  };
  
  static void qcom_pas_segment_dump(struct rproc *rproc,
-@@ -388,10 +398,72 @@ static int qcom_pas_start(struct rproc *rproc)
+@@ -416,10 +425,72 @@ static int qcom_pas_start(struct rproc *rproc)
  	return ret;
  }
  
@@ -147,9 +146,9 @@ index 07e689c..2172829 100644
  	if (pas->px_supply)
  		regulator_disable(pas->px_supply);
  	if (pas->cx_supply)
-@@ -908,6 +980,19 @@ static int qcom_pas_probe(struct platform_device *pdev)
- 		goto unassign_mem;
- 	pas->proxy_pd_count = ret;
+@@ -1003,6 +1074,19 @@ static int qcom_pas_probe(struct platform_device *pdev)
+ 		goto detach_proxy_pds;
+ 	}
  
 +	if (desc->boot_bus_vote) {
 +		ret = qcom_pas_boot_vote(pas);
@@ -167,9 +166,9 @@ index 07e689c..2172829 100644
  	ret = qcom_q6v5_init(&pas->q6v5, pdev, rproc, desc->crash_reason_smem,
  			     desc->load_state, qcom_pas_handover);
  	if (ret)
-@@ -979,6 +1064,24 @@ static void qcom_pas_remove(struct platform_device *pdev)
- 	device_init_wakeup(pas->dev, false);
- }
+@@ -1094,6 +1178,24 @@ static const struct tmd_name modem_tmd_name[] = {
+ 	{ .name = "modem", .id = QCOM_TMD_MODEM },
+ };
  
 +/*
 + * An image that parks itself only after the handover is caught here, before
@@ -192,7 +191,7 @@ index 07e689c..2172829 100644
  static const struct qcom_pas_data adsp_resource_init = {
  	.crash_reason_smem = 423,
  	.firmware_name = "adsp.mdt",
-@@ -1241,6 +1344,25 @@ static const struct qcom_pas_data sc8280xp_nsp1_resource = {
+@@ -1368,6 +1470,25 @@ static const struct qcom_pas_data sc8280xp_nsp1_resource = {
  	.ssctl_id = 0x20,
  };
  
@@ -218,7 +217,7 @@ index 07e689c..2172829 100644
  static const struct qcom_pas_data x1e80100_adsp_resource = {
  	.crash_reason_smem = 423,
  	.firmware_name = "adsp.mdt",
-@@ -1942,6 +2064,7 @@ static const struct of_device_id qcom_pas_of_match[] = {
+@@ -2109,6 +2230,7 @@ static const struct of_device_id qcom_pas_of_match[] = {
  	{ .compatible = "qcom,sm8650-cdsp-pas", .data = &sm8650_cdsp_resource },
  	{ .compatible = "qcom,sm8650-mpss-pas", .data = &sm8650_mpss_resource },
  	{ .compatible = "qcom,sm8750-mpss-pas", .data = &sm8750_mpss_resource },
@@ -226,7 +225,7 @@ index 07e689c..2172829 100644
  	{ .compatible = "qcom,x1e80100-adsp-pas", .data = &x1e80100_adsp_resource },
  	{ .compatible = "qcom,x1e80100-cdsp-pas", .data = &x1e80100_cdsp_resource },
  	{ },
-@@ -1954,6 +2077,7 @@ static struct platform_driver qcom_pas_driver = {
+@@ -2121,6 +2243,7 @@ static struct platform_driver qcom_pas_driver = {
  	.driver = {
  		.name = "qcom_q6v5_pas",
  		.of_match_table = qcom_pas_of_match,

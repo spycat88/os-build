@@ -39,9 +39,11 @@ link, which is the case this patch exists for.
 Signed-off-by: gh123man <gh123man@users.noreply.github.com>
 [ portareOS projects/PortareOS/devices/SM8550/patches/linux/1009, reworked ]
 ---
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index c9b2eef..437c909 100644
 --- a/drivers/ufs/core/ufshcd.c
 +++ b/drivers/ufs/core/ufshcd.c
-@@ -2030,6 +2030,9 @@
+@@ -2066,6 +2066,9 @@ static void ufshcd_gate_work(struct work_struct *work)
  {
  	struct ufs_hba *hba = container_of(work, struct ufs_hba,
  			clk_gating.gate_work.work);
@@ -51,7 +53,7 @@ Signed-off-by: gh123man <gh123man@users.noreply.github.com>
  	int ret;
  
  	scoped_guard(spinlock_irqsave, &hba->clk_gating.lock) {
-@@ -2049,6 +2052,15 @@
+@@ -2085,6 +2088,15 @@ static void ufshcd_gate_work(struct work_struct *work)
  
  		if (hba->clk_gating.active_reqs)
  			return;
@@ -66,8 +68,8 @@ Signed-off-by: gh123man <gh123man@users.noreply.github.com>
 +		admitted_pm = READ_ONCE(hba->pm_op_in_progress);
  	}
  
- 	scoped_guard(spinlock_irqsave, hba->host->host_lock) {
-@@ -2059,16 +2071,95 @@
+ 	scoped_guard(spinlock_irqsave, &hba->host->host_lock) {
+@@ -2095,16 +2107,95 @@ static void ufshcd_gate_work(struct work_struct *work)
  
  	/* put the link into hibern8 mode before turning off clocks */
  	if (ufshcd_can_hibern8_during_gating(hba)) {

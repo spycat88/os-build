@@ -28,17 +28,19 @@ This is what the mainline slimbus NGD controller does for its own bus on an
 lpass SSR notification, applied to the devices fw_devlink hid behind the
 remoteproc.
 ---
+diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
+index 44bc9c2..f750c57 100644
 --- a/drivers/remoteproc/qcom_q6v5_pas.c
 +++ b/drivers/remoteproc/qcom_q6v5_pas.c
-@@ -28,6 +28,7 @@
+@@ -29,6 +29,7 @@
  #include <linux/firmware/qcom/qcom_scm.h>
  #include <linux/regulator/consumer.h>
  #include <linux/remoteproc.h>
 +#include <linux/slab.h>
  #include <linux/soc/qcom/mdt_loader.h>
+ #include <linux/soc/qcom/qmi_tmd.h>
  #include <linux/soc/qcom/smem.h>
- #include <linux/soc/qcom/smem_state.h>
-@@ -70,6 +71,18 @@ struct qcom_pas_data {
+@@ -90,6 +91,18 @@ struct qcom_pas_data {
  	bool boot_bus_vote;
  };
  
@@ -57,7 +59,7 @@ remoteproc.
  struct qcom_pas {
  	struct device *dev;
  	struct rproc *rproc;
-@@ -122,6 +135,7 @@ struct qcom_pas {
+@@ -143,6 +156,7 @@ struct qcom_pas {
  	struct qcom_rproc_subdev smd_subdev;
  	struct qcom_rproc_pdm pdm_subdev;
  	struct qcom_rproc_ssr ssr_subdev;
@@ -65,8 +67,8 @@ remoteproc.
  	struct qcom_sysmon *sysmon;
  	struct platform_device *bam_dmux;
  
-@@ -890,6 +904,116 @@ static void qcom_pas_unassign_memory_region(struct qcom_pas *pas)
- 	}
+@@ -974,6 +988,116 @@ static int qcom_pas_setup_tmd(struct qcom_pas *pas, const struct qcom_pas_data *
+ 	return 0;
  }
  
 +static bool qcom_pas_node_is_under(struct device_node *np, struct device_node *root)
@@ -182,7 +184,7 @@ remoteproc.
  static int qcom_pas_probe(struct platform_device *pdev)
  {
  	const struct qcom_pas_data *desc;
-@@ -998,6 +1122,8 @@ static int qcom_pas_probe(struct platform_device *pdev)
+@@ -1092,6 +1216,8 @@ static int qcom_pas_probe(struct platform_device *pdev)
  	if (ret)
  		goto detach_proxy_pds;
  
@@ -191,7 +193,7 @@ remoteproc.
  	qcom_add_glink_subdev(rproc, &pas->glink_subdev, desc->ssr_name);
  	qcom_add_smd_subdev(rproc, &pas->smd_subdev);
  	qcom_add_pdm_subdev(rproc, &pas->pdm_subdev);
-@@ -1033,6 +1159,7 @@ static int qcom_pas_probe(struct platform_device *pdev)
+@@ -1135,6 +1261,7 @@ static int qcom_pas_probe(struct platform_device *pdev)
  	qcom_remove_pdm_subdev(rproc, &pas->pdm_subdev);
  	qcom_remove_smd_subdev(rproc, &pas->smd_subdev);
  	qcom_remove_glink_subdev(rproc, &pas->glink_subdev);
@@ -199,7 +201,7 @@ remoteproc.
  	qcom_q6v5_deinit(&pas->q6v5);
  detach_proxy_pds:
  	qcom_pas_pds_detach(pas, pas->proxy_pds, pas->proxy_pd_count);
-@@ -1060,6 +1187,7 @@ static void qcom_pas_remove(struct platform_device *pdev)
+@@ -1165,6 +1292,7 @@ static void qcom_pas_remove(struct platform_device *pdev)
  	qcom_remove_smd_subdev(pas->rproc, &pas->smd_subdev);
  	qcom_remove_pdm_subdev(pas->rproc, &pas->pdm_subdev);
  	qcom_remove_ssr_subdev(pas->rproc, &pas->ssr_subdev);

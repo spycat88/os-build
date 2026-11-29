@@ -5,11 +5,8 @@ runs. Like the vendor driver, do it from system sleep: run the component
 suspend, drop vdd and park the MCLK pin; resume re-inits the codec.
 
 ---
- sound/soc/codecs/es8326.c | 78 +++++++++++++++++++++++++++++++++++++++
- 1 file changed, 78 insertions(+)
-
 diff --git a/sound/soc/codecs/es8326.c b/sound/soc/codecs/es8326.c
-index 870d628a7..b1d2b391d 100644
+index ae643ff..0a64c7c 100644
 --- a/sound/soc/codecs/es8326.c
 +++ b/sound/soc/codecs/es8326.c
 @@ -12,6 +12,8 @@
@@ -21,7 +18,7 @@ index 870d628a7..b1d2b391d 100644
  #include <sound/jack.h>
  #include <sound/pcm_params.h>
  #include <sound/soc.h>
-@@ -42,6 +44,8 @@ struct es8326_priv {
+@@ -47,6 +49,8 @@ struct es8326_priv {
  	unsigned int sysclk;
  
  	bool calibrated;
@@ -30,9 +27,9 @@ index 870d628a7..b1d2b391d 100644
  	int version;
  	int hp;
  	int jack_remove_retry;
-@@ -1136,6 +1140,10 @@ static int es8326_resume(struct snd_soc_component *component)
- 	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
+@@ -1272,6 +1276,10 @@ static int es8326_resume(struct snd_soc_component *component)
  	unsigned int reg;
+ 	int ret;
  
 +	if (!es8326->suspended)
 +		return 0;
@@ -40,8 +37,8 @@ index 870d628a7..b1d2b391d 100644
 +
  	regcache_cache_only(es8326->regmap, false);
  	regcache_cache_bypass(es8326->regmap, true);
- 	regmap_read(es8326->regmap, ES8326_CLK_RESAMPLE, &reg);
-@@ -1156,6 +1164,10 @@ static int es8326_suspend(struct snd_soc_component *component)
+ 	ret = regmap_read(es8326->regmap, ES8326_CLK_RESAMPLE, &reg);
+@@ -1301,6 +1309,10 @@ static int es8326_suspend(struct snd_soc_component *component)
  {
  	struct es8326_priv *es8326 = snd_soc_component_get_drvdata(component);
  
@@ -52,7 +49,7 @@ index 870d628a7..b1d2b391d 100644
  	cancel_delayed_work_sync(&es8326->jack_detect_work);
  	cancel_delayed_work_sync(&es8326->capture_pop_work);
  	es8326_disable_micbias(component);
-@@ -1281,6 +1293,53 @@ static const struct snd_soc_component_driver soc_component_dev_es8326 = {
+@@ -1427,6 +1439,53 @@ static const struct snd_soc_component_driver soc_component_dev_es8326 = {
  	.endianness		= 1,
  };
  
@@ -106,7 +103,7 @@ index 870d628a7..b1d2b391d 100644
  static int es8326_i2c_probe(struct i2c_client *i2c)
  {
  	struct es8326_priv *es8326;
-@@ -1290,6 +1349,24 @@ static int es8326_i2c_probe(struct i2c_client *i2c)
+@@ -1436,6 +1495,24 @@ static int es8326_i2c_probe(struct i2c_client *i2c)
  	if (!es8326)
  		return -ENOMEM;
  
@@ -131,7 +128,7 @@ index 870d628a7..b1d2b391d 100644
  	i2c_set_clientdata(i2c, es8326);
  	es8326->i2c = i2c;
  	mutex_init(&es8326->lock);
-@@ -1387,6 +1464,7 @@ MODULE_DEVICE_TABLE(acpi, es8326_acpi_match);
+@@ -1534,6 +1611,7 @@ MODULE_DEVICE_TABLE(acpi, es8326_acpi_match);
  static struct i2c_driver es8326_i2c_driver = {
  	.driver = {
  		.name = "es8326",

@@ -37,9 +37,11 @@ caller.
 The ready wait is logged once ("DSP audio services ready after N ms")
 so a boot shows whether the gate engaged.
 ---
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index 4f7b706..d0d6918 100644
 --- a/sound/soc/qcom/qdsp6/q6afe.c
 +++ b/sound/soc/qcom/qdsp6/q6afe.c
-@@ -994,6 +994,20 @@
+@@ -1038,6 +1038,20 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
  				wake_up(&afe->wait);
  			}
  			break;
@@ -60,7 +62,7 @@ so a boot shows whether the gate engaged.
  		default:
  			dev_err(afe->dev, "Unknown cmd 0x%x\n",	res->opcode);
  			break;
-@@ -1908,6 +1922,20 @@
+@@ -1970,6 +1984,20 @@ static int q6afe_probe(struct apr_device *adev)
  {
  	struct q6afe *afe;
  	struct device *dev = &adev->dev;
@@ -79,5 +81,5 @@ so a boot shows whether the gate engaged.
 +	dev_info(dev, "DSP audio services ready after %u ms\n",
 +		 jiffies_to_msecs(jiffies - start));
  
- 	afe = devm_kzalloc(dev, sizeof(*afe), GFP_KERNEL);
+ 	afe = devm_kzalloc_obj(dev, *afe);
  	if (!afe)

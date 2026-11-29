@@ -16,19 +16,19 @@ reply. On resume a running stream reports an xrun, so user space prepares it
 again, and a prepared one is prepared here. SNDRV_PCM_INFO_RESUME goes, since a
 stream can no longer resume in place.
 ---
+diff --git a/sound/soc/qcom/qdsp6/q6apm-dai.c b/sound/soc/qcom/qdsp6/q6apm-dai.c
+index a521916..21a2822 100644
 --- a/sound/soc/qcom/qdsp6/q6apm-dai.c
 +++ b/sound/soc/qcom/qdsp6/q6apm-dai.c
-@@ -3,7 +3,9 @@
- 
- #include <linux/init.h>
+@@ -7,6 +7,7 @@
  #include <linux/err.h>
+ #include <linux/firmware/qcom/qcom_scm.h>
+ #include <linux/init.h>
 +#include <linux/list.h>
  #include <linux/module.h>
-+#include <linux/mutex.h>
+ #include <linux/mutex.h>
  #include <linux/of.h>
- #include <linux/platform_device.h>
- #include <linux/slab.h>
-@@ -81,16 +83,21 @@
+@@ -96,6 +97,9 @@ struct q6apm_dai_rtd {
  	struct q6apm_graph *graph;
  	spinlock_t lock;
  	bool notify_on_drain;
@@ -38,11 +38,16 @@ stream can no longer resume in place.
  };
  
  struct q6apm_dai_data {
- 	long long sid;
+@@ -107,6 +111,8 @@ struct q6apm_dai_data {
+ 	struct mutex scm_lock; /* protects scm_regions and num_scm_regions */
+ 	struct q6apm_scm_region scm_regions[Q6APM_MAX_SCM_REGIONS];
+ 	int num_scm_regions;
 +	struct mutex lock;	/* protects pcms */
 +	struct list_head pcms;	/* open PCM streams */
  };
  
+ static int q6apm_dai_scm_assign(struct q6apm_dai_data *pdata,
+@@ -199,7 +205,7 @@ static void q6apm_dai_reserved_mem_release(void *data)
  static const struct snd_pcm_hardware q6apm_dai_hardware_capture = {
  	.info =                 (SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_BLOCK_TRANSFER |
  				 SNDRV_PCM_INFO_MMAP_VALID | SNDRV_PCM_INFO_INTERLEAVED |
@@ -51,7 +56,7 @@ stream can no longer resume in place.
  				 SNDRV_PCM_INFO_NO_REWINDS | SNDRV_PCM_INFO_SYNC_APPLPTR |
  				 SNDRV_PCM_INFO_BATCH),
  	.formats =              (SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE),
-@@ -110,7 +117,7 @@
+@@ -219,7 +225,7 @@ static const struct snd_pcm_hardware q6apm_dai_hardware_capture = {
  static const struct snd_pcm_hardware q6apm_dai_hardware_playback = {
  	.info =                 (SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_BLOCK_TRANSFER |
  				 SNDRV_PCM_INFO_MMAP_VALID | SNDRV_PCM_INFO_INTERLEAVED |
@@ -60,7 +65,7 @@ stream can no longer resume in place.
  				 SNDRV_PCM_INFO_NO_REWINDS | SNDRV_PCM_INFO_SYNC_APPLPTR |
  				 SNDRV_PCM_INFO_BATCH),
  	.formats =              (SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE),
-@@ -349,7 +356,9 @@
+@@ -458,7 +464,9 @@ static int q6apm_dai_trigger(struct snd_soc_component *component,
  		break;
  	case SNDRV_PCM_TRIGGER_STOP:
  		/* TODO support be handled via SoftPause Module */
@@ -71,7 +76,7 @@ stream can no longer resume in place.
  		prtd->queue_ptr = 0;
  		prtd->last_pos_index = 0;
  		break;
-@@ -449,6 +458,10 @@
+@@ -564,6 +572,10 @@ static int q6apm_dai_open(struct snd_soc_component *component,
  		prtd->pos_buffer = (struct sh_mem_pull_push_mode_position_buffer *)(pos_buffer);
  	}
  
@@ -82,7 +87,7 @@ stream can no longer resume in place.
  	return 0;
  err:
  	kfree(prtd);
-@@ -459,9 +472,13 @@
+@@ -574,9 +586,13 @@ static int q6apm_dai_open(struct snd_soc_component *component,
  static int q6apm_dai_close(struct snd_soc_component *component,
  			   struct snd_pcm_substream *substream)
  {
@@ -96,20 +101,20 @@ stream can no longer resume in place.
  	if (prtd->state) {
  		/* only stop graph that is started */
  		q6apm_graph_stop(prtd->graph);
-@@ -1039,11 +1056,77 @@
- 	else
- 		pdata->sid = args.args[0] & SID_MASK_DEFAULT;
- 
+@@ -1320,12 +1336,77 @@ static int q6apm_dai_probe(struct platform_device *pdev)
+ 			pdata->has_reserved_mem = true;
+ 		}
+ 	}
 +	rc = devm_mutex_init(dev, &pdata->lock);
 +	if (rc)
 +		return rc;
 +	INIT_LIST_HEAD(&pdata->pcms);
-+
+ 
  	dev_set_drvdata(dev, pdata);
  
  	return devm_snd_soc_register_component(dev, &q6apm_fe_dai_component, NULL, 0);
-+}
-+
+ }
+ 
 +/*
 + * A started graph's DSP messages wake the SoC out of suspend, and the qcom
 + * DPCM links ignore suspend. Stop the graphs here, outside the stream lock:
@@ -136,8 +141,8 @@ stream can no longer resume in place.
 +	}
 +
 +	return 0;
- }
- 
++}
++
 +/* Streams stopped for sleep need a new prepare before they play again */
 +static int q6apm_dai_resume(struct device *dev)
 +{
@@ -174,7 +179,7 @@ stream can no longer resume in place.
  #ifdef CONFIG_OF
  static const struct of_device_id q6apm_dai_device_id[] = {
  	{ .compatible = "qcom,q6apm-dais" },
-@@ -1056,6 +1139,7 @@
+@@ -1338,6 +1419,7 @@ static struct platform_driver q6apm_dai_platform_driver = {
  	.driver = {
  		.name = "q6apm-dai",
  		.of_match_table = of_match_ptr(q6apm_dai_device_id),

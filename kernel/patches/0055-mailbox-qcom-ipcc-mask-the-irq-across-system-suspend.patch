@@ -15,18 +15,18 @@ sleeps where the device could not stay asleep past 5 to 10 minutes.
 
 [ ROCKNIX SM8550 0502 and SM8750 0504, same one-line change ]
 ---
- drivers/mailbox/qcom-ipcc.c | 3 +--
- 1 file changed, 1 insertion(+), 2 deletions(-)
-
+diff --git a/drivers/mailbox/qcom-ipcc.c b/drivers/mailbox/qcom-ipcc.c
+index d986d45..0c2f5eb 100644
 --- a/drivers/mailbox/qcom-ipcc.c
 +++ b/drivers/mailbox/qcom-ipcc.c
-@@ -326,8 +326,7 @@
+@@ -325,8 +325,8 @@ static int qcom_ipcc_probe(struct platform_device *pdev)
  		goto err_mbox;
  
  	ret = devm_request_irq(&pdev->dev, ipcc->irq, qcom_ipcc_irq_fn,
 -			       IRQF_TRIGGER_HIGH | IRQF_NO_SUSPEND |
--			       IRQF_NO_THREAD, name, ipcc);
-+			       IRQF_TRIGGER_HIGH | IRQF_NO_THREAD, name, ipcc);
+-			       IRQF_NO_THREAD, dev_name(&pdev->dev), ipcc);
++			       IRQF_TRIGGER_HIGH | IRQF_NO_THREAD,
++			       dev_name(&pdev->dev), ipcc);
  	if (ret < 0)
- 		goto err_req_irq;
+ 		goto err_mbox;
  
