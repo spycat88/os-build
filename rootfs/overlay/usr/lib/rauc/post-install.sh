@@ -188,9 +188,20 @@ BOOTDIR="$MNT/usr/lib/retroforge/boot"
 entry=$(bls_device_entry "$BOOTDIR" "$target" "$uuid_root" "$uuid_var")
 debug=$(bls_device_entry "$BOOTDIR" "$target" "$uuid_root" "$uuid_var" debug)
 
+# What the GRUB fallback boots the slot with, read now for step 4: the kernel version and the
+# command line without the board's arguments.
+{ read -r grub_kver; read -r grub_options; } < <(bls_slot_env_args "$BOOTDIR" "$target" "$uuid_root" "$uuid_var")
+[ -n "$grub_kver" ] && [ -n "$grub_options" ] || die "cannot work out the GRUB fallback's command line for slot $target"
+
 mountpoint -q "$TFS" || die "slot $target's boot partition is not mounted at $TFS"
 bls_install_slot_files "$TFS" "$MNT"
 log "kernel, initramfs and DTBs of slot $target installed in $TFS"
+
+# The GRUB fallback, from the root it boots: the board menu onto the slot's boot partition, and the
+# ESP's slot picker. An ESP with no grubenv yet (a device first installed before the fallback) gets
+# one with the RUNNING slot first: it is the one known to boot, and step 4 moves the target ahead.
+bls_install_grub_stage2 "$TFS" "$MNT"
+bls_install_esp_grub "$ESP" "$MNT" "$booted"
 
 umount "$MNT"; trap - EXIT
 
@@ -200,7 +211,9 @@ umount "$MNT"; trap - EXIT
 # fresh entry has all three tries: whatever the target counted before belongs to the root that was
 # there.
 bls_write_debug "$TFS" "$target" "$debug"$'\n'
+bls_write_slot_env "$TFS" "$target" "$grub_kver" "$grub_options"
 bls_write_entry "$TFS" "$target" "$entry"$'\n'
 bls_set_default "$ESP" "$target"
+bls_grub_mark "$ESP" "$target" primary
 
 log "slot $target re-armed for a trial boot ($BLS_ENTRIES/$(bls_entry_name "$target" "$BLS_TRIES")); reboot to try it"

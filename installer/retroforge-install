@@ -821,6 +821,10 @@ seed_home() {
 #   boot-a         slot A's kernel, initramfs and DTBs
 #   entry         boot-a's \loader\entries\retroforge-a+3.conf -- the file that flips the bootloader
 #                 from the card to this disk -- and after it the debug entry, which would flip it too.
+#
+# The GRUB fallback rides along, for a loader that does not read the entries: the ESP gets the slot
+# picker at \EFI\BOOT\BOOTAA64.EFI and a grubenv with A first and B not OK, boot-a the board menu,
+# and last, beside the entry, slot.env, which is what makes the picker see slot A at all.
 ROOTMNT=""
 mount_new_root() {
   ROOTMNT="$RUNDIR/root-a"
@@ -832,27 +836,35 @@ mount_new_root() {
 arm_esp() {
   step "ESP"
   local esp="$RUNDIR/esp" boota="$RUNDIR/boot-a" bootdir="$ROOTMNT/usr/lib/retroforge/boot" entry debug
-  local u_root u_var
+  local u_root u_var grub_kver grub_options
   u_root="$(part_uuid "$DISK" "${PART[retroforge-root-A]}")"
   u_var="$(part_uuid "$DISK" "${PART[retroforge-var-A]}")"
   # Built before anything is written, so a root that does not know this board fails here.
   entry="$(bls_device_entry "$bootdir" A "$u_root" "$u_var")"
   debug="$(bls_device_entry "$bootdir" A "$u_root" "$u_var" debug)"
+  { read -r grub_kver; read -r grub_options; } < <(bls_slot_env_args "$bootdir" A "$u_root" "$u_var")
+  [ -n "$grub_kver" ] && [ -n "$grub_options" ] || die "cannot work out the GRUB fallback's command line for slot A"
 
   mount_at "${DEV[RETROFORGE]}" "$esp"
   bls_set_default "$esp" A
+  # A grubenv left by an earlier install could still call an empty B OK: A first, B not.
+  bls_install_esp_grub "$esp" "$ROOTMNT" A
+  bls_grub_mark "$esp" A primary
+  bls_grub_mark "$esp" B bad
   sync
   unmount_at "$esp"
-  log "the ESP has a loader.conf defaulting to A"
+  log "the ESP has a loader.conf defaulting to A, and the GRUB fallback"
 
   mount_at "${DEV[retroforge-boot-A]}" "$boota"
   bls_install_slot_files "$boota" "$ROOTMNT"
-  log "slot A's kernel, initramfs and DTBs on boot-a"
+  bls_install_grub_stage2 "$boota" "$ROOTMNT"
+  log "slot A's kernel, initramfs, DTBs and GRUB board menu on boot-a"
 
   # THE WRITE THAT FLIPS THE DEVICE. The debug entry comes after it, not before: it is uncounted and
   # bootable too, so written first it would flip the device on its own.
   bls_write_entry "$boota" A "$entry"$'\n'
   bls_write_debug "$boota" A "$debug"$'\n'
+  bls_write_slot_env "$boota" A "$grub_kver" "$grub_options"
   sync
   unmount_at "$boota"
   unmount_at "$ROOTMNT"

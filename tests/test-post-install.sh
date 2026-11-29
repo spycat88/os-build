@@ -663,6 +663,58 @@ expect_rc 1
 expect_nothing_armed
 done_
 
+echo "== the GRUB fallback: written from the new root, beside the entry =="
+
+# The target root ships the fallback, as every build since it does.
+grub_root() {  # <A|B>
+  local g="$SB/fs/retroforge-root-$1/usr/lib/retroforge/boot/grub"
+  mkdir -p "$g/fonts"
+  printf 'ROOT-%s esp grub\n' "$1" >"$g/grub-esp.efi"
+  printf 'ROOT-%s board menu\n' "$1" >"$g/grub.cfg"
+  printf 'ROOT-%s font\n' "$1" >"$g/fonts/dejavu-mono.pf2"
+}
+genv() { sed -n "s/^$1=//p" "$SB/esp/EFI/retroforge/grubenv"; }
+
+t "the-grub-fallback-rides-along"
+grub_root B
+run
+expect_rc 0
+expect_file "$SB/esp/EFI/BOOT/BOOTAA64.EFI" 'ROOT-B esp grub'
+expect_file "$SB/bootfs/b/EFI/retroforge/grub.cfg" 'ROOT-B board menu'
+expect_file "$SB/bootfs/b/EFI/retroforge/fonts/dejavu-mono.pf2" 'ROOT-B font'
+se="$SB/bootfs/b/EFI/retroforge/slot.env"
+grep -qx 'rf_slot=B' "$se" && grep -qx 'rf_kver=6.18.4' "$se" && ok "slot.env names slot B and the new kernel" || bad "$(tr -d '#' <"$se")"
+grep -qx 'rf_options=quiet root-B-cmdline root=PARTUUID=retroforge-root-b rootfstype=btrfs rootwait ro retroforge.var=PARTUUID=retroforge-var-b retroforge.slot=B rauc.slot=B' "$se" \
+  && ok "slot.env: the command line WITHOUT the board's arguments (the menu adds them)" || bad "$(grep rf_options "$se")"
+[ "$(wc -c <"$SB/esp/EFI/retroforge/grubenv")" = 1024 ] && ok "a 1024-byte grubenv on the ESP" || bad "no grubenv"
+# None before: made with the RUNNING slot first and OK, then B moved ahead with fresh tries.
+[ "$(genv ORDER)" = "B A" ] && [ "$(genv B_OK)" = 1 ] && [ "$(genv B_TRY)" = 0 ] && [ "$(genv A_OK)" = 1 ] \
+  && ok "grubenv: B first with all its tries, A still OK behind it" || bad "grubenv: $(tr -d '#' <"$SB/esp/EFI/retroforge/grubenv")"
+[ -z "$(find "$SB/esp" "$SB/bootfs/b" -name '*.new')" ] && ok "no temporary file left" || bad "$(find "$SB/esp" "$SB/bootfs/b" -name '*.new')"
+done_
+
+t "an-existing-grubenv-keeps-the-other-slots-state"
+grub_root B
+mkdir -p "$SB/esp/EFI/retroforge"
+bash -c ". '$ROOT/rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh'; bls_grubenv_text 'ORDER=A B' A_OK=1 A_TRY=0 B_OK=0 B_TRY=3 saved_entry=acme-one" \
+  >"$SB/esp/EFI/retroforge/grubenv"
+run
+expect_rc 0
+[ "$(genv ORDER)" = "B A" ] && [ "$(genv B_OK)" = 1 ] && [ "$(genv B_TRY)" = 0 ] \
+  && ok "B is first again, OK, with its tries back" || bad "grubenv: $(tr -d '#' <"$SB/esp/EFI/retroforge/grubenv")"
+[ "$(genv saved_entry)" = acme-one ] && ok "the board GRUB remembered is kept" || bad "saved_entry lost"
+done_
+
+t "a-failed-install-leaves-no-slot-env-for-grub-to-pick"
+grub_root B
+mkdir -p "$SB/bootfs/b/EFI/retroforge"
+printf 'OLD slot.env\n' >"$SB/bootfs/b/EFI/retroforge/slot.env"
+rm -f "$SB/fs/retroforge-root-B/boot/vmlinuz"
+run
+expect_rc 1
+expect_absent "$SB/bootfs/b/EFI/retroforge/slot.env"
+done_
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

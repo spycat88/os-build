@@ -864,6 +864,11 @@ EOF
   printf 'anbernic-rg55g1\tAnbernic RG 55G1\tsm4450-anbernic-rg55g1\tAnbernic RG 55G1\tgpt\n' >>"$b/boards.tsv"
   printf 'quiet new-root-cmdline\n' >"$b/cmdline"
   printf 'version=2.0\nkernel=6.18.4\n' >"$b/release"
+  # The GRUB fallback the root ships.
+  mkdir -p "$b/grub/fonts"
+  printf 'root-a esp grub\n' >"$b/grub/grub-esp.efi"
+  printf 'root-a board menu\n' >"$b/grub/grub.cfg"
+  printf 'root-a font\n' >"$b/grub/fonts/dejavu-mono.pf2"
   # The RUNNING root's board table (the card's), which recon checks the board against, and the
   # devicetree model the card booted with.
   SP_RUNNING_BOOT="$SP/running-boot"; mkdir -p "$SP_RUNNING_BOOT"
@@ -1009,9 +1014,24 @@ for d in qcs8550-ayaneo-pocketace sm4450-anbernic-rg55g1; do
     || bad "boot-a dtbs/$d.dtb is missing or not the root's"
 done
 [ ! -e "$esp/dtbs" ] && ok "and the ESP carries no DTBs" || bad "the ESP carries $(cd "$esp" && find dtbs | tr '\n' ' ')"
-[ ! -e "$esp/EFI" ] && [ ! -e "$esp/SteamOS" ] && [ ! -e "$esp/retroforge" ] \
-  && ok "no /EFI, /SteamOS or /retroforge on the ESP: nothing of the chains before this one" \
-  || bad "the ESP carries $(cd "$esp" && find EFI SteamOS retroforge 2>/dev/null | tr '\n' ' ')"
+[ ! -e "$esp/EFI/steamos" ] && [ ! -e "$esp/SteamOS" ] && [ ! -e "$esp/retroforge" ] \
+  && ok "no /EFI/steamos, /SteamOS or /retroforge on the ESP: nothing of the chains before this one" \
+  || bad "the ESP carries $(cd "$esp" && find EFI/steamos SteamOS retroforge 2>/dev/null | tr '\n' ' ')"
+
+CASE="spine: the GRUB fallback rides along"
+cmp -s "$esp/EFI/BOOT/BOOTAA64.EFI" "$rootboot/grub/grub-esp.efi" \
+  && ok "the ESP's EFI/BOOT/BOOTAA64.EFI is the root's GRUB" || bad "no GRUB at EFI/BOOT/BOOTAA64.EFI"
+genv="$esp/EFI/retroforge/grubenv"
+[ "$(wc -c <"$genv" 2>/dev/null)" = 1024 ] && grep -qx 'ORDER=A B' "$genv" && grep -qx 'A_OK=1' "$genv" \
+  && grep -qx 'A_TRY=0' "$genv" && grep -qx 'B_OK=0' "$genv" \
+  && ok "grubenv: A first with all its tries, empty B not OK" || bad "grubenv: $(tr -d '#' <"$genv" 2>&1)"
+cmp -s "$ba/EFI/retroforge/grub.cfg" "$rootboot/grub/grub.cfg" \
+  && cmp -s "$ba/EFI/retroforge/fonts/dejavu-mono.pf2" "$rootboot/grub/fonts/dejavu-mono.pf2" \
+  && ok "boot-a carries the root's board menu and font" || bad "boot-a has no board menu"
+se="$ba/EFI/retroforge/slot.env"
+grep -qx 'rf_slot=A' "$se" 2>/dev/null && grep -qx 'rf_kver=6.18.4' "$se" \
+  && grep -qx 'rf_options=quiet new-root-cmdline root=PARTUUID=aaaaaaaa-bbbb-cccc-dddd-000000000009 rootfstype=btrfs rootwait ro retroforge.var=PARTUUID=aaaaaaaa-bbbb-cccc-dddd-000000000011 retroforge.slot=A rauc.slot=A' "$se" \
+  && ok "slot.env: slot A, its kernel, this disk's PARTUUIDs, no board arguments" || bad "slot.env: $(tr -d '#' <"$se" 2>&1)"
 grep -q '^boot: entry retroforge-a+3.conf for .AYANEO Pocket ACE., root PARTUUID aaaaaaaa-bbbb-cccc-dddd-000000000009' "$SP_RUN/record" 2>/dev/null \
   && ok "the install record says which entry it wrote" \
   || bad "the install record does not name the entry: $(grep '^boot:' "$SP_RUN/record" 2>/dev/null)"

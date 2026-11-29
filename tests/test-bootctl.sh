@@ -182,6 +182,44 @@ run set-primary B
   || bad "rc=$RC default='$(default_)': $OUT"
 done_
 
+# --- the GRUB fallback's grubenv, mirrored beside the counters ----------------------------------
+grubenv() {  # <key=value>... -- a 1024-byte block on the sandbox ESP
+  mkdir -p "$SB/esp/EFI/retroforge"
+  bash -c '. "$1"; shift; bls_grubenv_text "$@"' _ "$ROOT/rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh" "$@" \
+    >"$SB/esp/EFI/retroforge/grubenv"
+}
+genv() { sed -n "s/^$1=//p" "$SB/esp/EFI/retroforge/grubenv"; }
+
+t "grub: no grubenv, nothing written"
+run set-state A bad
+[ "$RC" = 0 ] && [ ! -e "$SB/esp/EFI/retroforge/grubenv" ] && ok "an ESP with no fallback is left without one" \
+  || bad "rc=$RC: $(ls -R "$SB/esp")"
+done_
+
+t "grub: set-state and set-primary write the grubenv"
+grubenv "ORDER=A B" A_OK=1 A_TRY=2 B_OK=1 B_TRY=0
+run set-state A good
+[ "$RC" = 0 ] && [ "$(genv A_OK)" = 1 ] && [ "$(genv A_TRY)" = 0 ] && ok "good: A_OK=1 A_TRY=0" \
+  || bad "rc=$RC: $(tr -d '#' <"$SB/esp/EFI/retroforge/grubenv")"
+run set-state self bad
+[ "$(genv A_OK)" = 0 ] && ok "self bad: A_OK=0" || bad "$(tr -d '#' <"$SB/esp/EFI/retroforge/grubenv")"
+run set-primary B
+[ "$RC" = 0 ] && [ "$(genv ORDER)" = "B A" ] && [ "$(genv B_OK)" = 1 ] && [ "$(genv B_TRY)" = 0 ] \
+  && ok "set-primary B: ORDER=B A with B OK and its tries back" || bad "rc=$RC: $(tr -d '#' <"$SB/esp/EFI/retroforge/grubenv")"
+[ "$(wc -c <"$SB/esp/EFI/retroforge/grubenv")" = 1024 ] && ok "the block stays 1024 bytes" || bad "the block changed size"
+done_
+
+t "grub: get-state and get-primary need both views"
+grubenv "ORDER=A B" A_OK=1 A_TRY=3 B_OK=1 B_TRY=0
+run get-state A
+[ "$OUT" = bad ] && ok "three GRUB tries spent: bad, though the entry has tries left" || bad "out='$OUT'"
+run get-primary
+[ "$RC" = 0 ] && [ "$OUT" = B ] && ok "so the primary is B" || bad "rc=$RC out='$OUT'"
+grubenv "ORDER=A B" A_OK=0 A_TRY=0 B_OK=1 B_TRY=0
+run get-state A
+[ "$OUT" = bad ] && ok "A_OK=0: bad" || bad "out='$OUT'"
+done_
+
 t "rauc through the backend"
 run get-primary >/dev/null
 OUT="$(env SB="$SB" BOOTCTL="$BOOTCTL" PATH="$SB/bin:$PATH" BOOTINFO="$SB/run/boot" ESP="$SB/esp" BOOTPARTS="$SB/bootfs" \

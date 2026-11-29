@@ -31,6 +31,10 @@
 #
 #    The kernel and initramfs the entry names are this root's /boot, copied onto the slot's boot
 #    partition the same way.
+#
+#    grub/        the GRUB fallback (boot/grub.sh), for firmware that does not read the entries:
+#                 grub-esp.efi, which the writers copy to the ESP's \EFI\BOOT\BOOTAA64.EFI, and
+#                 grub.cfg + fonts/, which they copy to the slot's boot partition as \EFI\retroforge
 CA_SRC="$ROOT/ota/rauc/retroforge-ca.pem"
 BOOTDIR_SRC="$OUT/boot"
 [ -f "$CA_SRC" ] || { echo "no RAUC CA at ${CA_SRC#"$ROOT"/} (run ota/gen-signing-ca.sh)" >&2; exit 1; }
@@ -56,6 +60,11 @@ install -D -m0444 "$BOOTDIR_SRC/release"          "$stage/usr/lib/retroforge/boo
 # simply /boot/dtbs).
 "$ROOT/boot/splash-dtbs.sh" "$stage/usr/lib/retroforge/boot/dtbs" "$OUT"/dtbs/*.dtb
 chmod 0444 "$stage/usr/lib/retroforge/boot/dtbs"/*.dtb
+# The GRUB fallback, from the same build as the entries it stands in for.
+for f in grub-esp.efi grub.cfg fonts/dejavu-mono.pf2; do
+  [ -f "$BOOTDIR_SRC/grub/$f" ] || { echo "no boot artifact: ${BOOTDIR_SRC#"$ROOT"/}/grub/$f (run boot/grub.sh)" >&2; exit 1; }
+  install -D -m0444 "$BOOTDIR_SRC/grub/$f" "$stage/usr/lib/retroforge/boot/grub/$f"
+done
 
 # The GPT, shipped VERBATIM beside the slot-write primitives (Phase 2 of
 # .claude/plans/internal-install.plan.md). image/genpart.sh --append lays our eight partitions into
@@ -90,5 +99,5 @@ done <"$ROOT/installer/shipped-files"
 # $CONFIRM is a fixed path the spine reads. The UI already owns the panel and the pad when the spine
 # asks, so it is the shim that hands the request to the UI, never a second SDL client.
 ln -sf confirm-ui "$stage/usr/lib/retroforge/install/confirm"
-echo "  RAUC: keyring.pem + boot data (board table, cmdline, DTBs) installed"
+echo "  RAUC: keyring.pem + boot data (board table, cmdline, DTBs, GRUB fallback) installed"
 

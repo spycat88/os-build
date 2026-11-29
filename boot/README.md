@@ -8,7 +8,8 @@ ABL (OpenABL)  →  kernel + initramfs + DTB of one Boot Loader Specification en
                   picked by the ESP's loader.conf default and the entry's boot counter
 ```
 
-There is no second-stage loader. OpenABL reads Boot Loader Specification Type #1 entries
+With OpenABL there is no second-stage loader; GRUB is kept only as the fallback for loaders that do
+not read the entries (see [The GRUB fallback](#the-grub-fallback)). OpenABL reads Boot Loader Specification Type #1 entries
 (`\loader\entries\*.conf`) and starts the kernel an entry names, with that entry's `initrd`,
 `devicetree` and `options`. Each slot has its own FAT partition for what boots it, and an entry's
 paths resolve on the partition the entry sits on:
@@ -59,6 +60,9 @@ by automount).
 | `gen-bls.sh <out>` | Generate `boards.tsv` (id⇥name⇥dtb⇥model⇥bootargs, one row per bootable board) and `cmdline` (the args every entry carries). No toolchain — `tests/test-bls.sh` runs it directly. Both are installed in the root under `/usr/lib/retroforge/boot/`. |
 | `boards.map` | Build-time board catalog: `id⇥name⇥dtb⇥bootargs`. Cross-checked against the runtime device profiles by `tests/test-bls.sh`. |
 | `splash-dtbs.sh <out> <dtb>...` | The DTBs with a splash region added where a tree has none: each boot partition's `dtbs\` (see below). |
+| `grub.sh` | Build the GRUB fallback (`grub.pin` + `patches/grub/`) into `out/boot/grub`: `grub-esp.efi`, `grub.cfg`, `fonts/`. In the build container. |
+| `gen-esp-cfg.sh <out>` | The fallback's slot picker, carried in `grub-esp.efi`'s memdisk. |
+| `gen-grub-cfg.sh <boards.tsv> <out>` | The fallback's board menu, one config for both slots. |
 
 The entries themselves are written on the device, or into the card image, by one set of functions
 in `rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh`, because what goes in them is per disk
@@ -125,6 +129,56 @@ panel rotation). They are the real DTBs plus a `/reserved-memory/splash_region` 
 none, because OpenABL 1.2 powers the display down at the hand-over when the tree it installed has no
 splash region.
 
+## The GRUB fallback
+
+A loader that does not read Boot Loader Specification entries boots the ESP's
+`\EFI\BOOT\BOOTAA64.EFI` by content, so that is where the fallback sits. OpenABL tries that path
+last, after every entry, so with OpenABL it is reached only when no entry would boot.
+
+```
+ESP     \EFI\BOOT\BOOTAA64.EFI       grub-esp.efi: picks the slot
+        \EFI\retroforge\grubenv      the fallback's slot state (and the board it last booted)
+boot-a  \EFI\retroforge\slot.env     rf_slot, rf_kver, rf_options: what GRUB boots slot A with
+        \EFI\retroforge\grub.cfg     the board menu
+        \EFI\retroforge\fonts\       its font
+boot-b  the same for B
+```
+
+**The slot.** `grub-esp.efi` looks at every partition of the disk it was started from for
+`\EFI\retroforge\slot.env` and reads `rf_slot` to know which slot's boot partition it is, so it does
+not care about partition numbers (a card and an internal install differ). Then it walks `ORDER` in
+the grubenv and takes the first slot that is `OK=1` with fewer than three tries spent, counts the try
+**before** handing over, and sources that slot's `grub.cfg`. If no slot has tries left it boots the
+first one that has a board menu, without counting, as OpenABL does when every entry is bad.
+
+GRUB cannot rename files, so it cannot move the entries' `+N` counters, and it keeps its own:
+`A_OK`, `A_TRY`, `B_OK`, `B_TRY` and `ORDER`. `retroforge-bootctl` writes that block next to the
+counters on every state change, so `mark-good` puts `TRY` back to 0 under either loader:
+
+| bootctl | grubenv |
+|---|---|
+| `set-state X good` | `X_OK=1 X_TRY=0` |
+| `set-state X bad` | `X_OK=0` |
+| `set-primary X` | `ORDER=X Y`, `X_OK=1 X_TRY=0` |
+| `get-state X` | `good` only if both the entry and the grubenv say so |
+
+An ESP with no grubenv (a device installed before the fallback) is left alone until an update or
+install writes one.
+
+**The board.** The board menu boots the same files the slot's entry names, `vmlinuz-$rf_kver`,
+`initramfs-$rf_kver.img` and `dtbs\<board>.dtb`, with `rf_options` (the entry's command line without
+the board's arguments) plus the picked board's arguments. Without a Device model setting to lean on,
+it picks the board as the GRUB chain always did: the model of the devicetree the firmware installed
+(`retroforge_dt_model`, patch 0004) when it is a board we know, else the board last picked
+(`saved_entry` in the grubenv), else it shows the menu and remembers the pick. The stable Wi-Fi and
+Bluetooth addresses come from the kernel (patch 1015) under either loader. There is no debug entry in the GRUB menu.
+
+**Who writes it.** A card gets all of it from `image/make-sdcard.sh` (B `OK=0` unless
+`RETROFORGE_SLOT_B=1`). An update's `post-install.sh` takes the board menu and `grub-esp.efi` out of
+the root it just wrote, removes the target's `slot.env` with its entries at the start and writes it
+back last, next to the entry, then puts the target first in `ORDER`. The internal installer does the
+same for slot A, with B `OK=0`.
+
 ## The kernel command line
 
 The EFI stub **overwrites** `/chosen/bootargs` with the loader's command line, so every argument
@@ -146,6 +200,7 @@ enumerates first.
 
 ```sh
 make bootdata
+make grub        # the GRUB fallback, in the build container
 ```
 
 `boards.tsv`, `cmdline` and `release` reach the root through `rootfs/lib-assemble-boot.sh`, and a card through

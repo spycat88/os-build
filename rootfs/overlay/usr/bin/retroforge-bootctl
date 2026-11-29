@@ -5,7 +5,9 @@
 # The slot state is the Boot Loader Specification entries OpenABL boots, each on its slot's own
 # boot partition (rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh has the whole layout): each
 # slot's entry carries a +N boot counter in its file name, and the ESP's \loader\loader.conf
-# `default` names the primary slot. /etc/rauc/system.conf says bootloader=custom with this file as the backend, so RAUC calls
+# `default` names the primary slot. The GRUB fallback (for firmware that does not read the entries)
+# keeps the same state in the ESP's \EFI\retroforge\grubenv, and every write here goes to both.
+# /etc/rauc/system.conf says bootloader=custom with this file as the backend, so RAUC calls
 # the first five commands below itself, with the slot's bootname (A or B).
 #
 #   get-current      the slot this system booted (A|B), from the initramfs handoff.
@@ -107,7 +109,27 @@ slotfs() {  # <A|B> -> where that slot's boot partition is mounted
   printf '%s\n' "$d"
 }
 
-primary() { bls_primary "$ESP" "$(slotfs A)" "$(slotfs B)"; }
+# A slot's state is the WORSE of the two bootloaders' views of it: its entry's counter (OpenABL) and
+# the ESP's grubenv (the GRUB fallback, on firmware that does not read the entries). Each boot only
+# ever moves one of them, the one that booted it, so a slot that used up its tries under either is
+# bad, and every write below goes to both.
+slot_state() {  # <A|B> -> good|bad
+  if [ "$(bls_state "$(slotfs "$1")" "$1")" = good ] && [ "$(bls_grub_state "$ESP" "$1")" = good ]; then
+    echo good
+  else
+    echo bad
+  fi
+}
+
+# The slot that boots next, by the rule both bootloaders follow: the default if it is good, else the
+# first that is. Status 1 when neither is.
+primary() {
+  local s
+  for s in $(bls_default "$ESP") A B; do
+    [ "$(slot_state "$s")" = good ] && { printf '%s\n' "$s"; return 0; }
+  done
+  return 1
+}
 
 # --- slot state ---------------------------------------------------------------------------------
 
@@ -126,19 +148,22 @@ get_primary() {
 
 get_state() {  # <self|A|B>
   local s; s=$(resolve_slot "${1:-}")
-  bls_state "$(slotfs "$s")" "$s"
+  slot_state "$s"
 }
 
 set_state() {  # <self|A|B> <good|bad>
   local s fs; s=$(resolve_slot "${1:-}")
   fs=$(slotfs "$s")
+  ls "$ESP" >/dev/null 2>&1 || true        # the fstab automount, for the grubenv
   case ${2:-} in
     good)
       bls_set_tries "$fs" "$s" "$BLS_TRIES" \
-        || die "slot $s has no boot entry on $fs -- it cannot be good" ;;
+        || die "slot $s has no boot entry on $fs -- it cannot be good"
+      bls_grub_mark "$ESP" "$s" good ;;
     bad)
       # No entry is already as bad as it gets.
-      bls_set_tries "$fs" "$s" 0 || log "slot $s has no boot entry; nothing to demote" ;;
+      bls_set_tries "$fs" "$s" 0 || log "slot $s has no boot entry; nothing to demote"
+      bls_grub_mark "$ESP" "$s" bad ;;
     *) die "bad slot state value '${2:-}' (expected good or bad)" ;;
   esac
 }
@@ -149,6 +174,7 @@ set_primary() {  # <self|A|B>
   bls_set_tries "$(slotfs "$s")" "$s" "$BLS_TRIES" \
     || log "slot $s has no boot entry yet; only the default moves"
   bls_set_default "$ESP" "$s"
+  bls_grub_mark "$ESP" "$s" primary
 }
 
 # --- the booted slot's entries ------------------------------------------------------------------
@@ -272,13 +298,14 @@ status() {
   for s in A B; do
     fs="$BOOTPARTS/$(bls_lc "$s")"
     ls "$fs" >/dev/null 2>&1 || true
-    echo "slot $s:      $(bls_state "$fs" "$s")  ($fs/$BLS_ENTRIES)"
+    echo "slot $s:      $(bls_state "$fs" "$s") to OpenABL, $(bls_grub_state "$ESP" "$s") to GRUB  ($fs/$BLS_ENTRIES)"
     for f in "$fs/$BLS_ENTRIES"/*.conf; do
       [ -e "$f" ] && echo "  ${f##*/}"
     done
   done
   echo "default:     $(bls_default "$ESP")"
-  echo "next boot:   $(bls_primary "$ESP" "$BOOTPARTS/a" "$BOOTPARTS/b" 2>/dev/null || echo '<undetermined>')"
+  [ -f "$ESP/$BLS_GRUBENV" ] && echo "grubenv:     $(tr -d '\0' <"$ESP/$BLS_GRUBENV" | grep -v '^#' | tr '\n' ' ')"
+  echo "next boot:   $(primary 2>/dev/null || echo '<undetermined>')"
 }
 
 usage() {

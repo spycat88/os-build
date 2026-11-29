@@ -408,6 +408,12 @@ A slot whose boot partition is damaged is recovered by the next update to that s
 its files and entries; while it is, OpenABL boots the other slot. A card from before this boot
 chain (GRUB) cannot be updated across it: that is a **reflash**.
 
+On a loader that does not read the entries, the ESP's `\EFI\BOOT\BOOTAA64.EFI` is the GRUB
+fallback (`boot/README.md`, "The GRUB fallback"). It keeps its own three tries per slot in
+`\EFI\retroforge\grubenv` on the ESP; `retroforge-bootctl status` shows that block next to the
+entries. If it says `no slot has tries left`, both slots failed three times under GRUB: boot one by
+hand, then `retroforge-bootctl set-state self good` resets the counts.
+
 ## Before a push
 
 ```sh
