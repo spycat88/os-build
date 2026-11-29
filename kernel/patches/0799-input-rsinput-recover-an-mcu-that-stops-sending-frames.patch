@@ -1,0 +1,213 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] input: rsinput: recover an MCU that stops sending frames
+
+The gamepad MCU can go silent (seen on the Retroid Pocket Classic), and
+the pad then stays dead until a reboot. With the new rx-watchdog DT
+property, ask the MCU for its version every 5 s; when no valid frame has
+arrived since the last ask, reopen the UART, and after two reopens
+power-cycle the MCU through its vdd supply and run the init sequence
+again. An MCU that stays dead is retried every 30 s. The watchdog stops
+across system sleep and starts again after the resume re-init (0798).
+
+The repeated version answer is logged once at info level, then at debug.
+
+[ The watchdog from ROCKNIX SM4450 0016 / SM6115 0063 (rsinput rx_watchdog),
+  rebased on our rsinput stack (0745, 0790, 0791, 0797, 0798) and made
+  opt-in per DT, since the AYN boards share this driver and ROCKNIX does
+  not run it there. ]
+---
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -106,8 +106,20 @@
+     struct work_struct rumble_work;
+     int rumble_effect_id;
+     int rumble_val;
++    bool rx_watchdog_enabled;
++    struct delayed_work rx_watchdog;
++    unsigned int valid_frames;
++    unsigned int wd_seen_frames;
++    unsigned int wd_attempts;
++    unsigned int wd_probes;
++    bool version_logged;
+ };
+ 
++#define RSINPUT_WD_DELAY          msecs_to_jiffies(1000)
++#define RSINPUT_WD_PATROL         msecs_to_jiffies(5000)
++#define RSINPUT_WD_MCU_BOOT       msecs_to_jiffies(3000)
++#define RSINPUT_WD_PORT_CYCLES    2
++
+ static const unsigned int keymap[] = {
+     BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
+     BTN_NORTH,   BTN_WEST,	    BTN_EAST,	   BTN_SOUTH,
+@@ -206,7 +218,13 @@
+                 }
+                 memcpy(mcu_version, &data[FRAME_POS_DATA_1], version_length);
+                 mcu_version[version_length] = '\0';
+-                dev_info(&drv->serdev->dev, "MCU Version: %s\n", mcu_version);
++                /* the RX watchdog asks again every few seconds */
++                if (!drv->version_logged) {
++                    dev_info(&drv->serdev->dev, "MCU Version: %s\n", mcu_version);
++                    drv->version_logged = true;
++                } else {
++                    dev_dbg(&drv->serdev->dev, "MCU Version: %s\n", mcu_version);
++                }
+             } else {
+                 dev_err(&drv->serdev->dev, "Invalid MCU version response length\n");
+             }
+@@ -305,6 +323,8 @@
+             continue;
+         }
+ 
++        drv->valid_frames++;
++
+         switch (data[FRAME_POS_CMD]) {
+             case CMD_COMMOD:
+                 handle_cmd_commod(drv, data, payload_length);
+@@ -399,6 +419,99 @@
+     .receive_buf = rsinput_rx,
+ };
+ 
++/*
++ * The MCU can stop sending frames (seen on the Retroid Pocket Classic) and
++ * the gamepad then stays dead until a reboot. Ask it for its version every
++ * few seconds; if no valid frame arrived since the last ask, reopen the
++ * port, and after RSINPUT_WD_PORT_CYCLES of that power-cycle the MCU and
++ * run the init sequence again. A dead MCU is retried every 30 s.
++ */
++static void rsinput_rx_watchdog(struct work_struct *work) {
++    struct rsinput_driver *drv =
++        container_of(to_delayed_work(work), struct rsinput_driver, rx_watchdog);
++    uint8_t version_request[] = {DATA_COMMOD_VERSION};
++    unsigned long delay = RSINPUT_WD_DELAY;
++    int error;
++
++    if (drv->wd_probes > 0 && drv->valid_frames != drv->wd_seen_frames) {
++        if (drv->wd_attempts) {
++            dev_info(&drv->serdev->dev,
++                     "link alive after %u recovery attempt(s)\n",
++                     drv->wd_attempts);
++            drv->wd_attempts = 0;
++        }
++        delay = RSINPUT_WD_PATROL;
++    } else if (drv->wd_probes > 0) {
++        drv->wd_attempts++;
++
++        serdev_device_close(drv->serdev);
++        drv->rx_len = 0;
++
++        if (drv->wd_attempts <= RSINPUT_WD_PORT_CYCLES) {
++            dev_warn(&drv->serdev->dev,
++                     "link silent, cycling port (attempt %u)\n",
++                     drv->wd_attempts);
++        } else {
++            if (drv->wd_attempts <= RSINPUT_WD_PORT_CYCLES + 3)
++                dev_warn(&drv->serdev->dev,
++                         "link still silent, power-cycling MCU (attempt %u)\n",
++                         drv->wd_attempts);
++
++            if (drv->enable_gpio)
++                gpiod_set_value_cansleep(drv->enable_gpio, 0);
++            regulator_disable(drv->vdd);
++            msleep(100);
++            error = regulator_enable(drv->vdd);
++            if (error)
++                dev_err(&drv->serdev->dev,
++                        "Unable to re-enable MCU supply: %d\n", error);
++
++            delay = RSINPUT_WD_MCU_BOOT;
++        }
++
++        error = serdev_device_open(drv->serdev);
++        if (error) {
++            dev_err(&drv->serdev->dev,
++                    "Unable to re-open UART device, retrying\n");
++            schedule_delayed_work(&drv->rx_watchdog, RSINPUT_WD_PATROL);
++            return;
++        }
++        serdev_device_set_baudrate(drv->serdev, 115200);
++        serdev_device_set_flow_control(drv->serdev, false);
++
++        if (drv->wd_attempts > RSINPUT_WD_PORT_CYCLES) {
++            error = rsinput_init_commands(drv);
++            if (error < 0)
++                dev_err(&drv->serdev->dev,
++                        "MCU re-init failed: %d\n", error);
++            if (drv->wd_attempts > RSINPUT_WD_PORT_CYCLES + 3)
++                delay = 6 * RSINPUT_WD_PATROL;
++        }
++    }
++
++    drv->wd_seen_frames = drv->valid_frames;
++    rsinput_send_command(drv, CMD_COMMOD, version_request,
++                         sizeof(version_request));
++    drv->wd_probes++;
++    schedule_delayed_work(&drv->rx_watchdog, delay);
++}
++
++static void rsinput_rx_watchdog_start(struct rsinput_driver *drv)
++{
++    if (!drv->rx_watchdog_enabled)
++        return;
++
++    drv->wd_probes = 0;
++    drv->wd_attempts = 0;
++    schedule_delayed_work(&drv->rx_watchdog, RSINPUT_WD_DELAY);
++}
++
++static void rsinput_rx_watchdog_stop(struct rsinput_driver *drv)
++{
++    if (drv->rx_watchdog_enabled)
++        cancel_delayed_work_sync(&drv->rx_watchdog);
++}
++
+ static void rsinput_rumble_work(struct work_struct *work)
+ {
+     struct rsinput_driver *drv =
+@@ -570,12 +683,17 @@
+         return error;
+     }
+ 
++    drv->rx_watchdog_enabled = device_property_read_bool(&serdev->dev, "rx-watchdog");
++    INIT_DELAYED_WORK(&drv->rx_watchdog, rsinput_rx_watchdog);
++    rsinput_rx_watchdog_start(drv);
++
+     return 0;
+ }
+ 
+ static void rsinput_remove(struct serdev_device *serdev) {
+     struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
+ 
++    rsinput_rx_watchdog_stop(drv);
+     serdev_device_close(serdev);
+     input_unregister_device(drv->input);
+     /* flush, not cancel: unregister queues the final rumble stop */
+@@ -590,14 +708,27 @@
+     regulator_disable(drv->vdd);
+ }
+ 
++static int rsinput_suspend(struct device *dev)
++{
++    struct rsinput_driver *drv = dev_get_drvdata(dev);
++
++    rsinput_rx_watchdog_stop(drv);
++
++    return 0;
++}
++
+ static int rsinput_resume(struct device *dev)
+ {
+     struct rsinput_driver *drv = dev_get_drvdata(dev);
++    int error;
++
++    error = rsinput_init_commands(drv);
++    rsinput_rx_watchdog_start(drv);
+ 
+-    return rsinput_init_commands(drv);
++    return error;
+ }
+ 
+-static DEFINE_SIMPLE_DEV_PM_OPS(rsinput_pm_ops, NULL, rsinput_resume);
++static DEFINE_SIMPLE_DEV_PM_OPS(rsinput_pm_ops, rsinput_suspend, rsinput_resume);
+ 
+ static const struct of_device_id rsinput_of_match[] = {
+     { .compatible = "gamepad,rsinput" },

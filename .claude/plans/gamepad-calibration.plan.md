@@ -17,7 +17,7 @@ to calibrate.
 
 | driver (patch) | compatible | boards |
 |---|---|---|
-| rsinput (`0745`, later `0790` `0791` `0795` `0797` `0799`) | `gamepad,rsinput` | Odin 2 family, RP6, Nova, Odin 3, RP Classic (digital triggers) |
+| rsinput (`0745`, later `0790` `0791` `0795` `0797` `0798` `0799`) | `gamepad,rsinput` | Odin 2 family, RP6, Nova, Odin 3, RP Classic (digital triggers) |
 | retroid (`0750`, `0775` `0776`) | `retroid,retroid-pocket-gamepad` | RP5 / Mini / Flip 2, Thor Lite |
 | mangmi-pocket-max (`0755`) | `mangmi,pocket-max-joypad`, `mangmi,air-y-pro-joypad` | Pocket Max, Air Y Pro (digital triggers) |
 | mangmi (`0760`) | `rocknix,mangmi-air-x-joypad`, `rocknix,mangmi-air-y-joypad` | Air X, Air Y |
