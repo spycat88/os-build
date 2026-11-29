@@ -3,10 +3,9 @@ extends RefCounted
 ## whose pad calibrates (an input device with calibration/axes: the MCU pads of kernel patch 0742;
 ## docs/gamepad-calibration.md).
 ##
-##   Sticks              each stick's state (calibrated / default)          [Calibrate]
+##   Calibrate Gamepad     Gamepad calibrated / not calibrated                   [Calibrate]
 ##   Left/Right stick deadzone (%)   0-15 % of the axis' shorter side, saved as it moves
-##   Triggers            only with analog triggers                          [Calibrate]
-##   Reset calibration   back to the driver's defaults, saved values deleted [Reset]
+##   Reset calibration     back to the driver's defaults, saved values deleted   [Reset]
 ##
 ## Calibrate runs gamepad_wizard.gd in place of the page's rows. Everything goes through
 ## retroforge-gamepadd (gamepad_client.gd); the rows follow its Status() each time the page shows
@@ -29,8 +28,7 @@ var client := GamepadClient.new()
 var _page: Control
 var _box: Node
 var _nodes: Array[Node] = []
-var _sticks_row: Control
-var _triggers_row: Control
+var _calibrate_row: Control
 var _reset_row: Control
 var _sliders := {}  # "left"/"right" -> OGUI Slider
 var _wizard: GamepadWizard
@@ -67,8 +65,8 @@ func attach() -> bool:
 	var label = section_scene.instantiate()
 	label.text = "Calibration"
 	_add(label)
-	_sticks_row = _row("RetroForgeCalibrateSticks", "Sticks", "Calibrate")
-	_sticks_row.pressed.connect(_start_wizard.bind("sticks"))
+	_calibrate_row = _row("RetroForgeCalibrate", "Calibrate Gamepad", "Calibrate")
+	_calibrate_row.pressed.connect(_start_wizard)
 	for stick in ["left", "right"]:
 		var slider = slider_scene.instantiate()
 		slider.name = "RetroForge%sStickDeadzone" % stick.capitalize()
@@ -79,10 +77,8 @@ func attach() -> bool:
 		slider.step = 1
 		slider.value_changed.connect(_on_deadzone_changed.bind(stick))
 		_sliders[stick] = slider
-	_triggers_row = _row("RetroForgeCalibrateTriggers", "Triggers", "Calibrate")
-	_triggers_row.pressed.connect(_start_wizard.bind("triggers"))
 	_reset_row = _row("RetroForgeResetCalibration", "Reset calibration", "Reset")
-	_reset_row.description = "Back to this device's factory calibration."
+	_reset_row.description = "Removes the calibration data and resets the controller."
 	_reset_row.pressed.connect(_on_reset)
 	_wizard = GamepadWizard.new()
 	_wizard.client = client
@@ -147,35 +143,31 @@ func _apply_status(status: Dictionary) -> void:
 	_show_rows(true)
 	var saved: Dictionary = _device.get("saved", {})
 	var current: Dictionary = _device.get("current", {})
-	var states := PackedStringArray()
 	for stick in ["left", "right"]:
 		var x := "%s_x" % stick
 		var slider: Control = _sliders[stick]
 		slider.visible = x in _device.get("sticks", [])
 		if not slider.visible:
 			continue
-		states.append("%s: %s" % [stick.capitalize(), _state(saved, [x, "%s_y" % stick])])
 		_syncing = true
 		slider.value = maxi(GamepadMath.deadzone_pct(x, current[x]), GamepadMath.deadzone_pct("%s_y" % stick, current["%s_y" % stick]))
 		_syncing = false
-	_sticks_row.description = " · ".join(states)
-	var triggers: Array = _device.get("triggers", [])
-	_triggers_row.visible = not triggers.is_empty()
-	var trigger_states := PackedStringArray()
-	for axis in triggers:
-		trigger_states.append("%s: %s" % [axis.trim_suffix("_trigger").capitalize(), _state(saved, [axis])])
-	_triggers_row.description = " · ".join(trigger_states)
+	var axes: Array = _device.get("sticks", []) + _device.get("triggers", [])
+	_calibrate_row.description = "Gamepad calibrated" if is_calibrated(saved, axes) else "Gamepad not calibrated"
 
 
-static func _state(saved: Dictionary, axes: Array) -> String:
+## Calibrated once every stick and trigger axis has a saved entry (the wizard saves them all).
+static func is_calibrated(saved: Dictionary, axes: Array) -> bool:
+	if axes.is_empty():
+		return false
 	for axis in axes:
-		if saved.has(axis):
-			return "calibrated"
-	return "default"
+		if not saved.has(axis):
+			return false
+	return true
 
 
 func _show_rows(on: bool) -> void:
-	for node in [_sticks_row, _triggers_row, _reset_row] + _sliders.values():
+	for node in [_calibrate_row, _reset_row] + _sliders.values():
 		node.visible = on
 	_nodes[0].visible = on  # the section label
 
@@ -208,7 +200,7 @@ func _on_reset() -> void:
 		client.reset()
 
 
-func _start_wizard(wizard_mode: String) -> void:
+func _start_wizard() -> void:
 	if _device.is_empty() or client.busy() or _wizard.active:
 		return
 	_hidden.clear()
@@ -216,7 +208,7 @@ func _start_wizard(wizard_mode: String) -> void:
 		if child is Control and child != _wizard and child.visible:
 			child.visible = false
 			_hidden.append(child)
-	_wizard.start(wizard_mode, _device)
+	_wizard.start(_device)
 
 
 func _on_wizard_finished(saved: bool) -> void:
@@ -226,6 +218,5 @@ func _on_wizard_finished(saved: bool) -> void:
 	_hidden.clear()
 	logger.info("calibration %s" % ("saved" if saved else "cancelled"))
 	client.status()
-	var row := _sticks_row if _wizard.mode == "sticks" else _triggers_row
-	if is_instance_valid(row) and row.is_visible_in_tree():
-		row.grab_focus.call_deferred()
+	if is_instance_valid(_calibrate_row) and _calibrate_row.is_visible_in_tree():
+		_calibrate_row.grab_focus.call_deferred()

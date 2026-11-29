@@ -135,20 +135,24 @@ A section under OGUI's Gamepad Settings button, on boards where some input devic
 `calibration/axes`. Its rows follow `Status()` each time the page shows (nothing wakes the daemon
 at the shell's start):
 
-- **Sticks**: each stick calibrated or default, **Calibrate**.
+- **Calibrate Gamepad**: "Gamepad calibrated" once every stick and trigger axis has a saved
+  entry, otherwise "Gamepad not calibrated"; **Calibrate**.
 - **Left / Right stick deadzone (%)**: 0-15 % of the axis' shorter side, saved 0.6 s after the
   slider rests.
-- **Triggers**: only with analog triggers, **Calibrate**.
-- **Reset calibration**: driver defaults, this unit's saved entry deleted.
+- **Reset calibration**: "Removes the calibration data and resets the controller": driver
+  defaults, this unit's saved entry deleted.
 
-The wizard replaces the rows while it runs:
+The wizard replaces the rows while it runs, for the sticks and the triggers in one pass:
 
-1. **Center**: let go, A; the rest is averaged over 2 s (1 s for triggers). Its noise can raise
+1. **Center**: let go of everything, A; the rest is averaged over 2 s. Its noise can raise
    the deadzone (twice the noise, kept within 15 %); the current deadzone is the floor.
-2. **Range**: rotate the sticks around their edge (a ring fills where covered) or press the
-   triggers fully; A. An axis not moved past half its current range refuses A and is named. The
+2. **Range**, one part at a time: left stick, right stick, left trigger, right trigger (those the
+   pad has). Rotate the stick around its edge until its ring is full, or press the trigger fully.
+   Only the part on screen records. Once it is done its outline turns green and OGUI's
+   `confirmation_002.ogg` plays; A moves on only then, and after the last part writes the
+   candidate. An axis not moved past half its current range refuses A and is named. The
    recorded edges are pulled in 3 % so full output is reached without forcing the gate.
-3. **Test**: the candidate is written with `Preview`; the dots (bars) show the output. A saves,
+3. **Test**: the candidate is written with `Preview`; the dots and bars show the output. A saves,
    Y retries, B cancels and reverts.
 
 The live test reads `calibration/raw` every frame and draws `gamepad_math.gd`'s copy of the

@@ -1843,10 +1843,41 @@ func to_range(w: GamepadWizard) -> void:
 		raw([2080 + (i % 2) * 10, 2105, 2000, 2110, 1758, 1740])
 		w._process(0.5)
 
-func sweep(w: GamepadWizard) -> void:
-	for r in [[700, 750, 650, 700, 1758, 1740], [3400, 3450, 3350, 3400, 1758, 1740], [2085, 2105, 2000, 2110, 1758, 1740]]:
+const REST := [2085, 2105, 2000, 2110, 1758, 1740]
+
+## One part of the range step: a stick rotated around its edge (and its corners for the extremes),
+## or a trigger pressed all the way; then back to rest.
+func move(w: GamepadWizard, item: String) -> void:
+	var rows := []
+	if item == "left" or item == "right":
+		var i := 0 if item == "left" else 2
+		for k in 48:
+			var r: Array = REST.duplicate()
+			r[i] = REST[i] + int(1250 * cos(TAU * k / 48))
+			r[i + 1] = REST[i + 1] + int(1250 * sin(TAU * k / 48))
+			rows.append(r)
+		var low: Array = REST.duplicate()
+		var high: Array = REST.duplicate()
+		if item == "left":
+			low[0] = 700; low[1] = 750; high[0] = 3400; high[1] = 3450
+		else:
+			low[2] = 650; low[3] = 700; high[2] = 3350; high[3] = 3400
+		rows.append_array([low, high])
+	else:
+		var pressed: Array = REST.duplicate()
+		pressed[4 if item == "left_trigger" else 5] = 20 if item == "left_trigger" else 30
+		rows.append(pressed)
+	rows.append(REST)
+	for r in rows:
 		raw(r)
 		w._process(0.016)
+
+## Every part in turn, A between them; the caller's A after it previews.
+func sweep(w: GamepadWizard) -> void:
+	for item in ["left", "right", "left_trigger", "right_trigger"]:
+		move(w, item)
+		if item != "right_trigger":
+			w.accept()
 
 func wizard() -> void:
 	var holder := Control.new()
@@ -1860,14 +1891,35 @@ func wizard() -> void:
 	var done := []
 	w.finished.connect(func(saved: bool): done.append(saved))
 
-	w.start("sticks", pad())
+	w.start(pad())
 	check("starts on the center step, holding the focus", [w.active, w.step, w.visible, w.has_focus()], [true, GamepadWizard.Step.CENTER, true, true])
 	to_range(w)
 	check("the rest is averaged after the sample time", [w.step, w._rest["left_x"], w._noise["left_x"]], [GamepadWizard.Step.RANGE, 2085, 5])
 	w.accept()
-	check("A before moving: refused, nothing written", [w.step, c.calls.size(), w._status.text.begins_with("Not far enough")], [GamepadWizard.Step.RANGE, 0, true])
-	sweep(w)
-	check("a full sweep covers the ring", w._covered["left"].count(1) > 0, true)
+	check("A before moving: refused, nothing written", [w.step, w._item, c.calls.size(), w._status.text.begins_with("Not far enough")], [GamepadWizard.Step.RANGE, 0, 0, true])
+	check("the parts in order, the left stick first", [w._items, w._title.text.contains("Left stick (1/4)")], [["left", "right", "left_trigger", "right_trigger"], true])
+	move(w, "right")
+	check("moving another part records nothing", [w._high["right_x"], w._covered["right"].count(1), w.item_done("right")], [2000, 0, false])
+	move(w, "left_trigger")
+	w.accept()
+	check("a trigger pressed during the stick's turn does not move on", [w._item, w.done_sounds], [0, 0])
+	move(w, "left")
+	check("a full rotation completes the left stick, once chimed", [w._covered["left"].count(1), w.item_done("left"), w.done_sounds, w._text.text.contains("done")], [GamepadWizard.SECTORS, true, 1, true])
+	move(w, "left")
+	check("the chime plays once per part", w.done_sounds, 1)
+	w.accept()
+	check("A after it: the right stick", [w._item, w._title.text.contains("Right stick (2/4)")], [1, true])
+	w.accept()
+	check("A on an unfinished right stick: refused", [w._item, w._status.text.contains("right stick")], [1, true])
+	move(w, "right")
+	w.accept()
+	move(w, "left_trigger")
+	check("the left trigger done", [w._item, w.item_done("left_trigger"), w.done_sounds], [2, true, 3])
+	w.accept()
+	w.accept()
+	check("A on an unpressed right trigger: refused, nothing written", [w._item, c.calls.size()], [3, 0])
+	move(w, "right_trigger")
+	check("every part chimed", w.done_sounds, 4)
 	w.accept()
 	check("A after the sweep previews the candidate", c.calls[0][0], "Preview")
 	var req: Dictionary = c.calls[0][1]
@@ -1876,7 +1928,8 @@ func wizard() -> void:
 	var all_valid := true
 	for axis in req["axes"]:
 		all_valid = all_valid and GamepadMath.valid(axis, req["axes"][axis])
-	check("every axis valid for the kernel", [all_valid, req["axes"].size()], [true, 4])
+	check("every axis valid for the kernel", [all_valid, req["axes"].size()], [true, 6])
+	check("the trigger candidates in the same run", [req["axes"]["left_trigger"], req["axes"]["right_trigger"]], [[1758, 73, 40], [1740, 82, 40]])
 	check("waiting for the preview", w.step, GamepadWizard.Step.WAITING)
 	c.replied.emit("Preview", {"applied": {}})
 	check("the preview reply opens the test", w.step, GamepadWizard.Step.TEST)
@@ -1897,33 +1950,28 @@ func wizard() -> void:
 	check("a saved reply finishes", [done, w.active, w.visible], [[true], false, false])
 
 	c.calls.clear()
-	w.start("triggers", pad())
+	w.start(pad())
 	w._input(released("ui_left"))
 	check("a stick direction is swallowed", [w.active, w.step], [true, GamepadWizard.Step.CENTER])
 	w._input(released("ogui_east"))
 	check("B before anything was written: cancelled, nothing reverted", [done, c.calls], [[true, false], []])
 
-	w.start("triggers", pad())
-	raw([2080, 2105, 2000, 2110, 1758, 1740])
+	w.start(pad())
+	to_range(w)
+	sweep(w)
 	w.accept()
-	for i in 2:  # 2 x 0.5 s = the 1 s trigger sample
-		w._process(0.5)
-	for r in [[2080, 2105, 2000, 2110, 20, 30], [2080, 2105, 2000, 2110, 1758, 1740]]:
-		raw(r)
-		w._process(0.016)
-	w.accept()
-	check("trigger candidates", c.calls[-1][1]["axes"], {"left_trigger": [1758, 73, 40], "right_trigger": [1740, 82, 40]})
+	check("a preview in flight", c.calls[-1][0], "Preview")
 	w.cancel()
 	check("B while the preview is in flight still reverts", [c.calls[-1][0], done], ["Revert", [true, false, false]])
 
-	w.start("sticks", pad())
+	w.start(pad())
 	holder.hide()
 	check("the page hidden cancels", [w.active, done], [false, [true, false, false, false]])
 
 	holder.show()
 	var menu := Button.new()  # Guide's main menu opens over the page and takes the focus
 	root.add_child(menu)
-	w.start("sticks", pad())
+	w.start(pad())
 	to_range(w)
 	sweep(w)
 	w.accept()

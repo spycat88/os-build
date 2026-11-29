@@ -1,11 +1,13 @@
 extends VBoxContainer
-## The calibration wizard on Settings > Controllers (gamepad_settings.gd), for the sticks or the
-## triggers of one pad (docs/gamepad-calibration.md):
+## The calibration wizard on Settings > Controllers (gamepad_settings.gd), for the sticks and the
+## analog triggers of one pad together (docs/gamepad-calibration.md):
 ##
 ##   1. Center: let go; the rest is averaged over a moment, its noise suggests the deadzone.
-##   2. Range: rotate the sticks around their edge (a ring fills as it is covered), or press the
-##      triggers all the way; the extremes are recorded.
-##   3. Test: the candidate is written with Preview, and the dots (bars) show the pad's output.
+##   2. Range, one part at a time (left stick, right stick, left trigger, right trigger): rotate
+##      the stick around its edge (a ring fills as it is covered) or press the trigger all the
+##      way; the extremes are recorded. The part's outline turns green and a chime plays once it
+##      is done, and A moves on only then.
+##   3. Test: the candidate is written with Preview, and the dots and bars show the pad's output.
 ##      A saves it, Y retries, B cancels (Revert).
 ##
 ## The raw values come from the pad's calibration/raw, read every frame (world readable; no D-Bus
@@ -26,7 +28,7 @@ extends VBoxContainer
 signal finished(saved: bool)
 
 const GamepadMath := preload("gamepad_math.gd")
-const SAMPLE_S := {"sticks": 2.0, "triggers": 1.0}
+const SAMPLE_S := 2.0
 const SECTORS := 24
 ## A sector of the ring counts as covered past this share of the current range.
 const COVER_RADIUS := 0.6
@@ -34,14 +36,17 @@ const ACCEPT := ["ogui_south", "ui_accept"]
 const CANCEL := ["ogui_east", "ui_cancel"]
 const RETRY := ["ogui_north"]
 const LINE := Color(1, 1, 1, 0.35)
+const ACTIVE := Color(1, 1, 1, 0.85)
 const DOT := Color(0.35, 0.7, 1.0)
 const COVERED := Color(0.4, 0.9, 0.5)
+## OGUI's own interface sound (exported with the shell: all_resources), played as each part of
+## the range step is done. Missing (a stock Godot in the tests): no sound.
+const DONE_SOUND := "res://assets/audio/interface/confirmation_002.ogg"
 const STICK_AXES := {"left": ["left_x", "left_y"], "right": ["right_x", "right_y"]}
 
 enum Step { CENTER, SAMPLING, RANGE, WAITING, TEST }
 
 var client
-var mode := "sticks"
 var active := false
 var step := Step.CENTER
 var device := {}
@@ -57,6 +62,11 @@ var _high := {}
 var _rest := {}
 var _noise := {}
 var _covered := {}  # stick -> PackedByteArray of SECTORS
+var _items: Array = []  # the range step's parts in order: "left", "right", "left_trigger", "right_trigger"
+var _item := 0  # the part the range step is on
+var _chimed := {}  # part -> true once its done sound played this run
+var done_sounds := 0  # how many played, for the tests
+var _player: AudioStreamPlayer
 var _previewed := false
 var _waiting_for := ""
 var _title: Label
@@ -80,6 +90,10 @@ func _ready() -> void:
 	add_child(_view)
 	_status = _label(16)
 	_hint = _label(16)
+	_player = AudioStreamPlayer.new()
+	if ResourceLoader.exists(DONE_SOUND):
+		_player.stream = load(DONE_SOUND)
+	add_child(_player)
 	set_process(false)
 	visibility_changed.connect(_on_visibility_changed)
 	focus_exited.connect(_on_focus_exited)
@@ -94,11 +108,17 @@ func _label(font_size: int) -> Label:
 	return label
 
 
-## Run for "sticks" or "triggers" of `pad` (a device entry of Status()).
-func start(wizard_mode: String, pad: Dictionary) -> void:
-	mode = wizard_mode
+## Run for the sticks and triggers of `pad` (a device entry of Status()).
+func start(pad: Dictionary) -> void:
 	device = pad
-	_axes = pad.get("sticks" if mode == "sticks" else "triggers", [])
+	_axes = pad.get("sticks", []) + pad.get("triggers", [])
+	_items = []
+	for stick in STICK_AXES:
+		if STICK_AXES[stick][0] in _axes:
+			_items.append(stick)
+	for axis in ["left_trigger", "right_trigger"]:
+		if axis in _axes:
+			_items.append(axis)
 	_current = {}
 	for axis in _axes:
 		_current[axis] = pad.get("current", {}).get(axis, [])
@@ -116,11 +136,13 @@ func start(wizard_mode: String, pad: Dictionary) -> void:
 func _set_step(next: Step) -> void:
 	step = next
 	_status.text = ""
-	var sticks := mode == "sticks"
+	var sticks := _has_sticks()
+	var triggers := _has_triggers()
+	var what := "the sticks and triggers" if sticks and triggers else ("both sticks" if sticks else "both triggers")
 	match step:
 		Step.CENTER:
-			_title.text = "%s · 1/3 Center" % ("Calibrate sticks" if sticks else "Calibrate triggers")
-			_text.text = "Let go of both %s, then press A." % ("sticks" if sticks else "triggers")
+			_title.text = "Calibrate · 1/3 Center"
+			_text.text = "Let go of %s, then press A." % what
 			_hint.text = "A Start · B Cancel"
 		Step.SAMPLING:
 			_text.text = "Keep them still…"
@@ -132,9 +154,8 @@ func _set_step(next: Step) -> void:
 				_low[axis] = GamepadMath.VALUE_LIMIT
 				_high[axis] = -GamepadMath.VALUE_LIMIT
 		Step.RANGE:
-			_title.text = "%s · 2/3 Range" % ("Calibrate sticks" if sticks else "Calibrate triggers")
-			_text.text = "Rotate both sticks slowly around their edge, three times, then press A." if sticks \
-				else "Press both triggers all the way, release them, then press A."
+			_item = 0
+			_chimed = {}
 			_hint.text = "A Next · B Cancel"
 			for axis in _axes:
 				_low[axis] = _rest[axis]
@@ -142,10 +163,15 @@ func _set_step(next: Step) -> void:
 			for stick in STICK_AXES:
 				_covered[stick] = PackedByteArray()
 				_covered[stick].resize(SECTORS)
+			_range_text()
 		Step.TEST:
-			_title.text = "%s · 3/3 Test" % ("Calibrate sticks" if sticks else "Calibrate triggers")
-			_text.text = "Move the sticks: the dots should reach the ring and rest in the middle when you let go." if sticks \
-				else "Press the triggers: the bars should fill all the way and empty when you let go."
+			_title.text = "Calibrate · 3/3 Test"
+			var checks := PackedStringArray()
+			if sticks:
+				checks.append("Move the sticks: the dots should reach the ring and rest in the middle when you let go.")
+			if triggers:
+				checks.append("Press the triggers: the bars should fill all the way and empty when you let go.")
+			_text.text = " ".join(checks)
 			_hint.text = "A Save · Y Retry · B Cancel"
 	_view.queue_redraw()
 
@@ -160,6 +186,8 @@ func _process(delta: float) -> void:
 			_sample(delta)
 		Step.RANGE:
 			_track_range()
+			_chime_if_done()
+			_range_text()
 	_view.queue_redraw()
 
 
@@ -178,7 +206,7 @@ func _sample(delta: float) -> void:
 		_low[axis] = mini(_low[axis], _raw[axis])
 		_high[axis] = maxi(_high[axis], _raw[axis])
 	_elapsed += delta
-	if _elapsed < SAMPLE_S[mode]:
+	if _elapsed < SAMPLE_S:
 		return
 	for axis in _axes:
 		_rest[axis] = roundi(float(_sum[axis]) / _count)
@@ -186,15 +214,73 @@ func _sample(delta: float) -> void:
 	_set_step(Step.RANGE)
 
 
+## Only the part the range step is on records: moving another one does nothing.
 func _track_range() -> void:
-	for axis in _axes:
+	var item: String = _items[_item]
+	for axis in _item_axes(item):
 		_low[axis] = mini(_low[axis], _raw[axis])
 		_high[axis] = maxi(_high[axis], _raw[axis])
-	for stick in STICK_AXES:
-		var pos := _stick_pos(stick, _current)
+	if item in STICK_AXES:
+		var pos := _stick_pos(item, _current)
 		if pos.length() >= COVER_RADIUS:
 			var sector := int(fposmod(pos.angle(), TAU) / TAU * SECTORS) % SECTORS
-			_covered[stick][sector] = 1
+			_covered[item][sector] = 1
+
+
+## The done sound, once per part, the moment it is done.
+func _chime_if_done() -> void:
+	var item: String = _items[_item]
+	if _chimed.has(item) or not item_done(item):
+		return
+	_chimed[item] = true
+	done_sounds += 1
+	if _player.stream:
+		_player.play()
+
+
+static func _item_axes(item: String) -> Array:
+	return STICK_AXES[item] if item in STICK_AXES else [item]
+
+
+static func _item_name(item: String) -> String:
+	return "%s stick" % item.capitalize() if item in STICK_AXES else item.capitalize()
+
+
+## Whether a part of the range step is done: a stick's ring fully covered and both of its axes
+## moved far enough, a trigger pressed far enough.
+func item_done(item: String) -> bool:
+	for axis in _item_axes(item):
+		if not _low.has(axis) or _axis_candidate(axis).is_empty():
+			return false
+	if item in STICK_AXES:
+		return _covered.get(item, PackedByteArray()).count(1) == SECTORS
+	return true
+
+
+## The range step's title and instruction for the part it is on.
+func _range_text() -> void:
+	var item: String = _items[_item]
+	var name_ := _item_name(item)
+	var title := "Calibrate · 2/3 %s (%d/%d)" % [name_, _item + 1, _items.size()]
+	var text: String
+	if item_done(item):
+		text = "%s done. Press A for the %s." % [name_, _item_name(_items[_item + 1]).to_lower() if _item + 1 < _items.size() else "test"]
+	elif item in STICK_AXES:
+		text = "Rotate the %s slowly around its edge until the ring is full, then press A." % name_.to_lower()
+	else:
+		text = "Press the %s all the way and release it, then press A." % name_.to_lower()
+	if _title.text != title:
+		_title.text = title
+	if _text.text != text:
+		_text.text = text
+
+
+func _axis_candidate(axis: String) -> Array:
+	var cur: Array = _current[axis]
+	if GamepadMath.is_trigger(axis):
+		var extreme: int = _high[axis] if cur[1] > cur[0] else _low[axis]
+		return GamepadMath.trigger_candidate(_rest[axis], _noise[axis], extreme, cur)
+	return GamepadMath.stick_candidate(_rest[axis], _noise[axis], _low[axis], _high[axis], cur)
 
 
 ## The candidate for each axis of this run; {} and the reason in the status line when an axis
@@ -203,13 +289,7 @@ func build_candidate() -> Dictionary:
 	var out := {}
 	var short := PackedStringArray()
 	for axis in _axes:
-		var cur: Array = _current[axis]
-		var r: Array
-		if GamepadMath.is_trigger(axis):
-			var extreme: int = _high[axis] if cur[1] > cur[0] else _low[axis]
-			r = GamepadMath.trigger_candidate(_rest[axis], _noise[axis], extreme, cur)
-		else:
-			r = GamepadMath.stick_candidate(_rest[axis], _noise[axis], _low[axis], _high[axis], cur)
+		var r := _axis_candidate(axis)
 		if r.is_empty():
 			short.append(axis.replace("_", " "))
 		out[axis] = r
@@ -248,6 +328,16 @@ func accept() -> void:
 		Step.CENTER:
 			_set_step(Step.SAMPLING)
 		Step.RANGE:
+			var item: String = _items[_item]
+			if not item_done(item):
+				_status.text = "Not far enough yet: keep going with the %s." % _item_name(item).to_lower()
+				return
+			_status.text = ""
+			if _item + 1 < _items.size():
+				_item += 1
+				_range_text()
+				_view.queue_redraw()
+				return
 			var candidate := build_candidate()
 			if candidate.is_empty():
 				return
@@ -346,47 +436,74 @@ func _ranges_drawn() -> Dictionary:
 	return _candidate if step == Step.TEST else _current
 
 
+func _has_sticks() -> bool:
+	return _axes.any(func(axis): return not GamepadMath.is_trigger(axis))
+
+
+func _has_triggers() -> bool:
+	return _axes.any(func(axis): return GamepadMath.is_trigger(axis))
+
+
+## Left to right as they sit on the pad: left trigger, left stick, right stick, right trigger.
 func _draw_view() -> void:
-	if mode == "sticks":
-		_draw_sticks()
-	else:
-		_draw_triggers()
-
-
-func _draw_sticks() -> void:
-	var sticks := []
-	for stick in STICK_AXES:
-		if STICK_AXES[stick][0] in _axes:
-			sticks.append(stick)
-	if sticks.is_empty():
+	var items := []
+	for side in ["left", "right"]:
+		var parts := []
+		if STICK_AXES[side][0] in _axes:
+			parts.append(side)
+		if "%s_trigger" % side in _axes:
+			parts.append("%s_trigger" % side)
+		if side == "left":
+			parts.reverse()
+		items.append_array(parts)
+	if items.is_empty():
 		return
-	var cell := _view.size.x / sticks.size()
+	# A trigger bar takes half the width of a stick ring.
+	var units := 0.0
+	for item in items:
+		units += 0.5 if item.ends_with("_trigger") else 1.0
+	var unit := _view.size.x / units
+	var x := 0.0
+	for item in items:
+		var w := unit * (0.5 if item.ends_with("_trigger") else 1.0)
+		if item.ends_with("_trigger"):
+			_draw_trigger(item, x, w)
+		else:
+			_draw_stick(item, x, w)
+		x += w
+
+
+## The outline: green once the part is done on the range step, bright for the part it is on.
+func _outline(item: String) -> Array:
+	if step != Step.RANGE:
+		return [LINE, 2.0]
+	if item_done(item):
+		return [COVERED, 4.0]
+	return [ACTIVE, 3.0] if _items[_item] == item else [LINE, 2.0]
+
+
+func _draw_stick(stick: String, x: float, cell: float) -> void:
 	var radius := minf(cell, _view.size.y) * 0.4
-	for i in sticks.size():
-		var centre := Vector2(cell * (i + 0.5), _view.size.y / 2)
-		_view.draw_arc(centre, radius, 0, TAU, 64, LINE, 2.0)
-		if step == Step.RANGE:
-			var covered: PackedByteArray = _covered.get(sticks[i], PackedByteArray())
-			for s in covered.size():
-				if covered[s]:
-					_view.draw_arc(centre, radius, TAU * s / SECTORS, TAU * (s + 1) / SECTORS, 4, COVERED, 6.0)
-		var pos := _stick_pos(sticks[i], _ranges_drawn()).limit_length(1.0)
-		_view.draw_circle(centre + pos * radius, 10.0, DOT)
+	var centre := Vector2(x + cell / 2, _view.size.y / 2)
+	var outline := _outline(stick)
+	_view.draw_arc(centre, radius, 0, TAU, 64, outline[0], outline[1])
+	if step == Step.RANGE:
+		var covered: PackedByteArray = _covered.get(stick, PackedByteArray())
+		for s in covered.size():
+			if covered[s]:
+				_view.draw_arc(centre, radius, TAU * s / SECTORS, TAU * (s + 1) / SECTORS, 4, COVERED, 6.0)
+	var pos := _stick_pos(stick, _ranges_drawn()).limit_length(1.0)
+	_view.draw_circle(centre + pos * radius, 10.0, DOT)
 
 
-func _draw_triggers() -> void:
-	var count := _axes.size()
-	if count == 0:
-		return
-	var cell := _view.size.x / count
+func _draw_trigger(axis: String, x: float, cell: float) -> void:
 	var height := _view.size.y * 0.8
-	var width := minf(cell * 0.3, 60.0)
+	var width := minf(cell * 0.4, 60.0)
 	var ranges := _ranges_drawn()
-	for i in count:
-		var axis: String = _axes[i]
-		var rect := Rect2(cell * (i + 0.5) - width / 2, (_view.size.y - height) / 2, width, height)
-		_view.draw_rect(rect, LINE, false, 2.0)
-		if not (_raw.has(axis) and ranges.has(axis)):
-			continue
-		var fill := GamepadMath.map_trigger(ranges[axis], _raw[axis]) * height
-		_view.draw_rect(Rect2(rect.position.x, rect.end.y - fill, width, fill), DOT)
+	var rect := Rect2(x + cell / 2 - width / 2, (_view.size.y - height) / 2, width, height)
+	var outline := _outline(axis)
+	_view.draw_rect(rect, outline[0], false, outline[1])
+	if not (_raw.has(axis) and ranges.has(axis)):
+		return
+	var fill := GamepadMath.map_trigger(ranges[axis], _raw[axis]) * height
+	_view.draw_rect(Rect2(rect.position.x, rect.end.y - fill, width, fill), DOT)
