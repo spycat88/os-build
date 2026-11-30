@@ -936,10 +936,19 @@
 			gamepad-bus = <0x0003>;
 			gamepad-vid = <0x2022>;
 			gamepad-pid = <0x3001>;
-			axis-range = <1500>;
-			axis-center = <2000>;
-			trigger-range = <1900>;
-			trigger-release = <2000>;
+			/*
+			 * The Duo's MCU reports sticks around 2000 counts, not 0, and its triggers
+			 * fall from 2000 at rest by up to 1900 (armada's axis-center/axis-range/
+			 * trigger-release/trigger-range). In joypad-cal's raw units, where rsinput
+			 * negates the stick words: <min center max deadzone> and <rest pressed
+			 * deadzone>, with rsinput's default 64-count deadzone.
+			 */
+			joypad,axis-left-x = <(-3500) (-2000) (-500) 64>;
+			joypad,axis-left-y = <(-3500) (-2000) (-500) 64>;
+			joypad,axis-right-x = <(-3500) (-2000) (-500) 64>;
+			joypad,axis-right-y = <(-3500) (-2000) (-500) 64>;
+			joypad,axis-left-trigger = <2000 100 64>;
+			joypad,axis-right-trigger = <2000 100 64>;
 		};
 	};
 };
