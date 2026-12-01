@@ -200,10 +200,19 @@ done
 
 emit_entry() {  # <id> <name> <dtb> <board bootargs>
   local eid=$1 ename=$2 edtb=$3 ebootargs=$4
+  local bcmd=$BOOT_CMDLINE scmd=$SESSION_CMDLINE
+  # DEBUG (q7790-support only, drop before merging): a board row carrying retroforge.debugboot
+  # boots with the kernel log on the panel (efifb + fbcon, every level) and panic=0, so a crash
+  # stays on screen instead of rebooting after 5 s.
+  case " $ebootargs " in
+    *" retroforge.debugboot "*)
+      bcmd="loglevel=7 ignore_loglevel console=tty0 cgroup.memory=nokmem,nosocket nosoftlockup panic=0 cpuidle.governor=teo cgroup_favordynmods=1 fsck.repair=yes"
+      scmd="" ;;
+  esac
   cat <<EOF
 menuentry '${ename:-$eid}' --id $eid {
   savedefault
-  linux (\$slotroot)/boot/vmlinuz.efi $BOOT_CMDLINE $SESSION_CMDLINE $ebootargs root=\$rootspec rootfstype=btrfs rootwait ro retroforge.var=\$varspec retroforge.efi=\$efispec retroforge.slot=$SLOT rauc.slot=$SLOT
+  linux (\$slotroot)/boot/vmlinuz.efi $bcmd $scmd $ebootargs root=\$rootspec rootfstype=btrfs rootwait ro retroforge.var=\$varspec retroforge.efi=\$efispec retroforge.slot=$SLOT rauc.slot=$SLOT
   initrd (\$slotroot)/boot/initramfs-retroforge.img
   devicetree (\$slotroot)/boot/dtbs/${edtb}.dtb
 }
