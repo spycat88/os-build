@@ -209,8 +209,8 @@ index fd10b81..afb856a 100644
 -then
 -	if ! [ -f "$BASEDIR"/target/wlan/prima/WCNSS_qcom_wlan_nv.bin ]
 +# Some GPU microcode has another name in the msm driver than on Android.
-+# Pairs of the driver's name and Android's: A722 SQE.
-+set -- gen71700_sqe.fw gen70e00_sqe.fw
++# Pairs of the driver's name and Android's: none (q7790-support: Android's A722 SQE resets the Duo).
++set --
 +while [ $# -ge 2 ]
 +do
 +	if [ -e "$BASEDIR/blobs/$2" ] && ! [ -e "$BASEDIR/blobs/$1" ]
