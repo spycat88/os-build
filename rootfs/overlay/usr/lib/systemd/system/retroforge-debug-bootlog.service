@@ -1,0 +1,18 @@
+[Unit]
+Description=DEBUG: mirror the boot journal onto the slot's FAT efi partition (LOGS\latest.txt)
+# Debug aid on q7790-support only. Started as early as journald is up, so it records a boot that
+# never reaches sysinit.target. /efi is mounted by the initramfs, before systemd starts.
+DefaultDependencies=no
+After=systemd-journald.service
+Wants=systemd-journald.service
+RequiresMountsFor=/efi
+Before=shutdown.target
+Conflicts=shutdown.target
+ConditionKernelCommandLine=!retroforge.bootlog=0
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/retroforge/debug-bootlog
+TimeoutStopSec=5
+Restart=no
+KillMode=control-group

@@ -1,0 +1,50 @@
+#!/bin/bash
+# DEBUG, q7790-support only — drop before merging. Mirrors this boot's journal (kernel messages
+# from the very start included: journald replays the kmsg buffer) onto the booted slot's efi
+# partition, a plain FAT32 Microsoft-basic-data partition (GRUB-A or GRUB-B) that Windows mounts
+# when the card is plugged in. Files, in LOGS\ on that partition:
+#   latest.txt                 this boot, written as it happens and synced every 2 s, so a hang
+#                              or a hard power-off still leaves everything up to the last ~2 s
+#   previous-1.txt .. -4.txt   the boots before, newest first
+#   latest-jobs.txt            what systemd is still waiting on, every 10 s for the first 5 min
+# CRLF line endings so old Notepad shows it right. Capped at 16 MiB a boot; the partition is 128M.
+dir=/efi/LOGS
+mountpoint -q /efi || exit 0
+mkdir -p "$dir" || exit 0
+
+for i in 3 2 1; do
+  [ -f "$dir/previous-$i.txt" ] && mv -f "$dir/previous-$i.txt" "$dir/previous-$((i + 1)).txt"
+  [ -f "$dir/previous-$i-jobs.txt" ] && mv -f "$dir/previous-$i-jobs.txt" "$dir/previous-$((i + 1))-jobs.txt"
+done
+[ -f "$dir/latest.txt" ] && mv -f "$dir/latest.txt" "$dir/previous-1.txt"
+[ -f "$dir/latest-jobs.txt" ] && mv -f "$dir/latest-jobs.txt" "$dir/previous-1-jobs.txt"
+
+out="$dir/latest.txt"
+jobs="$dir/latest-jobs.txt"
+{
+  echo "RetroForge boot log, kernel $(uname -r)"
+  echo "cmdline: $(cat /proc/cmdline)"
+  cat /run/retroforge/boot 2>/dev/null
+  echo "(times are seconds since the kernel started)"
+  echo
+} | sed 's/$/\r/' >"$out"
+sync -f "$out"
+
+# What the boot is stuck on, if it is.
+(
+  for _ in $(seq 30); do
+    { echo "=== +$(cut -d' ' -f1 /proc/uptime)s ==="
+      systemctl list-jobs --no-pager 2>&1
+      systemctl --failed --no-pager --no-legend 2>&1
+      echo
+    } | sed 's/$/\r/' >>"$jobs"
+    sync -f "$jobs"
+    sleep 10
+  done
+) &
+
+( while sleep 2; do sync -f "$out" 2>/dev/null; done ) &
+
+journalctl -b -f -o short-monotonic --no-hostname --no-pager \
+  | sed -u 's/$/\r/' | head -c 16M >>"$out"
+sync -f "$out"
