@@ -242,9 +242,17 @@ for pin in "${PINS[@]}"; do
   # staging dir so a re-stage never mixes with a prior attempt.
   # chmod first: Go extracts a GOTOOLCHAIN download into the module cache read-only even under
   # -modcacherw (tailscale), and a plain rm -rf of the previous attempt then fails.
+  #
+  # A build container that was killed (Ctrl-C, OOM, a reboot) never reached its handback, so its
+  # dir is still owned by the builder user, a subordinate uid under rootless podman, and the host
+  # cannot even read it. Clear that one in a container, as root there.
   bd="$STAGE/$name"
-  [ -d "$bd" ] && chmod -R u+w "$bd"
-  rm -rf "$bd"; mkdir -p "$bd"
+  if [ -d "$bd" ] && ! { chmod -R u+w "$bd" && rm -rf "${bd:?}"; } 2>/dev/null; then
+    echo "[overlay] $name: the last build left its dir owned by the container's builder; clearing it in a container" >&2
+    ctr run --rm -v "$STAGE":/stage -e PKG="$name" docker.io/library/busybox \
+      sh -c 'chmod -R u+w "/stage/$PKG" 2>/dev/null; rm -rf "/stage/$PKG"'
+  fi
+  mkdir -p "$bd"
   if [ -n "$local_pb" ]; then
     # Local PKGBUILD: a retroforge-owned recipe checked in at packages/<name>/<pkgbuild_local>,
     # used when there is no suitable holo PKGBUILD to fetch (e.g. a version bump or a
@@ -496,11 +504,21 @@ handback_shared() {
 LOGS="$STAGE/.logs"
 mkdir -p "$LOGS"
 
+# Each build container is named after the package and this run, so an interrupted run can stop
+# its own containers instead of leaving them compiling in the background.
+ctr_name() { printf 'rf-overlay-%s-%s' "$1" "$$"; }
+stop_builds() {
+  local n
+  for n in "${BUILD_NAMES[@]}"; do ctr rm -f "$(ctr_name "$n")" >/dev/null 2>&1 || true; done
+  # shellcheck disable=SC2046  # one pid per word
+  kill $(jobs -p) 2>/dev/null || true
+}
+
 # One package: its own fresh container, then its stamps. Runs in the background (a subshell), so it
 # touches nothing but its own files: /stage/<name>, its artifacts in /repo, .stamps/<name>.*.
 build_one() {
   local name="$1" start=$SECONDS
-  ctr run --rm --platform linux/arm64 \
+  ctr run --rm --platform linux/arm64 --name "$(ctr_name "$name")" \
     -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" -e PKG="$name" -e USE_CCACHE="$USE_CCACHE" \
     -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" -e THREADS="$THREADS" \
     -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "$DEVEL_REF" \
@@ -681,8 +699,9 @@ reap_one() {
 }
 if [ ${#BUILD_NAMES[@]} -gt 0 ]; then
   trap handback_shared EXIT
-  # A Ctrl-C reaches the docker/podman clients too (same process group), which stop their containers.
-  trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
+  # Interrupted: remove the build containers outright (a container killed mid-build cannot hand its
+  # dir back; the next run clears it, see the staging loop), then the EXIT trap hands back the caches.
+  trap 'stop_builds; exit 130' INT TERM
 fi
 for name in "${BUILD_NAMES[@]}"; do
   if [ "$JOBS" -eq 1 ]; then
