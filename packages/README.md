@@ -186,6 +186,26 @@ packages/build-overlay.sh --prune-retired   # also purge packages no source.pin 
 packages/inputhash.sh packages/mesa         # the digest that decides
 ```
 
+**Several packages build at once.** The builds are independent (each container installs its
+makedepends from the snapshot, never from another overlay package), so `build-overlay.sh` runs up to
+`--jobs N` of them side by side, longest first, so mesa starts at once and the rest pack around it.
+The default is auto on a dev box (one per 4 cores and per 8 GB of installed RAM, whichever is lower, at most 4)
+and 1 on CI. Under qemu this pays even though ninja, cargo and go already use every core: emulated
+configure scripts, pacman, links and packaging each sit on one core for long stretches.
+
+```
+RETROFORGE_OVERLAY_JOBS=3 make overlay      # or: packages/build-overlay.sh --jobs 3
+tail -f work/overlay-build/aarch64/.logs/mesa.log   # follow one build when several run
+RETROFORGE_OVERLAY_JOBS=1 make overlay      # one at a time, output streamed as before
+```
+
+Every build also gets `MAKEFLAGS=-j<cores> -l<cores>` and `CMAKE_BUILD_PARALLEL_LEVEL`, because plain
+make (ffmpeg, moonlight-qt, sdl2_mixer, rmtfs) and `cmake --build` over Makefiles (sunshine) otherwise
+compile one file at a time. `RETROFORGE_OVERLAY_THREADS` overrides the count. A failed build no longer
+stops the others: they run to the end and keep their stamps, the run fails before indexing, and the
+next run rebuilds only what failed. Each build's time lands in `.stamps/<name>.secs` and orders the
+next run.
+
 Cost matters here because it is what shapes the CI design: a cold build of the set takes **hours on
 a dev box** under arm64 emulation but **well under 30 minutes on a native aarch64 runner**.
 If a build starts unexpectedly, check the stamp before assuming something is broken:

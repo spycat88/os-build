@@ -36,6 +36,9 @@
 #           produce a db describing a subset. Whoever assembles the full repo indexes it.
 # --prune-retired  purge artifacts + stamps of packages no packages/*/source.pin names any more.
 #           CI passes it over a cache-restored repo; see the purge loop below for why it is opt-in.
+# --jobs N  build up to N packages at once, each still in its own container. Default: auto locally
+#           (from cores and RAM, see "How many at once" below), 1 on CI. RETROFORGE_OVERLAY_JOBS
+#           sets the same. With more than one, each build logs to work/overlay-build/<arch>/.logs/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,12 +46,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ONLY=()
 DO_INDEX=1
 PRUNE_RETIRED=0
+JOBS="${RETROFORGE_OVERLAY_JOBS:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --only) [ $# -ge 2 ] || { echo "--only needs a package name" >&2; exit 2; }; ONLY+=("$2"); shift 2 ;;
     --no-index) DO_INDEX=0; shift ;;
     --prune-retired) PRUNE_RETIRED=1; shift ;;
-    -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --jobs) [ $# -ge 2 ] || { echo "--jobs needs a number" >&2; exit 2; }; JOBS="$2"; shift 2 ;;
+    --jobs=*) JOBS="${1#--jobs=}"; shift ;;
+    -h|--help) sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument '$1' (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -401,26 +407,143 @@ else
   esac
   echo "[overlay] building ${#BUILD_NAMES[@]} changed package(s) in isolated containers ($how)" >&2
 fi
-for name in "${BUILD_NAMES[@]}"; do
-  echo "[overlay] === build $name (isolated container) ===" >&2
+# --- How many at once ----------------------------------------------------------------------------
+# The builds are independent: each container installs its makedepends from the snapshot only, never
+# from /repo, so no overlay package builds against another one's output (CI's matrix already builds
+# them one per job). So several can run at once. What they share is handled below: the pacman
+# download cache and package databases (a lock), the compiler and Go caches (handed back to the
+# host once, at the end), and /repo (each copies in only its own files).
+#
+# Why it pays even though most builds already use every core (ninja, cargo, go): under qemu a build
+# spends long stretches on ONE core, in configure scripts, pacman, makepkg's packaging and
+# compression, and links. Another package's compile fills those. The cap is memory, not cores:
+# an emulated compile is heavier than a native one, and mesa alone with a full ninja fan-out is the
+# biggest. Auto takes one job per 4 cores and per 8 GB of installed RAM, whichever is lower, at most 4.
+# CI stays at 1 unless asked: a hosted runner has 4 cores and 16 GiB, and its runs fan out by
+# package (--only) anyway.
+if [ -z "$JOBS" ] || [ "$JOBS" = auto ]; then
+  if [ -n "${CI:-}" ]; then
+    JOBS=1
+  else
+    cores="$(nproc 2>/dev/null || echo 1)"
+    # Jobs by RAM, counting the installed size rather than MemTotal: the kernel reserves some at
+    # boot, so a 32 GB machine reports about 31 GiB (31759 MiB on the build box) and a plain
+    # MemTotal / 8 GiB gave it 3 jobs, not 4. Dividing by 7.5 GiB absorbs up to ~6% reserved.
+    mem_jobs="$(awk '/^MemTotal:/ { print int($2 / (7.5 * 1048576)) }' /proc/meminfo 2>/dev/null || echo 0)"
+    JOBS=$(( cores / 4 )); [ "${mem_jobs:-0}" -lt "$JOBS" ] && JOBS="${mem_jobs:-0}"
+    [ "$JOBS" -gt 4 ] && JOBS=4
+    [ "$JOBS" -lt 1 ] && JOBS=1
+  fi
+fi
+case "$JOBS" in ''|*[!0-9]*|0) echo "--jobs / RETROFORGE_OVERLAY_JOBS must be a positive number (got '$JOBS')" >&2; exit 2 ;; esac
+if [ ${#BUILD_NAMES[@]} -gt 0 ] && [ "$JOBS" -gt "${#BUILD_NAMES[@]}" ]; then JOBS=${#BUILD_NAMES[@]}; fi
+# wait -n -p (bash 5.1) is how the pool learns WHICH build finished.
+if [ "$JOBS" -gt 1 ] && { [ "${BASH_VERSINFO[0]}" -lt 5 ] || { [ "${BASH_VERSINFO[0]}" -eq 5 ] && [ "${BASH_VERSINFO[1]}" -lt 1 ]; }; }; then
+  echo "[overlay] bash ${BASH_VERSION} cannot run builds side by side (needs 5.1); building one at a time" >&2
+  JOBS=1
+fi
+
+# Threads for the builds that do NOT pick their own: plain make (ffmpeg, moonlight-qt, sdl2_mixer,
+# rmtfs, ...) runs one job unless MAKEFLAGS says otherwise, and so does `cmake --build` over a Makefile
+# generator (sunshine) unless CMAKE_BUILD_PARALLEL_LEVEL does. ninja, cargo and go already use every
+# core. Every core per build even when several run at once: make's -l (load limit) holds back new
+# jobs while the machine is busy, so it fills idle cores without piling on. Not an input of
+# inputhash.sh: it changes how fast a package builds, never what it is.
+THREADS="${RETROFORGE_OVERLAY_THREADS:-$(nproc 2>/dev/null || echo 1)}"
+case "$THREADS" in ''|*[!0-9]*|0) echo "RETROFORGE_OVERLAY_THREADS must be a positive number (got '$THREADS')" >&2; exit 2 ;; esac
+
+if [ ${#BUILD_NAMES[@]} -gt 0 ] && [ "$JOBS" -gt 1 ]; then
+  echo "[overlay] up to $JOBS builds at once (--jobs / RETROFORGE_OVERLAY_JOBS), make -j$THREADS each" >&2
+fi
+
+# Longest first, so the long pole (mesa, under qemu) starts at once and the short ones pack around it
+# instead of mesa starting last and running alone. Each successful build records how long it took in
+# .stamps/<name>.secs; a package never built here falls back to a rough guess below.
+est_secs() {
+  if [ -f "$STAMPS/$1.secs" ]; then cat "$STAMPS/$1.secs"; return; fi
+  case "$1" in
+    mesa) echo 14400 ;;
+    ffmpeg|sunshine|gamescope|scx-scheds) echo 3600 ;;
+    moonlight-qt|inputplumber|powerstation|mangohud|tailscale|upterm) echo 1800 ;;
+    *) echo 600 ;;
+  esac
+}
+if [ ${#BUILD_NAMES[@]} -gt 1 ]; then
+  mapfile -t BUILD_NAMES < <(for n in "${BUILD_NAMES[@]}"; do printf '%s %s\n' "$(est_secs "$n")" "$n"; done \
+                               | sort -k1,1nr -k2,2 | cut -d' ' -f2)
+fi
+
+# The caches every build shares are handed back to the host ONCE, after the last build, not by each
+# container on its way out: a build that finished early would otherwise chown /ccache or /gocache
+# away from the builder user of one still compiling (under rootless podman the host owner is root in
+# the container, the builder a subordinate uid), and its compiler and Go cache writes would fail.
+# Runs on any exit, failed builds and Ctrl-C included, so the host can always remove them.
+handback_shared() {
+  local m=()
+  [ ${#CCACHE_MOUNT[@]} -eq 0 ] || m+=(-v "$CCACHE_HOST":/hb/ccache)
+  if [ ${#DLCACHE_MOUNT[@]} -gt 0 ]; then
+    m+=(-v "$DLCACHE_HOST/$pkgcache/pacman":/hb/pacman -v "$DLCACHE_HOST/$pkgcache/sync":/hb/sync
+        -v "$DLCACHE_HOST/go":/hb/go)
+  fi
+  [ ${#m[@]} -gt 0 ] || return 0
+  ctr run --rm --platform linux/arm64 -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" \
+    "${m[@]}" "$DEVEL_REF" bash -c 'chown -R "$HOSTUID:$HOSTGID" /hb' >&2 || true
+  # `|| true` and no message on failure: this runs as the EXIT trap, where ctr's bare `return`
+  # hands back the status the script was exiting with, not the container's, so a failed build would
+  # read as a failed handback. The runtime prints its own error if the container really fails.
+}
+
+LOGS="$STAGE/.logs"
+mkdir -p "$LOGS"
+
+# One package: its own fresh container, then its stamps. Runs in the background (a subshell), so it
+# touches nothing but its own files: /stage/<name>, its artifacts in /repo, .stamps/<name>.*.
+build_one() {
+  local name="$1" start=$SECONDS
   ctr run --rm --platform linux/arm64 \
     -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" -e PKG="$name" -e USE_CCACHE="$USE_CCACHE" \
-    -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" \
+    -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" -e THREADS="$THREADS" \
     -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "$DEVEL_REF" \
     bash -euo pipefail -c '
       useradd -m builder 2>/dev/null || true
-      # Hand everything this container touches back to the host user on ANY exit. The chowns at the
-      # end only run when the build succeeds; a failed one used to leave /stage/<pkg> owned by
-      # builder, which under rootless podman is a subordinate host uid, and the next run could not
-      # even remove it.
+      # Hand what this container wrote back to the host user on ANY exit. The chown at the end only
+      # ran when the build succeeded; a failed one used to leave /stage/<pkg> owned by builder,
+      # which under rootless podman is a subordinate host uid, and the next run could not even
+      # remove it. The shared caches are not in this list: the host hands them back once, after
+      # every build is done (handback_shared).
       handback() {
         chown -R "$HOSTUID:$HOSTGID" "/stage/$PKG" /repo 2>/dev/null || true
-        [ ! -d /ccache ] || chown -R "$HOSTUID:$HOSTGID" /ccache 2>/dev/null || true
-        [ ! -d /gocache ] || chown -R "$HOSTUID:$HOSTGID" /gocache /var/cache/pacman/pkg /var/lib/pacman/sync 2>/dev/null || true
       }
       trap handback EXIT
       printf "builder ALL=(ALL) NOPASSWD: ALL\n" > /etc/sudoers.d/builder
       chmod 0440 /etc/sudoers.d/builder
+      # PKGDEST separates what makepkg PRODUCED from what it merely DOWNLOADED. Without it the
+      # copy below is a glob over the build directory, which also matches any .pkg.tar.zst a
+      # PKGBUILD fetches as a SOURCE (e.g. a foreign-arch sysroot assembled in prepare()) — and a
+      # from-packages bootstrap would then resolve those as installable [retroforge] packages.
+      # Only /stage/<pkg> goes to the builder: makepkg never writes /repo (root copies into it
+      # below), and chowning all of /repo away from the host here would race the host writing
+      # another package`s stamps under /repo/.stamps while builds run side by side.
+      mkdir -p "/stage/$PKG/out"
+      chown -R builder "/stage/$PKG"
+      # Only the pkgbase section of .SRCINFO, as makepkg -s itself: a split package`s own depends
+      # can name a sibling the same build produces (mesa`s vulkan-mesa-device-select), which no repo
+      # has yet. The split sections are DELETED rather than quit on: sed quitting early would close
+      # the pipe under makepkg, and with pipefail its SIGPIPE fails the whole build (exit 141).
+      deps=$(cd "/stage/$PKG" && sudo -u builder makepkg --printsrcinfo \
+               | sed -n -e "/^pkgname = /,\$d" -e "s/^[[:space:]]*\(make\)\{0,1\}depends\(_aarch64\)\{0,1\} = //p" \
+               | sort -u)
+      # Everything pacman does happens under ONE lock, shared by every build through the download
+      # cache mount: builds side by side would otherwise run -Sy into the same sync directory and
+      # download the same package into the same cache file at once. Without the download caches
+      # the lock file is private to this container and never waits. Compiling, the long part, runs
+      # outside it.
+      exec 9>>/var/cache/pacman/pkg/.rf-pacman.lock
+      if command -v flock >/dev/null 2>&1; then
+        flock -n 9 || { echo "[overlay] waiting for another build to finish with pacman" >&2; flock 9; }
+      else
+        echo "[overlay] no flock in the builder image; pacman runs unlocked" >&2
+      fi
       # Cached package databases (see "Download caches" in the host script). rf_sync first: the
       # cache is not trusted, so drop the marker before -Sy. rf_sync retry: an install missed on
       # trusted databases, so keep the marker unless -Sy succeeds and rewrites it.
@@ -444,43 +567,13 @@ for name in "${BUILD_NAMES[@]}"; do
       else
         rf_sync first
       fi
-      ccache_env=()
-      if [ "$USE_CCACHE" != 0 ]; then
-        pacman_S --needed --noconfirm ccache
-        sed -i "s/^\(BUILDENV=.*\)!ccache/\1ccache/" /etc/makepkg.conf
-        grep -q "^BUILDENV=.* ccache" /etc/makepkg.conf \
-          || { echo "[overlay] could not enable ccache in makepkg.conf BUILDENV" >&2; exit 1; }
-        chown -R builder /ccache
-        ccache_env=(CCACHE_DIR=/ccache CCACHE_MAXSIZE=20G)
-        sudo -u builder env "${ccache_env[@]}" ccache --zero-stats >/dev/null
-      fi
-      # The Go caches go to the builder, who runs makepkg; GOMODCACHE and GOCACHE set explicitly
-      # win over the GOPATH="$srcdir/gopath" the Go PKGBUILDs export, so those need no change.
-      dl_env=()
-      if [ "$USE_DLCACHE" != 0 ]; then
-        mkdir -p /gocache/mod /gocache/build
-        chown -R builder /gocache
-        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build)
-      fi
-      # PKGDEST separates what makepkg PRODUCED from what it merely DOWNLOADED. Without it the
-      # copy below is a glob over the build directory, which also matches any .pkg.tar.zst a
-      # PKGBUILD fetches as a SOURCE (e.g. a foreign-arch sysroot assembled in prepare()) — and a
-      # from-packages bootstrap would then resolve those as installable [retroforge] packages.
-      mkdir -p "/stage/$PKG/out"
-      chown -R builder "/stage/$PKG" /repo
+      [ "$USE_CCACHE" = 0 ] || pacman_S --needed --noconfirm ccache
       # The build dependencies go in HERE, as root, rather than through makepkg -s, which installs
       # them with `sudo pacman` as builder. sudo needs its setuid bit honoured, and under qemu-user
       # emulation that takes a binfmt registration with the C flag; Fedora registers qemu-aarch64
       # with F only, so on an x86 podman box sudo stays unprivileged and every package with a
       # dependency missing from the builder image failed. -s stays on below: with everything already
       # installed it has nothing to do, and it still fails loudly if this list missed something.
-      # Only the pkgbase section of .SRCINFO, as makepkg -s itself: a split package`s own depends
-      # can name a sibling the same build produces (mesa`s vulkan-mesa-device-select), which no repo
-      # has yet. The split sections are DELETED rather than quit on: sed quitting early would close
-      # the pipe under makepkg, and with pipefail its SIGPIPE fails the whole build (exit 141).
-      deps=$(cd "/stage/$PKG" && sudo -u builder makepkg --printsrcinfo \
-               | sed -n -e "/^pkgname = /,\$d" -e "s/^[[:space:]]*\(make\)\{0,1\}depends\(_aarch64\)\{0,1\} = //p" \
-               | sort -u)
       if [ -n "$deps" ]; then
         # zlib-ng-compat is the image`s zlib (rootfs/customize-base.sh). The builder has core/zlib,
         # which conflicts, and --noconfirm says no to removing it. --ask=4 says yes to that one
@@ -490,6 +583,33 @@ for name in "${BUILD_NAMES[@]}"; do
         fi
         # shellcheck disable=SC2086  # one dependency per word, as makepkg passes them
         pacman_S --needed --noconfirm --asdeps $deps
+      fi
+      exec 9>&-
+      ccache_env=()
+      if [ "$USE_CCACHE" != 0 ]; then
+        sed -i "s/^\(BUILDENV=.*\)!ccache/\1ccache/" /etc/makepkg.conf
+        grep -q "^BUILDENV=.* ccache" /etc/makepkg.conf \
+          || { echo "[overlay] could not enable ccache in makepkg.conf BUILDENV" >&2; exit 1; }
+        chown -R builder /ccache
+        ccache_env=(CCACHE_DIR=/ccache CCACHE_MAXSIZE=20G)
+        # No --zero-stats: with builds side by side it would wipe another build`s numbers mid-run,
+        # so the stats printed at the end are the cache`s running totals.
+      fi
+      # The Go caches go to the builder, who runs makepkg; GOMODCACHE and GOCACHE set explicitly
+      # win over the GOPATH="$srcdir/gopath" the Go PKGBUILDs export, so those need no change.
+      dl_env=()
+      if [ "$USE_DLCACHE" != 0 ]; then
+        mkdir -p /gocache/mod /gocache/build
+        chown -R builder /gocache
+        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build)
+      fi
+      # Parallel make (see THREADS in the host script). Written into makepkg.conf as well as the
+      # environment, because makepkg.conf is read after the environment and would win if it set
+      # MAKEFLAGS itself.
+      jobs_env=(MAKEFLAGS="-j$THREADS -l$THREADS" CMAKE_BUILD_PARALLEL_LEVEL="$THREADS")
+      printf "MAKEFLAGS=\"-j%s -l%s\"\n" "$THREADS" "$THREADS" >> /etc/makepkg.conf
+      if [ -d /etc/makepkg.conf.d ]; then
+        printf "MAKEFLAGS=\"-j%s -l%s\"\n" "$THREADS" "$THREADS" > /etc/makepkg.conf.d/zz-retroforge-jobs.conf
       fi
       echo "[overlay] makepkg in /stage/$PKG" >&2
       # Git sources clone over HTTP/1.1: this image`s git 2.53 sends its protocol-v2 POST over
@@ -507,36 +627,87 @@ for name in "${BUILD_NAMES[@]}"; do
       # makepkg still clones it from upstream as before. (--holdver also skips pkgver(); none of
       # our PKGBUILDs has one, every version is pinned.)
       #
-      # MAKEFLAGS: makepkg.conf in this image leaves it unset, so a make-built package compiled one
-      # file at a time (ffmpeg was still compiling after 50 min under qemu on a 16-core host).
+      # MAKEFLAGS (jobs_env above): makepkg.conf in this image leaves it unset, so a make-built package
+      # compiled one file at a time (ffmpeg was still compiling after 50 min under qemu on a 16-core host).
       ( cd "/stage/$PKG" && sudo -u builder \
-          env PKGDEST="/stage/$PKG/out" MAKEFLAGS="-j$(nproc)" "${ccache_env[@]}" "${dl_env[@]}" \
+          env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" "${dl_env[@]}" "${jobs_env[@]}" \
               GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 \
           makepkg -sf --holdver --noconfirm --nocheck --skipinteg --noprogressbar )
       cp "/stage/$PKG/out"/*.pkg.tar.zst /repo/
-      chown -R "$HOSTUID:$HOSTGID" "/stage/$PKG" /repo
       if [ "$USE_CCACHE" != 0 ]; then
         sudo -u builder env "${ccache_env[@]}" ccache --show-stats >&2
-        chown -R "$HOSTUID:$HOSTGID" /ccache
       fi
-    ' >&2
+    '
 
   # Record this package's artifacts and purge any it produced last time but no longer does
   # (e.g. a pkgver/pkgrel bump renamed the file) so stale versions never linger in the repo.
   # Only after a SUCCESSFUL build do we write the stamp — a failed build (set -e) leaves the
   # old hash so the next run retries.
-  produced=("$STAGE/$name"/out/*.pkg.tar.zst)
-  new_basenames=(); for f in "${produced[@]}"; do new_basenames+=("$(basename "$f")"); done
+  local produced=("$STAGE/$name"/out/*.pkg.tar.zst) new_basenames=() f old keep b
+  [ ${#produced[@]} -gt 0 ] || { echo "[overlay] $name: makepkg produced no package" >&2; return 1; }
+  for f in "${produced[@]}"; do new_basenames+=("$(basename "$f")"); done
   if [ -f "$STAMPS/$name.files" ]; then
     while read -r old; do
       [ -n "$old" ] || continue
       keep=0; for b in "${new_basenames[@]}"; do [ "$b" = "$old" ] && keep=1 && break; done
-      [ "$keep" = 0 ] && rm -f "$REPO_DIR/$old"
+      [ "$keep" = 0 ] && rm -f "${REPO_DIR:?}/${old:?}"
     done < "$STAMPS/$name.files"
   fi
   printf '%s\n' "${new_basenames[@]}" > "$STAMPS/$name.files"
   printf '%s\n' "${HASH[$name]}"      > "$STAMPS/$name.hash"
+  printf '%s\n' "$(( SECONDS - start ))" > "$STAMPS/$name.secs"
+}
+
+# The pool. Every build runs to the end even when another fails: they are independent, and a good
+# build's stamp is kept, so the next run redoes only what failed. Any failure still fails the run
+# before the index step. One at a time, a build's output streams as it always has (and is copied to
+# .logs/<name>.log); side by side it goes only to .logs/<name>.log (tail -f it to follow one), and a
+# failed build's last lines are printed here.
+FAILED=()
+declare -A RUNNING=()
+started_at=$SECONDS
+fmt_secs() { printf '%dh%02dm' $(( $1 / 3600 )) $(( $1 % 3600 / 60 )); }
+reap_one() {
+  local pid="" rc=0 name
+  wait -n -p pid || rc=$?
+  name="${RUNNING[$pid]}"; unset "RUNNING[$pid]"
+  if [ "$rc" -eq 0 ]; then
+    echo "[overlay] === $name: built in $(fmt_secs "$(cat "$STAMPS/$name.secs")") (${#RUNNING[@]} still running) ===" >&2
+  else
+    FAILED+=("$name")
+    echo "[overlay] === $name: FAILED (exit $rc); last lines of ${LOGS#"$ROOT"/}/$name.log: ===" >&2
+    tail -n 40 "$LOGS/$name.log" | sed "s/^/[$name] /" >&2
+  fi
+}
+if [ ${#BUILD_NAMES[@]} -gt 0 ]; then
+  trap handback_shared EXIT
+  # A Ctrl-C reaches the docker/podman clients too (same process group), which stop their containers.
+  trap 'kill $(jobs -p) 2>/dev/null; exit 130' INT TERM
+fi
+for name in "${BUILD_NAMES[@]}"; do
+  if [ "$JOBS" -eq 1 ]; then
+    echo "[overlay] === build $name (isolated container) ===" >&2
+    build_one "$name" > >(tee "$LOGS/$name.log" >&2) 2>&1 &
+    if wait $!; then
+      echo "[overlay] === $name: built in $(fmt_secs "$(cat "$STAMPS/$name.secs")") ===" >&2
+    else
+      FAILED+=("$name"); echo "[overlay] === $name: FAILED ===" >&2
+    fi
+    continue
+  fi
+  while [ ${#RUNNING[@]} -ge "$JOBS" ]; do reap_one; done
+  echo "[overlay] === start $name (est. $(fmt_secs "$(est_secs "$name")"), log: ${LOGS#"$ROOT"/}/$name.log) ===" >&2
+  build_one "$name" > "$LOGS/$name.log" 2>&1 &
+  RUNNING[$!]="$name"
 done
+while [ ${#RUNNING[@]} -gt 0 ]; do reap_one; done
+if [ ${#BUILD_NAMES[@]} -gt 0 ]; then
+  echo "[overlay] builds done in $(fmt_secs $(( SECONDS - started_at ))): $(( ${#BUILD_NAMES[@]} - ${#FAILED[@]} )) built, ${#FAILED[@]} failed" >&2
+fi
+if [ ${#FAILED[@]} -gt 0 ]; then
+  echo "[overlay] FAILED: ${FAILED[*]}. Not indexing the repo; their old stamps stay, so the next run retries them" >&2
+  exit 1
+fi
 
 # Re-index the repo db from ALL present artifacts (repo-add is an arm64 tool). Rebuild it from
 # scratch each time so entries for purged/renamed packages never linger. Hand the artifacts back
