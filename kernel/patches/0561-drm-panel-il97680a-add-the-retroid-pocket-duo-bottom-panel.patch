@@ -1,0 +1,175 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] drm/panel: il97680a: add the Retroid Pocket Duo bottom panel
+
+retroforge: the binding is armada-os/armada 1b91794 0105 (Teguh Sobirin, from
+https://github.com/RetroidPocket/linux/commit/9bfe85be2179d03338d09b8900f3b1916999ef15).
+armada's driver (0105a/0105b) is not taken: our il97680a driver (0560)
+already drives the Nova panel, which is the Duo's bottom screen, so the
+Duo gets a compatible on the Nova description. vdd18/vdd28 are not
+wired on the Duo and resolve to dummy regulators.
+---
+ .../bindings/display/panel/ilitek,il97680a.yaml    | 121 +++++++++++++++++++++
+ MAINTAINERS                                        |   6 +
+ drivers/gpu/drm/panel/panel-ilitek-il97680a.c      |   5 +
+ 3 files changed, 132 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/display/panel/ilitek,il97680a.yaml b/Documentation/devicetree/bindings/display/panel/ilitek,il97680a.yaml
+new file mode 100644
+index 000000000..70a1bdcce
+--- /dev/null
++++ b/Documentation/devicetree/bindings/display/panel/ilitek,il97680a.yaml
+@@ -0,0 +1,121 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/display/panel/ilitek,il97680a.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Ilitek IL97680A based DSI panels
++
++maintainers:
++  - Teguh Sobirin <teguh@sobir.in>
++  - Jacob Pyke <jacob@pyk.ee>
++
++description:
++  The Ilitek IL97680A is a DSI display driver IC driving the 1280x960
++  command mode panels of the RetroidPocket handhelds.
++
++allOf:
++  - $ref: panel-common.yaml#
++  - if:
++      properties:
++        compatible:
++          const: retroidpocket,rpnova-panel
++    then:
++      required:
++        - vdd18-supply
++        - vdd28-supply
++    else:
++      properties:
++        vdd18-supply: false
++        vdd28-supply: false
++
++properties:
++  compatible:
++    enum:
++      - retroidpocket,rpduo-panel-bottom
++      - retroidpocket,rpnova-panel
++
++  reg:
++    maxItems: 1
++
++  vdd-supply:
++    description: Core voltage supply
++
++  vddio-supply:
++    description: I/O voltage supply
++
++  vci-supply:
++    description: Analog voltage supply
++
++  vdd18-supply:
++    description: 1.8V supply of the panel module
++
++  vdd28-supply:
++    description: 2.8V supply of the panel module
++
++  reset-gpios: true
++  rotation: true
++  port: true
++
++required:
++  - compatible
++  - reg
++  - vdd-supply
++  - vddio-supply
++  - vci-supply
++  - reset-gpios
++  - port
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/gpio/gpio.h>
++
++    dsi {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        panel@0 {
++            compatible = "retroidpocket,rpnova-panel";
++            reg = <0>;
++
++            vdd-supply = <&vreg_l11b_1p2>;
++            vddio-supply = <&vreg_l12b_1p8>;
++            vci-supply = <&vreg_l13b_3p0>;
++            vdd18-supply = <&vdd_disp_1v8>;
++            vdd28-supply = <&vdd_disp_2v8>;
++
++            reset-gpios = <&tlmm 133 GPIO_ACTIVE_LOW>;
++
++            port {
++                panel_in: endpoint {
++                    remote-endpoint = <&dsi0_out>;
++                };
++            };
++        };
++    };
++  - |
++    #include <dt-bindings/gpio/gpio.h>
++
++    dsi {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        panel@0 {
++            compatible = "retroidpocket,rpduo-panel-bottom";
++            reg = <0>;
++
++            vdd-supply = <&vreg_l1g>;
++            vddio-supply = <&vdd_disp_s_1v8>;
++            vci-supply = <&vdd_disp_s_3v0>;
++            reset-gpios = <&tlmm 73 GPIO_ACTIVE_LOW>;
++
++            port {
++                duo_panel_in: endpoint {
++                    remote-endpoint = <&dsi1_out>;
++                };
++            };
++        };
++    };
++...
+diff --git a/MAINTAINERS b/MAINTAINERS
+index 782389bd5..daed5ca12 100644
+--- a/MAINTAINERS
++++ b/MAINTAINERS
+@@ -8178,6 +8178,12 @@ S:	Maintained
+ T:	git https://gitlab.freedesktop.org/drm/misc/kernel.git
+ F:	drivers/gpu/drm/hyperv
+ 
++DRM DRIVER FOR ILITEK IL97680A PANELS
++M:	Jacob Pyke <jacob@pyk.ee>
++L:	dri-devel@lists.freedesktop.org
++S:	Maintained
++F:	Documentation/devicetree/bindings/display/panel/ilitek,il97680a.yaml
++
+ DRM DRIVER FOR ILITEK ILI9225 PANELS
+ M:	David Lechner <david@lechnology.com>
+ S:	Maintained
+diff --git a/drivers/gpu/drm/panel/panel-ilitek-il97680a.c b/drivers/gpu/drm/panel/panel-ilitek-il97680a.c
+index a0c5faa9f..f03f1152d 100644
+--- a/drivers/gpu/drm/panel/panel-ilitek-il97680a.c
++++ b/drivers/gpu/drm/panel/panel-ilitek-il97680a.c
+@@ -396,6 +396,11 @@ static int il97680a_probe(struct mipi_dsi_device *dsi)
+ 
+ static const struct of_device_id il97680a_of_match[] = {
+ 	{ .compatible = "il97680a,rpnova", .data = &il97680a_rpnova_desc },
++	/*
++	 * The Pocket Duo's bottom screen is the Nova panel. Its board feeds
++	 * only vdd, vddio and vci; vdd18 and vdd28 resolve to dummies.
++	 */
++	{ .compatible = "retroidpocket,rpduo-panel-bottom", .data = &il97680a_rpnova_desc },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, il97680a_of_match);
