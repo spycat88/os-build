@@ -156,7 +156,7 @@ CASE="OLED panels"
 for m in "Retroid Pocket 5" "Retroid Pocket 5 Visionox" "Retroid Pocket 6" "Retroid Pocket 6 TOP-DPAD" \
          "Retroid Pocket Classic" "Retroid Pocket Classic Rev Q" "Retroid Pocket Classic 6" \
          "Retroid Pocket Classic 6 Rev Q" "Retroid Pocket Flip2" "Retroid Pocket Flip2 Visionox" \
-         "Retroid Pocket Mini" "Retroid Pocket Mini V2" "Retroid Pocket Nova" "AYN Thor" "AYN Thor Lite" \
+         "Retroid Pocket Mini" "Retroid Pocket Mini V2" "Retroid Pocket Nova" "Retroid Pocket Duo" "AYN Thor" "AYN Thor Lite" \
          "AYN Odin 2 Portal" "AYN Odin 2 Portal Visionox" "AYN Odin 3" "AYN Odin 3 Portal" "AYANEO Pocket DS" "AYANEO Pocket DMG" "AYANEO Pocket EVO" \
          "MANGMI Pocket Max"; do
   [ "$(value "$m" RETROFORGE_PANEL_OLED)" = 1 ] && ok "$m: OLED" || bad "$m: RETROFORGE_PANEL_OLED is '$(value "$m" RETROFORGE_PANEL_OLED)'"

@@ -431,3 +431,25 @@ four with 0026-0030 on hardware (the patches apply on them, and on 0031-0032, wi
   armPSX's Crash Team Racing attract mode at 2x on Vulkan, which has no such pass: 4.91 ms of GPU a
   frame and 185-188 fps before and after. Not run: the Vulkan CTS, the A613 and A650, other emulators
   that read their attachments (PPSSPP, DuckStation, Dolphin), and the x86 guest build (mesa-x86).
+
+## Adreno 722 / Retroid Pocket Duo (0043-0048), added 2026-12-02
+
+From armada-os/armada `1b91794` (`packages/mesa/patches/0005`-`0009`, `0013`), each body as armada
+wrote it; they apply at `--fuzz=0` on 26.3.1 after `0042` (line offsets only). Upstream 26.3.1
+already knows the A722 (chip id `0x43020100`) but describes it with the A730's placeholder values.
+None is upstream. Not built or run here yet.
+
+- **0043-freedreno-a722-blob-regs.patch** — armada `0005`: the A722's magic registers from the blob
+  (Vauzi-17's `add_710_720_722.py`, `SP_UNKNOWN_AB01` from sherft2607's A722 turnip). armada
+  measured about 4% more FPS than the A730 placeholder.
+- **0044-freedreno-a722-skip-bv-bin-preamble.patch** — armada `0006`: the A722 has no BV pipe, so
+  turnip registers only the BR bin preamble; the BV one replaced it and a preempted bin resumed
+  with the compositor's RB_BUFFER_CNTL (CCU faults at iova 0, flickering tiles). Matches the
+  kernel's `0292`.
+- **0045-freedreno-a722-no-lpac.patch** — armada `0007`: no LPAC pipe on the A722 (KGSL's
+  gen7_14_0 family).
+- **0046-freedreno-a722-disable-uav-ubwc.patch** — armada `0008`: no UBWC on the A722's internal
+  storage images (flashing black blocks); images with an explicit modifier keep it.
+- **0047-freedreno-a722-tile-align-32.patch** — armada `0009`: 32-row tile alignment, as the A720.
+- **0048-freedreno-a7xx-gen1-no-early-preamble.patch** — armada `0013`: no early preamble on a7xx
+  gen1 (A710, A720, A722, A725, A730); HUD sprites flickered with it.

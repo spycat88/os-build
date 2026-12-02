@@ -43,6 +43,7 @@ install.
 | AYN Odin 2 | SM8550 | `ayn-odin-2` |
 | AYN Thor | SM8550 | `ayn-thor` |
 | Retroid Pocket Nova | SM8550 | `retroid-pocket-nova` |
+| Retroid Pocket Duo | SM7750 | `retroid-pocket-duo` |
 | AYN Thor Lite | SM8250 | `ayn-thor-lite` |
 | MANGMI Pocket Max | SM8250 | `mangmi-pocket-max` |
 | Retroid Pocket 5 | SM8250 | `retroid-pocket-5` |
