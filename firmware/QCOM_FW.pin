@@ -33,7 +33,13 @@ repo:   https://github.com/retroforge-linux/qcom-firmwares
 # topology/, in CI whenever they change: the Air X/Y one moved there from firmware/topology and the
 # Pocket S2/FIT one taken over from linux-firmware. PCM playback streams use the DSP's push-pull
 # module, and the WSA2 SM8650 topologies no board loads are gone.
-commit: a3cd879118ee8bf792155b76f2ddc29adc6bb4b3
+# fb6c7e2 (2026-12-02) adds the Retroid Pocket Duo (SM7750): the A722 zap, aDSP, WPSS and AW88166 ACF
+# under qcom/sm7750/retroidpocket/duo/, the WCN7750 ath12k set, and the eliza topology built in its
+# topology/, all from armada-os/armada 1b917943. Everything at a3cd879 is unchanged (the other
+# topologies rebuild byte-identical; the commit only adds sha256sums rows). PENDING: it is on the
+# add-q7790-retroid-pocket-duo branch of the spycat88 fork; merge it into retroforge-linux's main
+# before this pin is fetched (GitHub may serve a fork's commit from the parent, but do not rely on it).
+commit: fb6c7e26f986e8b9f2d97e97ef022fa4b2ac8d43
 
 # --- SM8250: OPEN, with one exception, and one still-open gap ----------------------------
 # The six SM8250 boards need almost nothing from this repo. Their GPU microcode, zap shader,

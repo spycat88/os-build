@@ -66,6 +66,14 @@ qcom/gen80000_sqe.fw       qcom/gen80000_sqe.fw     30ee3301534f95799d4afaf73864
 qcom/gen80000_gmu.bin      qcom/gen80000_gmu.bin    1ad8175e6cd01ea76c64d20b83600038c52dd29844b48d57b11b769b038863a5
 qcom/sm8750/gen80000_zap.mbn  qcom/sm8750/gen80000_zap.mbn  0e3ae03f7dd3170621e7b231802639535410bbc2a1c3ba0829c15ab4cf3996cf
 
+# Adreno gen71700 (A722 / SM7750 — Retroid Pocket Duo) GPU microcode, the names the 7.3 catalog
+# asks for. The GMU is byte-identical to armada's copy; armada's SQE (d3c0fc8d...) is a different
+# build from this one. On the card msm-firmware-loader serves the Duo's own from its partitions, so
+# these rows matter for the installer medium. The zap shader is device-signed and comes from
+# qcom-firmwares (qcom/sm7750/retroidpocket/duo/gen70e00_zap.mbn).
+qcom/gen71700_sqe.fw       qcom/gen71700_sqe.fw     9e2bfb1aa7e0465faea5c70b65d124c70db2e532eb02a5584bc561cf765c53df
+qcom/gen71700_gmu.bin      qcom/gen71700_gmu.bin    75b2c1757ef5709924d068a25e8e6ae485d6342af30ba14090fa53dafe76a61a
+
 # WCN7850 Wi-Fi/BT (qca): Bluetooth firmware + NVM variants (board ID selects the .bNN)
 qca/hmtbtfw20.tlv          qca/hmtbtfw20.tlv        f1c00f4640a5c4e5dc36a2574d3d1d0afcfd1ab58a84f217dce4b1bb73cba981
 qca/hmtnv20.bin            qca/hmtnv20.bin          c26b340bbc8b617304610c774627ac4879194705eea7a7c7b13e3593903befd9
