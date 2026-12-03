@@ -80,7 +80,7 @@ retroid-pocket-classic	Retroid Pocket Classic	sm4450-retroid-pocket-classic	gpt
 retroid-pocket-classic-6	Retroid Pocket Classic 6	sm4450-retroid-pocket-classic-6	gpt
 retroid-pocket-classic-6-revq	Retroid Pocket Classic 6 Rev Q	sm4450-retroid-pocket-classic-6-revq	gpt
 retroid-pocket-classic-revq	Retroid Pocket Classic Rev Q	sm4450-retroid-pocket-classic-revq	gpt
-retroid-pocket-duo	Retroid Pocket Duo	sm7750-retroidpocket-duo	irqaffinity=0-2
+retroid-pocket-duo	Retroid Pocket Duo	sm7750-retroidpocket-duo	irqaffinity=0-2 systemd.mask=retroforge-session.service
 retroid-pocket-flip2	Retroid Pocket Flip2	sm8250-retroidpocket-flip2
 retroid-pocket-flip2-visionox	Retroid Pocket Flip2 Visionox	sm8250-retroidpocket-flip2-visionox
 retroid-pocket-mini	Retroid Pocket Mini	sm8250-retroidpocket-rpmini
