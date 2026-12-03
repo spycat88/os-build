@@ -65,6 +65,7 @@ var _pause: RefCounted  # pause_on_menu.gd: Settings > Games > Pause game in men
 var _fast_cores: RefCounted  # fast_cores_setting.gd: Settings > Games > Fast cores only
 var _crash_dumps: RefCounted  # crash_dumps_setting.gd: Settings > Developer > Game crash dumps
 var _devtools: RefCounted  # devtools_setting.gd: Settings > Developer > Developer tools
+var _insights: RefCounted  # insights_setting.gd: Settings > Developer > Anonymous insights (last row)
 var _screensaver: RefCounted  # screensaver.gd: Settings > Display > Screensaver
 var _layout: RefCounted  # settings_layout.gd: the tabs' order, Display's sections
 var _games_page: RefCounted  # steam_settings.gd: Settings > Games
@@ -163,6 +164,9 @@ func _ready() -> void:
 	_devtools = load(plugin_base.path_join("devtools_setting.gd")).new().setup(get_tree())
 	if not _devtools.attach(developer):
 		logger.warn("OGUI general settings layout not found; no Developer tools toggle")
+	_insights = load(plugin_base.path_join("insights_setting.gd")).new().setup(get_tree())
+	if not _insights.attach(developer):
+		logger.warn("OGUI general settings layout not found; no Anonymous insights toggle (the report runs unless insights.conf says off)")
 	var screensaver_line: Node = _layout.arrange_display()
 	_screensaver = load(plugin_base.path_join("screensaver.gd")).new().setup(get_tree(), plugin_base)
 	if not _screensaver.attach(screensaver_line.get_parent() if screensaver_line else null,
@@ -262,6 +266,8 @@ func unload() -> void:
 		_crash_dumps.detach()
 	if _devtools:
 		_devtools.detach()
+	if _insights:
+		_insights.detach()
 	if _screensaver:
 		_screensaver.detach()
 	if _time_zone:

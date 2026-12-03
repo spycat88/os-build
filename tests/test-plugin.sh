@@ -2969,6 +2969,7 @@ func run() -> void:
 	load(P + "pause_on_menu.gd").new().setup(self).attach(games)
 	load(P + "fast_cores_setting.gd").new().setup(self).attach(games)
 	load(P + "crash_dumps_setting.gd").new().setup(self).attach(dev)
+	load(P + "insights_setting.gd").new().setup(self).attach(dev)
 	var line: Node = layout.arrange_display()
 	var saver = load(P + "screensaver.gd").new().setup(self, P)
 	check("the screensaver's rows go to Display", saver.attach(line.get_parent(), line.get_index() + 1), true)
@@ -2982,8 +2983,8 @@ func run() -> void:
 		"LoggingButton", "ProcessesButton"])
 	check("Games: While playing, with Pause game in menus and Fast cores only",
 		rows(games), ["While playing:", "|", "RetroForgePauseInMenus", "RetroForgeFastCores"])
-	check("Developer: Debugging, with Game crash dumps (Developer tools only on dev images)",
-		rows(dev), ["Debugging:", "|", "RetroForgeCrashDumps"])
+	check("Developer: Debugging, with Game crash dumps (Developer tools only on dev images), Anonymous insights last",
+		rows(dev), ["Debugging:", "|", "RetroForgeCrashDumps", "RetroForgeInsights"])
 	var box: Node = menu.find_child("DisplaySettings", true, false).get_node("VBoxContainer")
 	check("Display: Screen, Screensaver (with Pixel shift on OLED), Effects (Animated Effects, Blur)",
 		rows(box), ["Screen:", "|", "ScaleSlider", "RetroForgeGameResolution", "RetroForgeReducedUI",
