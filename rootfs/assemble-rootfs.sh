@@ -123,11 +123,26 @@ fw_from_device() {
   return 1
 }
 
+# Firmware a board must run in place of its own partitions' copy. msm-firmware-loader links
+# /usr/lib/msm-firmware-loader/override (laid out as under /lib/firmware) over what it found on the
+# device. The Retroid Pocket Duo's ath12k WCN7750 port was brought up against armada's WPSS build
+# (CI_WLAN.ORN.1.0-02285.1); the device's own WPSS never answers the QMI target-cap request.
+fw_override() {
+  case "$1" in
+    qcom/sm7750/retroidpocket/duo/wpss.*) return 0 ;;
+  esac
+  return 1
+}
+
 # STAGE firmware-device — device-proprietary firmware under /lib/firmware (paths are already /lib/firmware-relative).
 # Fetched from the qcom-firmwares repo by firmware/fetch-qcom-fw.sh, less what the device serves itself.
 if [ -d "$FW" ]; then
   while IFS= read -r f; do
     rel="${f#"$FW"/}"
+    if fw_override "$rel"; then
+      install -Dm0644 "$f" "$stage/usr/lib/msm-firmware-loader/override/$rel"
+      continue
+    fi
     fw_from_device "$rel" && continue
     install -Dm0644 "$f" "$stage/lib/firmware/$rel"
   done < <(find "$FW" -type f ! -name sha256sums.txt 2>/dev/null)
