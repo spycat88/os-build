@@ -1,0 +1,23 @@
+#!/bin/bash
+# retroforge wait-sound-ucm — hold WirePlumber until the board's sound card can open its UCM verb.
+#
+# wireplumber.service ExecStartPre (user unit, wireplumber.service.d/20-retroforge-wait-sound-ucm.conf).
+# Some cards register before all their mixer controls exist (the Retroid Pocket Duo's AudioReach
+# card: the topology's routes and stream volumes come a few seconds later). WirePlumber probes a card
+# once; if the HiFi verb's csets fail then, the card keeps only off and Pro Audio, no sink, and
+# OpenGamepadUI lists no output device until WirePlumber is restarted. Boards name the card in
+# RETROFORGE_SOUND_UCM_WAIT; everywhere else this returns at once. Never fails the unit: after 20 s
+# it gives up and lets WirePlumber start as before.
+eval "$(/usr/lib/retroforge/device-env 2>/dev/null)" || exit 0
+card=${RETROFORGE_SOUND_UCM_WAIT:-}
+[[ -n "$card" ]] || exit 0
+
+for ((i = 0; i < 80; i++)); do
+    if alsaucm -c "$card" set _verb HiFi >/dev/null 2>&1; then
+        (( i )) && echo "wait-sound-ucm: $card's HiFi verb opens after $((i * 250)) ms"
+        exit 0
+    fi
+    sleep 0.25
+done
+echo "wait-sound-ucm: $card's HiFi verb still does not open after 20 s, starting WirePlumber anyway" >&2
+exit 0
