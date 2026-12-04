@@ -20,8 +20,9 @@ extends OSPlatform
 ## and stop that one unit. The switch shows the daemon's real state, read again whenever Settings >
 ## General opens, so it never claims "on" after a crash or "off" while it still listens.
 ##
-## Last, Factory reset: two rows (keep games / erase everything), each confirmed in OGUI's dialog, starting
-## retroforge-reset@soft|hard.service, whose own screen takes the pad-sequence consent.
+## Factory reset, at the very bottom of General (under System Information): two rows (keep games /
+## erase everything), each confirmed in OGUI's dialog, starting retroforge-reset@soft|hard.service,
+## whose own screen takes the pad-sequence consent.
 ##
 ## Between them, on a card only, Internal storage: one button that asks release-info what would be
 ## installed, confirms in OGUI's dialog, and starts retroforge-installer.service, which ends this
@@ -45,6 +46,8 @@ const RELEASE_INFO := "/usr/lib/retroforge/install/release-info"
 const INSTALL_TEXT := "Install RetroForge beside Android, so the device runs without this card."
 ## Factory reset (issue #40, .claude/plans/factory-reset.plan.md): the unit of each level, and its rows.
 const RESET_UNIT := "retroforge-reset@%s.service"
+## General's last box, System Information (the version rows); the reset rows go at its end.
+const SYSTEM_INFO_PATH := "MarginContainer/VBoxContainer/VBoxContainer3"
 const RESET_ROWS := {
 	"soft": {
 		"name": "RetroForgeResetSoft", "text": "Reset settings, keep games", "button": "Reset",
@@ -115,7 +118,7 @@ func ready(root: Window) -> void:
 	_add_remote_access(box)
 	_add_separator_under(box, "Appearance")
 	_add_internal_install(box)
-	_add_factory_reset(box)
+	_add_factory_reset(menu, box)
 
 
 func detach() -> void:
@@ -314,12 +317,16 @@ func _on_install_pressed() -> void:
 		_notify("Could not start the installer")
 
 
-## Factory reset, the last of our sections, just above OGUI's Appearance (appended, it would land
-## between OGUI's Theme title and its theme buttons, which sit in the next container): one row per level. Each confirms in OGUI's dialog and starts
+## Factory reset, the last section of General: appended to OGUI's System Information box, below the
+## theme buttons and the version rows, so it is the page's end and the rows the player reaches least by
+## accident (moved there 2026-12-04; it sat just above Appearance before). That box's FocusGroup links
+## its rows again as children enter. Without that box (OGUI's layout differs) it goes back above
+## Appearance (appended to the rows box, it would land between OGUI's Theme title and its theme
+## buttons, which sit in the next container). One row per level. Each confirms in OGUI's dialog and starts
 ## retroforge-reset@<level>.service, which ends this session and takes the consent on the panel before
 ## anything is written (polkit 50-retroforge-reset.rules); --no-block because the session asking is the
 ## one being stopped. On a card and on an internal install alike.
-func _add_factory_reset(box: Node) -> void:
+func _add_factory_reset(menu: Node, box: Node) -> void:
 	var label = section_scene.instantiate()
 	label.text = "Factory reset"
 	var rows: Array[Node] = []
@@ -328,12 +335,18 @@ func _add_factory_reset(box: Node) -> void:
 		row.name = RESET_ROWS[level]["name"]
 		row.text = RESET_ROWS[level]["text"]
 		rows.append(row)
-	var appearance := box.get_node_or_null("Appearance")
-	var at: int = appearance.get_index() if appearance else box.get_child_count()
+	var into: Node = menu.get_node_or_null(SYSTEM_INFO_PATH)
+	var at: int
+	if into:
+		at = into.get_child_count()
+	else:
+		into = box
+		var appearance := box.get_node_or_null("Appearance")
+		at = appearance.get_index() if appearance else box.get_child_count()
 	# In the tree first, for the reason _add_updater gives.
 	for node in [label, HSeparator.new()] + rows:
-		box.add_child(node)
-		box.move_child(node, at)
+		into.add_child(node)
+		into.move_child(node, at)
 		at += 1
 		_nodes.append(node)
 	for i in rows.size():
