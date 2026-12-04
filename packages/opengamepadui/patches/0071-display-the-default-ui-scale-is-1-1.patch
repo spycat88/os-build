@@ -1,9 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Philippe Simons <simons.philippe@gmail.com>
 Date: Tue, 1 Dec 2026 13:30:00 +0100
-Subject: [PATCH] feat(DisplaySettings): the default UI scale is 1.2
+Subject: [PATCH] feat(DisplaySettings): the default UI scale is 1.1
 
-Until the player moves the Scale slider, the interface is drawn at 1.2
+Until the player moves the Scale slider, the interface is drawn at 1.1
 instead of 1.0. The value is not written to the settings file until the
 slider moves, so a scale the player chose is kept; a first boot, and a
 device whose slider never moved, start at the new default.
@@ -19,7 +19,7 @@ index f756194..78ffa71 100644
  extends Control
  
 +## The UI scale until the player moves the Scale slider.
-+const DEFAULT_SCALE := 1.2
++const DEFAULT_SCALE := 1.1
 +
  var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
  @onready var scale_slider := $%ScaleSlider as ValueSlider
