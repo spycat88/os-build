@@ -27,7 +27,7 @@
 
 / {
 	model = "KONKR Pocket FIT Elite";			/* must match the quirks dir name exactly */
-	compatible = "konkr,pocket-fit-elite", "qcom,sm8750";	/* real SM8750 "sun" (not CQ8725S) */
+	compatible = "qcom,sm8750";					/* real SM8750 "sun" (not CQ8725S) */
 	chassis-type = "handheld";
 
 	/*
