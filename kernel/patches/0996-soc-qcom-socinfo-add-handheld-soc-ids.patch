@@ -1,0 +1,49 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] soc: qcom: add the QCS6125 and SM8750P SoC-IDs (dt-bindings + socinfo)
+
+SoC ids the boards RetroForge supports report, missing from socinfo. On an
+id socinfo does not know, /sys/devices/soc0/machine falls back to the
+devicetree's root model, so a KONKR Pocket FIT Elite (639) reported its
+SoC as "KONKR Pocket FIT Elite".
+
+  467 QCS6125  Dragonwing QCS6125 (SM6115 class)
+  639 SM8750P  Snapdragon 8 Elite (KONKR Pocket FIT Elite)
+
+diff --git a/include/dt-bindings/arm/qcom,ids.h b/include/dt-bindings/arm/qcom,ids.h
+--- a/include/dt-bindings/arm/qcom,ids.h
++++ b/include/dt-bindings/arm/qcom,ids.h
+@@ -233,6 +233,7 @@
+ #define QCOM_ID_SM7225			459
+ #define QCOM_ID_SA8295P			460
+ #define QCOM_ID_SA8540P			461
++#define QCOM_ID_QCS6125			467
+ #define QCOM_ID_QCM4290			469
+ #define QCOM_ID_QCS4290			470
+ #define QCOM_ID_SM7325			475
+@@ -285,6 +286,7 @@
+ #define QCOM_ID_SM8750			618
+ #define QCOM_ID_IPQ5300			624
+ #define QCOM_ID_SM7635			636
++#define QCOM_ID_SM8750P			639
+ #define QCOM_ID_SM6650			640
+ #define QCOM_ID_SM6650P			641
+ #define QCOM_ID_IPQ5321			650
+diff --git a/drivers/soc/qcom/socinfo.c b/drivers/soc/qcom/socinfo.c
+--- a/drivers/soc/qcom/socinfo.c
++++ b/drivers/soc/qcom/socinfo.c
+@@ -474,6 +474,7 @@
+ 	{ qcom_board_id(SM7225) },
+ 	{ qcom_board_id(SA8295P) },
+ 	{ qcom_board_id(SA8540P) },
++	{ qcom_board_id(QCS6125) },
+ 	{ qcom_board_id(QCM4290) },
+ 	{ qcom_board_id(QCS4290) },
+ 	{ qcom_board_id(SM7325) },
+@@ -526,6 +527,7 @@
+ 	{ qcom_board_id(SM8750)  },
+ 	{ qcom_board_id(IPQ5300) },
+ 	{ qcom_board_id(SM7635) },
++	{ qcom_board_id(SM8750P) },
+ 	{ qcom_board_id(SM6650) },
+ 	{ qcom_board_id(SM6650P) },
+ 	{ qcom_board_id(IPQ5321) },
