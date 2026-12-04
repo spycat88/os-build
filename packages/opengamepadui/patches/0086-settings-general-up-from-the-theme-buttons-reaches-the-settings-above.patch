@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 00:45:00 +0000
+Subject: [PATCH] fix(GeneralSettings): Up from the theme buttons reaches the
+ settings above
+
+The theme buttons' FocusGroup pointed focus_neighbor_top at
+../../VBoxContainer/FocusGroup, a node that does not exist (the settings
+above are in UpdateSection). With no group above, the HFlowContainer's
+first row took its Up neighbours from its last row: with one row of
+themes, Up stayed on the theme row, so the D-pad could only leave it
+downwards. It points at UpdateSection's FocusGroup now.
+---
+ core/ui/card_ui/settings/general_settings_menu.tscn | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/core/ui/card_ui/settings/general_settings_menu.tscn b/core/ui/card_ui/settings/general_settings_menu.tscn
+index 73ddb4f..a9dcf7c 100644
+--- a/core/ui/card_ui/settings/general_settings_menu.tscn
++++ b/core/ui/card_ui/settings/general_settings_menu.tscn
+@@ -143,7 +143,7 @@ theme_override_constants/v_separation = 10
+ current_focus = NodePath("../ThemeDraculaButton")
+ wrap_focus = false
+ focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
+-focus_neighbor_top = NodePath("../../VBoxContainer/FocusGroup")
++focus_neighbor_top = NodePath("../../UpdateSection/FocusGroup")
+ 
+ [node name="ThemeDraculaButton" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" instance=ExtResource("7_qenel")]
+ custom_minimum_size = Vector2(158, 0)
