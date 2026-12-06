@@ -1,7 +1,7 @@
 #!/bin/sh
 # wait-no-game — return once no game is running, for maintenance that should not run beside one. An
-# ExecStartPre of fstrim.service (its SD-card trim can hold the card's I/O for seconds) and of
-# retroforge-insights.service; with TimeoutStartSec=infinity they start the moment the game ends.
+# ExecStartPre of fstrim.service (its SD-card trim can hold the card's I/O for seconds); with
+# TimeoutStartSec=infinity it starts the moment the game ends.
 #
 # A game is anything OpenGamepadUI or Steam started: both run it under a process named `reaper`
 # (/usr/share/opengamepadui/reaper, Steam's steamrtarm64/reaper SteamLaunch); gamescope's own is
