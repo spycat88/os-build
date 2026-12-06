@@ -3073,8 +3073,6 @@ func run() -> void:
 		rows(games), ["While playing:", "|", "RetroForgePauseInMenus", "RetroForgeFastCores"])
 	check("Developer: Debugging, with Game crash dumps (Developer tools only on dev images), Anonymous insights last",
 		rows(dev), ["Debugging:", "|", "RetroForgeCrashDumps", "RetroForgeInsights"])
-	check("Anonymous insights is off with no answer saved (only INSIGHTS=on sends)",
-		dev.get_node("RetroForgeInsights").button_pressed, false)
 	var box: Node = menu.find_child("DisplaySettings", true, false).get_node("VBoxContainer")
 	check("Display: Screen, Screensaver (with Pixel shift on OLED), Effects (Animated Effects, Blur)",
 		rows(box), ["Screen:", "|", "ScaleSlider", "RetroForgeGameResolution", "RetroForgeReducedUI",
@@ -3153,69 +3151,6 @@ func run() -> void:
 GD
     out="$(cd "$OGUI_PROJECT" && HOME="$T/layout/home" timeout 120 "$GODOT" --headless --path . --script res://retroforge_layout_test.gd 2>&1)"; rc=$?
     rm -f "$OGUI_PROJECT/retroforge_layout_test.gd"
-    printf '%s\n' "$out" | grep -E '^  (ok|FAIL) '
-    n_ok="$(printf '%s\n' "$out" | grep -c '^  ok ')"; n_bad="$(printf '%s\n' "$out" | grep -c '^  FAIL ')"
-    PASS=$((PASS + n_ok)); FAIL=$((FAIL + n_bad))
-    if [ "$rc" -ne 0 ] && [ "$n_bad" -eq 0 ]; then
-      bad "Godot failed (rc $rc): $(printf '%s\n' "$out" | grep -E 'ERROR' | head -3)"
-    fi
-    if printf '%s\n' "$out" | grep -q 'SCRIPT ERROR'; then
-      bad "a script did not compile: $(printf '%s\n' "$out" | grep 'SCRIPT ERROR' | head -3)"
-    fi
-
-    # ===============================================================================================
-    # First boot's Anonymous insights page (OGUI patch 0088) against the plugin's Settings row: the
-    # language step leads to it, Send writes what the row (and retroforge-insights) read as on, Don't
-    # send as off, B on Finished comes back to it, and with no answer saved the row is off.
-    CASE="first-boot-insights"
-    mkdir -p "$T/fbi/home"
-    cat >"$OGUI_PROJECT/retroforge_fbi_test.gd" <<'GD'
-extends SceneTree
-
-const P := "res://plugins/retroforge/"
-var failed := 0
-
-func check(what: String, got, want) -> void:
-	if got == want:
-		print("  ok   first-boot-insights -- ", what)
-	else:
-		failed += 1
-		print("  FAIL first-boot-insights -- ", what, ": got ", got, ", want ", want)
-
-func _initialize() -> void:
-	run.call_deferred()
-
-func run() -> void:
-	var row = load(P + "insights_setting.gd")
-	check("no answer saved: the Settings row is off", row.enabled(), false)
-	var menu: Node = load("res://core/ui/card_ui/ootbe/first_boot_menu.tscn").instantiate()
-	root.add_child(menu)
-	await process_frame
-	var sm := load("res://assets/state/state_machines/first_boot_state_machine.tres") as StateMachine
-	var page: Node = menu.find_child("InsightsSelect", true, false)
-	var finish: Node = menu.find_child("FinishMenu", true, false)
-	check("the page is in the first boot menu, before Finished", page != null and page.get_index() < finish.get_index(), true)
-	sm.push_state(load("res://assets/state/states/first_boot_language.tres"))
-	await process_frame
-	# No NetworkManager here, so the language step goes straight on, as an offline-only device does.
-	menu.find_child("LanguageSelect", true, false)._on_button_up("en")
-	check("the language step goes on to Anonymous insights", sm.current_state().name, "AnonymousInsights")
-	await create_timer(1.5).timeout
-	check("the page shows", page.is_visible_in_tree(), true)
-	check("Send anonymous insights has the focus", root.gui_get_focus_owner() == page.get_node("%SendButton"), true)
-	page.get_node("%SendButton").button_up.emit()
-	check("Send goes on to Finished", sm.current_state().name, "Finished")
-	check("Send writes INSIGHTS=on", FileAccess.get_file_as_string(row.conf_path()).contains("\nINSIGHTS=on\n"), true)
-	check("Send: the Settings row reads on", row.enabled(), true)
-	sm.pop_state()
-	check("B on Finished comes back to it", sm.current_state().name, "AnonymousInsights")
-	page.get_node("%SkipButton").button_up.emit()
-	check("Don't send goes on to Finished", sm.current_state().name, "Finished")
-	check("Don't send: the Settings row reads off", row.enabled(), false)
-	quit(failed)
-GD
-    out="$(cd "$OGUI_PROJECT" && HOME="$T/fbi/home" XDG_CONFIG_HOME="$T/fbi/home/.config" timeout 120 "$GODOT" --headless --path . --script res://retroforge_fbi_test.gd 2>&1)"; rc=$?
-    rm -f "$OGUI_PROJECT/retroforge_fbi_test.gd"
     printf '%s\n' "$out" | grep -E '^  (ok|FAIL) '
     n_ok="$(printf '%s\n' "$out" | grep -c '^  ok ')"; n_bad="$(printf '%s\n' "$out" | grep -c '^  FAIL ')"
     PASS=$((PASS + n_ok)); FAIL=$((FAIL + n_bad))

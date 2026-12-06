@@ -183,7 +183,7 @@ func _ready() -> void:
 		logger.warn("OGUI general settings layout not found; no Developer tools toggle")
 	_insights = load(plugin_base.path_join("insights_setting.gd")).new().setup(get_tree())
 	if not _insights.attach(developer):
-		logger.warn("OGUI general settings layout not found; no Anonymous insights toggle (the report stays off unless insights.conf says on)")
+		logger.warn("OGUI general settings layout not found; no Anonymous insights toggle (the report runs unless insights.conf says off)")
 	var screensaver_line: Node = _layout.arrange_display()
 	_screensaver = load(plugin_base.path_join("screensaver.gd")).new().setup(get_tree(), plugin_base)
 	if not _screensaver.attach(screensaver_line.get_parent() if screensaver_line else null,

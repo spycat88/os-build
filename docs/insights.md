@@ -1,19 +1,18 @@
 # Device insights
 
-About two minutes after each boot, `retroforge-insights.service` sends one small anonymous report to
+Every boot, `retroforge-insights.service` sends one small anonymous report to
 `https://insights.retroforge.org/`, so the project knows which devices, SoCs and releases
-are in use and how fast an update rolls out. It is off until the player turns it on: first boot asks,
-and Settings > Developer > Anonymous insights changes it later. Unless it is on, the service never runs.
+are in use and how fast an update rolls out. It is on by default and switched off with one toggle,
+Settings > Developer > Anonymous insights. Switched off, the service never runs.
 
 | Piece | Where |
 |---|---|
 | Client | `rootfs/overlay/usr/bin/retroforge-insights` (Python 3, stdlib only) |
-| Units | `rootfs/overlay/usr/lib/systemd/system/retroforge-insights.service`, started by `retroforge-insights.timer` two minutes after boot (preset + `timers.target.wants` link) |
-| Switch trigger | `retroforge-insights.path`: starts the service when the switch is written, so turning it on reports in the same boot |
-| First-boot page | `packages/opengamepadui/patches/0088-first-boot-an-anonymous-insights-page-before-finished.patch`: between the network step and Finished |
+| Boot unit | `rootfs/overlay/usr/lib/systemd/system/retroforge-insights.service` + preset + `multi-user.target.wants` link |
+| Switch trigger | `retroforge-insights.path`: starts the service when the switch is written, so switching it on reports in the same boot |
 | Settings toggle | `apps/ogui-retroforge-plugin/plugin/insights_setting.gd`: the last row of Settings > Developer |
 | Server, schema, deploy notes | `insights-server/` (PHP + SQLite, with a stats page; not part of the image) |
-| Tests | `tests/test-insights.sh` (client against the real server on localhost, fake sysfs; the screens name every field); `tests/test-plugin.sh` first-boot-insights (the page against the Settings row) |
+| Test | `tests/test-insights.sh` (client against the real server on localhost, fake sysfs) |
 
 ## When it runs
 
@@ -81,12 +80,6 @@ same score), before any game; `MemoryMax=192M` is a ceiling well above its peak.
   device. The server then stores only `HMAC-SHA256(id_secret, device_id)` (32 hex digits), with a
   secret that exists only in its `config.php`. A board that reports no serial sends nothing.
 
-  The device derives it once per board and keeps it in `/var/lib/retroforge/insights-id.json` (root
-  only), next to the board's model, SoC and a 4-bit check on the serial (the top 4 bits of a salted
-  sha256), and derives it again when any of those differ: a card moved to another board of the same
-  model is caught 15 times in 16. The file holds no more of the serial than those 4 bits, which cut
-  the guesses needed against the kept ID by 16; a full hash would give the serial back in seconds.
-
   Why not a plain hash: the Qualcomm serial is a 32-bit number, so md5 of all ~4 billion of them takes
   seconds and would give the serial back to anyone holding an ID. scrypt at 64 MiB and ~0.1-0.5 s a
   guess puts that search at years of compute and out of reach of GPUs, and the salt stops the ID
@@ -101,22 +94,16 @@ same score), before any game; `MemoryMax=192M` is a ceiling well above its peak.
 
 Nothing else is collected: no IP address, MAC, hostname, Wi-Fi name, user files, game list or usage.
 
-## Turning it on or off
+## Switching it off
 
-First boot asks, on a page of its own between the network step and Finished: **Send anonymous
-insights** (focused) or **Don't send**. Later, **Settings > Developer > Anonymous insights**, the last
-row of that page, changes it. Both write `INSIGHTS=on` or `INSIGHTS=off` to
-`/home/player/.config/retroforge/insights.conf`. Only `INSIGHTS=on` sends anything: no file is off, so
-a device that never answered (one set up before first boot asked) sends nothing until it is turned on
-in Settings.
-
-Both screens say what is sent in the same sentence, naming every field above; `tests/test-insights.sh`
-fails when a field added to the report is missing from it, or the two screens differ.
+The setting is in **Settings > Developer > Anonymous insights**, the last row of that page, on by
+default. It writes `INSIGHTS=on` or `INSIGHTS=off` to `/home/player/.config/retroforge/insights.conf`;
+no file is on.
 
 - The unit's `ExecCondition=retroforge-insights enabled` checks the switch before anything runs, so
-  unless it is on, systemd skips the unit outright (it shows as "condition failed", not as a failure).
+  switched off, systemd skips the unit outright (it shows as "condition failed", not as a failure).
 - The file is on `/home`, which both A/B slots share, so the choice survives every OTA. A factory
-  reset clears `/home`, so first boot asks again.
+  reset clears `/home`, which puts it back on.
 - The switch is re-read before each attempt, so switching it off during the 5-minute wait is obeyed.
 
 `retroforge-insights status` shows whether it is on, the device ID and the last result.

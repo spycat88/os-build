@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # retroforge-insights — report this device's identity and a handful of system facts, once per boot.
 #
-#   retroforge-insights run        what the unit runs: up to 3 attempts, 5 minutes apart, then exit
+#   retroforge-insights run        what the boot unit runs: up to 3 attempts, 5 minutes apart, then exit
 #   retroforge-insights show       print the exact JSON that would be sent, and send nothing
 #   retroforge-insights status     enabled or not, and why; the device ID; the last result
-#   retroforge-insights enabled    exit 0 only when it is turned on (first boot or Settings > Developer; the unit's ExecCondition)
+#   retroforge-insights enabled    exit 0 unless Settings > Developer > Anonymous insights is off (the unit's ExecCondition)
 #
-# exit 0 = reported, or insights is off (not a failure)
+# exit 0 = reported, or insights is switched off (not a failure)
 # exit 1 = every attempt failed
 # exit 2 = usage
 #
@@ -34,28 +34,17 @@
 # A board whose socinfo reports no serial sends no report at all rather than an ID that would collide
 # with every other such board.
 #
-# THE ID IS DERIVED ONCE PER BOARD. scrypt is ~0.5 s of CPU and 64 MiB on the slowest board (Air X,
-# SM6115), so the ID is kept in /var/lib/retroforge/insights-id.json (root only) and derived again only
-# when the board looks different: another device model or SoC, or another value of a 4-bit check on
-# the serial (the top 4 bits of a salted sha256). A card moved to another board of the same model is
-# caught 15 times in 16. The check gives whoever reads the file 4 bits of the serial, so 16 times
-# fewer scrypt guesses against the cached ID; a full hash of a 32-bit serial would give it back in
-# seconds.
-#
-# OFF UNTIL TURNED ON. First boot asks (its Anonymous insights page, OGUI patch 0088) and Settings >
-# Developer > Anonymous insights (the RetroForge OGUI plugin, insights_setting.gd) changes it later;
-# both write INSIGHTS=on|off to
+# ON BY DEFAULT. The setting is in Settings > Developer > Anonymous insights (the RetroForge OGUI
+# plugin, insights_setting.gd), which writes INSIGHTS=on|off to
 #   /home/player/.config/retroforge/insights.conf
-# Only INSIGHTS=on sends anything. No file is off: not asked yet, or set up before first boot asked.
-# Nothing else turns it on or off. The unit's ExecCondition runs `enabled` first, so unless it is on
-# the report is skipped before it starts. The file lives on /home, which both A/B slots share, so the
-# choice survives every OTA.
+# No file is on; INSIGHTS=off is off. Nothing else turns it on or off. The unit's ExecCondition runs
+# `enabled` first, so switched off the report is skipped before it starts. The file lives on /home,
+# which both A/B slots share, so the choice survives every OTA.
 #
-# RETRY POLICY. Attempt 1 as soon as the unit starts: about two minutes after boot (its timer), or
-# when the switch is written. On failure, wait 5 minutes and try again; after the third failure, exit
-# 1 and wait for the next boot. A success exits at once. The unit is Restart=no: the three attempts
-# ARE the retry policy, and systemd must not add a fourth. A boot that has already reported sends
-# nothing more: turned on at first boot within two minutes, the timer would otherwise report again.
+# RETRY POLICY. Attempt 1 as soon as the unit starts (after network-online.target, which NM gives up
+# on after its own timeout, so a device with no Wi-Fi still gets here). On failure, wait 5 minutes and
+# try again; after the third failure, exit 1 and wait for the next boot. A success exits at once.
+# The unit is Restart=no: the three attempts ARE the retry policy, and systemd must not add a fourth.
 import hashlib
 import json
 import os
@@ -88,15 +77,13 @@ USER_CONFIG_FILE = _env(
 OTA_CONFIG = _env("RETROFORGE_OTA_CONFIG", "/etc/retroforge/ota.conf")
 OTA_USER_CONFIG = _env("RETROFORGE_OTA_USER_CONFIG", "/home/player/.config/retroforge/ota.conf")
 STATE_FILE = _env("RETROFORGE_INSIGHTS_STATE", "/var/lib/retroforge/insights.json")
-BOOT_ID = _env("RETROFORGE_INSIGHTS_BOOT_ID", "/proc/sys/kernel/random/boot_id")
-ID_CACHE = _env("RETROFORGE_INSIGHTS_ID_CACHE", "/var/lib/retroforge/insights-id.json")
 
 DEFAULT_URL = "https://insights.retroforge.org/"
 ATTEMPTS = int(_env("RETROFORGE_INSIGHTS_ATTEMPTS", "3"))
 INTERVAL = int(_env("RETROFORGE_INSIGHTS_INTERVAL", "300"))  # seconds between attempts
 TIMEOUT = 20
 
-ON_WORDS = {"1", "on", "yes", "true", "enabled"}
+OFF_WORDS = {"0", "off", "no", "false", "disabled"}
 
 
 def log(msg):
@@ -128,19 +115,15 @@ def read_env_file(path):
 # --- on / off --------------------------------------------------------------------------------------
 
 def enabled():
-    """(on?, reason). Off unless first boot or Settings > Developer > Anonymous insights wrote INSIGHTS=on."""
-    value = (read_env_file(USER_CONFIG_FILE).get("INSIGHTS") or "").lower()
-    if value in ON_WORDS:
-        return True, f"turned on ({USER_CONFIG_FILE})"
-    if value:
-        return False, f"turned off ({USER_CONFIG_FILE})"
-    return False, "not turned on: no answer yet (first boot asks; Settings > Developer > Anonymous insights)"
+    """(on?, reason). On unless Settings > Developer > Anonymous insights wrote INSIGHTS=off."""
+    if (read_env_file(USER_CONFIG_FILE).get("INSIGHTS") or "").lower() in OFF_WORDS:
+        return False, f"switched off in Settings > Developer ({USER_CONFIG_FILE})"
+    return True, "on (Settings > Developer > Anonymous insights)"
 
 
 # --- collection ------------------------------------------------------------------------------------
 
 ID_SALT = b"retroforge-insights-device-id-v1"
-CHECK_SALT = b"retroforge-insights-id-cache-v1"
 
 
 def device_id():
@@ -148,35 +131,9 @@ def device_id():
     serial = raw.replace(b"\x00", b"").strip() if raw is not None else b""
     if not serial:
         return None
-    # What the cached ID is kept against (THE ID IS DERIVED ONCE PER BOARD): 4 bits of the serial, no more.
-    board = {"model": dt_model(), "soc": soc(), "check": hashlib.sha256(CHECK_SALT + serial).digest()[0] >> 4}
-    try:
-        cached = json.loads(read(ID_CACHE) or "null")
-    except ValueError:
-        cached = None
-    if (isinstance(cached, dict) and cached.get("board") == board
-            and re.fullmatch(r"[0-9a-f]{20}", str(cached.get("id")))):
-        return cached["id"]
     # N=2^16, r=8 -> 64 MiB; maxmem allows it with headroom (the default 32 MiB would refuse).
     key = hashlib.scrypt(serial, salt=ID_SALT, n=1 << 16, r=8, p=1, maxmem=128 * 1024 * 1024, dklen=10)
-    write_private(ID_CACHE, {"board": board, "id": key.hex()})
     return key.hex()
-
-
-def write_private(path, data):
-    """JSON to `path`, mode 0600, replaced in one step. Best effort: `show` run as player cannot write it."""
-    tmp = path + ".tmp"
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        try:
-            os.unlink(tmp)
-        except FileNotFoundError:
-            pass
-        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-            json.dump(data, f)
-        os.replace(tmp, path)
-    except OSError:
-        pass
 
 
 def dt_model():
@@ -332,31 +289,16 @@ def save_state(result, detail):
     try:
         os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
         with open(STATE_FILE + ".tmp", "w") as f:
-            json.dump({"result": result, "detail": detail, "time": int(time.time()), "boot": this_boot()}, f)
+            json.dump({"result": result, "detail": detail, "time": int(time.time())}, f)
         os.replace(STATE_FILE + ".tmp", STATE_FILE)
     except OSError:
         pass
-
-
-def this_boot():
-    return (read(BOOT_ID) or "").strip()
-
-
-def reported_this_boot():
-    try:
-        last = json.loads(read(STATE_FILE) or "null")
-    except ValueError:
-        return False
-    return isinstance(last, dict) and last.get("result") == "ok" and bool(this_boot()) and last.get("boot") == this_boot()
 
 
 def run():
     on, why = enabled()
     if not on:
         log(f"off ({why}); nothing sent")
-        return 0
-    if reported_this_boot():
-        log("already reported this boot; nothing sent")
         return 0
     payload = collect()
     if not payload["device_id"]:

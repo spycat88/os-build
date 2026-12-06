@@ -5,10 +5,8 @@
 #   tests/test-insights.sh
 #
 # Asserts: the device ID is scrypt(serial, salt) as documented, and the server stores only its
-# HMAC with id_secret (never the device's own ID) and refuses reports without a secret; the ID is derived once per
-# board and kept in a 0600 file holding no more than 4 bits of the serial, and derived again when the model, SoC or
-# serial changes; it is off with no setting at all (nothing asked yet), only INSIGHTS=on (first boot's page or the
-# Settings toggle) lets it run, and nothing else switches it either way; a first report inserts
+# HMAC with id_secret (never the device's own ID) and refuses reports without a secret; it is on with no setting at all, the Settings
+# toggle's INSIGHTS=off stops it before any attempt, and nothing else switches it either way; a first report inserts
 # and a second updates (report_count, first_seen kept, last_seen moved, version history row per build);
 # a dead server costs exactly ATTEMPTS tries and exit 1; the server refuses malformed IDs and never
 # stores an IP; the stats page needs its password and then shows the device. Runs on the host with no
@@ -51,11 +49,7 @@ export RETROFORGE_INSIGHTS_SERIAL=$F/soc0/serial_number RETROFORGE_INSIGHTS_SOCI
   RETROFORGE_INSIGHTS_DEVICE_ENV=$F/device-env \
   RETROFORGE_INSIGHTS_USER_CONFIG=$F/home/insights.conf RETROFORGE_OTA_CONFIG=$F/etc/ota.conf \
   RETROFORGE_OTA_USER_CONFIG=$F/home/ota.conf RETROFORGE_INSIGHTS_STATE=$F/state.json \
-  RETROFORGE_INSIGHTS_ID_CACHE=$F/insights-id.json RETROFORGE_INSIGHTS_BOOT_ID=$F/boot_id \
   RETROFORGE_INSIGHTS_URL=http://127.0.0.1:$PORT/ RETROFORGE_INSIGHTS_INTERVAL=1
-
-newboot() { python3 -c 'import uuid; print(uuid.uuid4())' >"$F/boot_id"; }   # the next boot
-newboot
 
 # --- payload -----------------------------------------------------------------------------------
 want_id=$(python3 -c 'import hashlib; print(hashlib.scrypt(b"1234567890", salt=b"retroforge-insights-device-id-v1", n=1<<16, r=8, p=1, maxmem=1<<27, dklen=10).hex())')
@@ -65,7 +59,7 @@ show=$(python3 "$CLIENT" show)
 get() { python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1]))' "$1" <<<"$show"; }
 check "device_id is salted scrypt"     '[[ $(get device_id) == "$want_id" ]]'
 check "device_id is not plain md5"     '[[ $(get device_id) != $(md5sum "$F/soc0/serial_number" | cut -c1-20) ]]'
-printf '1234567890' >"$F/soc0/serial_number"; rm -f "$F/insights-id.json"   # derived, not the kept one
+printf '1234567890' >"$F/soc0/serial_number"
 check "trailing newline ignored"       '[[ $(python3 "$CLIENT" show | python3 -c "import json,sys; print(json.load(sys.stdin)[\"device_id\"])") == "$want_id" ]]'
 printf '1234567890\n' >"$F/soc0/serial_number"
 check "soc from socinfo"               '[[ $(get soc) == SM8550 ]]'
@@ -76,79 +70,19 @@ check "boot slot"                      '[[ $(get boot_slot) == B ]]'
 check "default channel stable"         '[[ $(get ota_channel) == stable ]]'
 check "ram"                            '[[ $(get ram_mb) == 15625 ]]'
 
-# --- the device ID is derived once per board ---------------------------------------------------
-C=$F/insights-id.json
-id_now() { python3 "$CLIENT" show | python3 -c 'import json,sys; print(json.load(sys.stdin)["device_id"])'; }
-check "ID kept after the first derivation" '[[ -f $C ]]'
-check "ID file is root's alone (0600)" '[[ $(stat -c %a "$C") == 600 ]]'
-check "ID file holds the ID"           'grep -q "$want_id" "$C"'
-h() { printf 1234567890 | "$1" | cut -c1-16; }
-check "ID file holds no serial, nor a full hash of it" '! grep -q -e 1234567890 -e "$(h sha256sum)" -e "$(h md5sum)" -e "$(h sha1sum)" "$C"'
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["id"]="ab"*10; json.dump(d,open(sys.argv[1],"w"))' "$C"
-check "kept ID is used, not derived again" '[[ $(id_now) == abababababababababab ]]'
-printf 'AYN Odin 3\0' >"$F/model"
-check "another model: derived again"   '[[ $(id_now) == "$want_id" ]]'
-printf 'AYN Odin 2\0' >"$F/model"; id_now >/dev/null
-echo SM8650 >"$F/soc0/machine"
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["id"]="ab"*10; json.dump(d,open(sys.argv[1],"w"))' "$C"
-check "another SoC: derived again"     '[[ $(id_now) == "$want_id" ]]'
-echo SM8550 >"$F/soc0/machine"; id_now >/dev/null
-# A serial whose 4-bit check differs, on the same model and SoC: a card moved to a twin board.
-other=$(python3 -c '
-import hashlib
-c = lambda s: hashlib.sha256(b"retroforge-insights-id-cache-v1" + s).digest()[0] >> 4
-n = 1234567891
-while c(str(n).encode()) == c(b"1234567890"): n += 1
-print(n)')
-want_other=$(python3 -c 'import hashlib,sys; print(hashlib.scrypt(sys.argv[1].encode(), salt=b"retroforge-insights-device-id-v1", n=1<<16, r=8, p=1, maxmem=1<<27, dklen=10).hex())' "$other")
-printf '%s\n' "$other" >"$F/soc0/serial_number"
-check "another serial: derived again"  '[[ $(id_now) == "$want_other" ]]'
-printf '1234567890\n' >"$F/soc0/serial_number"
-echo 'not json' >"$C"
-check "a broken ID file: derived again" '[[ $(id_now) == "$want_id" ]]'
-check "  ... and written back"         'grep -q "$want_id" "$C"'
-
-# --- off until turned on; only INSIGHTS=on runs it -------------------------------------------
+# --- on by default; the toggle's off = nothing at all -----------------------------------------
 python3 "$CLIENT" enabled 2>/dev/null; rc=$?
-check "no setting: off (condition fails)" '[[ $rc == 1 ]]'
+check "no setting: on (condition passes)" '[[ $rc == 0 ]]'
+echo INSIGHTS=off >"$F/home/insights.conf"   # what Settings > Developer > Anonymous insights writes for off
+python3 "$CLIENT" enabled 2>/dev/null; rc=$?
+check "switched off: condition fails"  '[[ $rc == 1 ]]'
 out=$(python3 "$CLIENT" run 2>&1); rc=$?
-check "no setting: exits 0"            '[[ $rc == 0 ]]'
-check "no setting: no attempt"         '! grep -q attempt <<<"$out"'
-echo INSIGHTS=off >"$F/home/insights.conf"   # what first boot's "Don't send" and the Settings toggle write for off
+check "switched off: exits 0"          '[[ $rc == 0 ]]'
+check "switched off: no attempt"       '! grep -q attempt <<<"$out"'
+echo INSIGHTS=on >"$F/home/insights.conf"    # ... and for on
 python3 "$CLIENT" enabled 2>/dev/null; rc=$?
-check "turned off: condition fails"    '[[ $rc == 1 ]]'
-out=$(python3 "$CLIENT" run 2>&1); rc=$?
-check "turned off: exits 0"            '[[ $rc == 0 ]]'
-check "turned off: no attempt"         '! grep -q attempt <<<"$out"'
-echo INSIGHTS= >"$F/home/insights.conf"
-python3 "$CLIENT" enabled 2>/dev/null; rc=$?
-check "empty value: off"               '[[ $rc == 1 ]]'
-# What first boot's "Send anonymous insights" writes (OGUI 0088, insights_select.gd), comment line included.
-printf '# First boot > Anonymous insights, changed in Settings > Developer. Only INSIGHTS=on sends the report.\nINSIGHTS=on\n' >"$F/home/insights.conf"
-python3 "$CLIENT" enabled 2>/dev/null; rc=$?
-check "turned on at first boot: condition passes" '[[ $rc == 0 ]]'
-echo INSIGHTS=on >"$F/home/insights.conf"    # ... and the Settings toggle; on for the rest
-python3 "$CLIENT" enabled 2>/dev/null; rc=$?
-check "turned on: condition passes"    '[[ $rc == 0 ]]'
-
-# --- the opt-in screens name everything sent -------------------------------------------------
-# First boot's page (OGUI 0088) and the Settings row (insights_setting.gd) say what is sent, in the same
-# sentence. A field added to collect() must be named there: each payload key maps to the words for it.
-PAGE=$(sed -n 's/^+text = "\(Once each time it starts.*\)"$/\1/p' "$ROOT"/packages/opengamepadui/patches/0088-*.patch)
-ROW=$(sed -n 's/^\t_toggle.description = "\(.*\)"$/\1/p' "$ROOT/apps/ogui-retroforge-plugin/plugin/insights_setting.gd")
-check "both screens say the same"      '[[ -n $PAGE && $PAGE == "$ROW" ]]'
-declare -A SAID=([schema]="" [device_id]="serial number" [os_name]="RetroForge version" [os_version_id]="RetroForge version"
-  [os_version]="RetroForge version" [os_build_id]="build" [os_variant]="build" [os_git]="build" [build_mode]="build"
-  [soc]="chip" [device_model]="device model" [device_profile]="device model" [kernel]="kernel version"
-  [arch]="architecture" [cpu_count]="CPU cores" [ram_mb]="memory" [storage_gb]="storage size"
-  [install_target]="SD card or internal storage" [ota_channel]="update channel" [boot_slot]="update slot"
-  [uptime_s]="uptime")
-for key in $(python3 "$CLIENT" show | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)))'); do
-  if [[ ! -v SAID[$key] ]]; then fail "payload key $key is not on the opt-in screens (add it to OGUI 0088, insights_setting.gd and this map)"; continue; fi
-  phrase=${SAID[$key]}; [[ -z $phrase ]] && { ok; continue; }   # schema: the format's version, not data
-  check "the screens name $key"         'grep -qiF "$phrase" <<<"$ROW"'
-done
-check "the screens say what is not sent" 'grep -qF "No games, files, accounts or network names" <<<"$ROW"'
+check "switched on: condition passes"  '[[ $rc == 0 ]]'
+rm "$F/home/insights.conf"                   # back to the default for the rest
 
 # --- dead server: 3 tries then exit 1 ----------------------------------------------------------
 out=$(python3 "$CLIENT" run 2>&1); rc=$?
@@ -170,12 +104,9 @@ check "first report exits 0"           '[[ $rc == 0 ]]'
 check "first report is created"        'grep -q "HTTP 201" "$TMP/c1"'
 q() { python3 -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchone()[0])' "$DB" "$1"; }
 first=$(q "select first_seen from devices")
-python3 "$CLIENT" run 2>"$TMP/c1b"; rc=$?
-check "same boot again: nothing sent"  '[[ $(q "select report_count from devices") == 1 ]] && grep -q "already reported this boot" "$TMP/c1b"'
-check "same boot again: exits 0"       '[[ $rc == 0 ]]'
 sleep 1.1
 sed -i 's/VERSION_ID=1.2.0/VERSION_ID=1.3.0/; s/BUILD_ID=.*/BUILD_ID=20261201T000000Z/' "$F/os-release"
-newboot; python3 "$CLIENT" run 2>"$TMP/c2"
+python3 "$CLIENT" run 2>"$TMP/c2"
 check "second report is an update"     'grep -q "HTTP 200" "$TMP/c2"'
 check "one device row"                 '[[ $(q "select count(*) from devices") == 1 ]]'
 check "report_count 2"                 '[[ $(q "select report_count from devices") == 2 ]]'
@@ -186,22 +117,18 @@ check "first version kept"             '[[ $(q "select first_version_id from dev
 check "two builds in history"          '[[ $(q "select count(*) from device_builds") == 2 ]]'
 check "no IP in database"              '! strings "$DB" | grep -q 127.0.0.1'
 
-# --- the player's answer is the only switch ---------------------------------------------------
+# --- the Settings toggle is the only switch ------------------------------------------------
 n() { q "select report_count from devices"; }
 before=$(n)
-rm "$F/home/insights.conf"; python3 "$CLIENT" run 2>/dev/null; rc=$?
-check "never answered: nothing sent"   '[[ $(n) == $before ]]'
-RETROFORGE_INSIGHTS=on python3 "$CLIENT" run 2>/dev/null
-check "never answered: env cannot force on" '[[ $(n) == $before ]]'
 echo INSIGHTS=off >"$F/home/insights.conf"; python3 "$CLIENT" run 2>/dev/null; rc=$?
 check "toggle off: nothing sent"       '[[ $(n) == $before ]]'
 check "toggle off: exits 0"            '[[ $rc == 0 ]]'
 RETROFORGE_INSIGHTS=on python3 "$CLIENT" run 2>/dev/null
 check "toggle off: env cannot force on" '[[ $(n) == $before ]]'
 echo INSIGHTS=on >"$F/home/insights.conf"
-newboot; RETROFORGE_INSIGHTS=off python3 "$CLIENT" run 2>/dev/null
+RETROFORGE_INSIGHTS=off python3 "$CLIENT" run 2>/dev/null
 check "toggle on: env cannot switch off" '[[ $(n) == $((before+1)) ]]'
-newboot; echo 'root=x retroforge.insights=0' >"$F/cmdline"; python3 "$CLIENT" run 2>/dev/null
+echo 'root=x retroforge.insights=0' >"$F/cmdline"; python3 "$CLIENT" run 2>/dev/null
 check "toggle on: cmdline cannot switch off" '[[ $(n) == $((before+2)) ]]'
 echo 'root=x' >"$F/cmdline"
 check "no enable/disable command"      '! python3 "$CLIENT" disable 2>/dev/null'

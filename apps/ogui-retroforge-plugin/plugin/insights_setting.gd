@@ -1,9 +1,8 @@
 extends RefCounted
-## Settings > Developer > "Anonymous insights", at the bottom of the page: on, the once-per-boot anonymous
-## device report runs (rootfs retroforge-insights, docs/insights.md); off, it never runs.
-## INSIGHTS=on|off in ~/.config/retroforge/insights.conf, which first boot's Anonymous insights page
-## (OGUI 0088) writes first and the report's unit checks before it starts (ExecCondition). No file is
-## off: only INSIGHTS=on sends anything. Changing it starts retroforge-insights.path's unit, so switching
+## Settings > Developer > "Anonymous insights", at the bottom of the page: on, the default, the once-per-boot
+## anonymous device report runs (rootfs retroforge-insights, docs/insights.md); off, it never runs.
+## INSIGHTS=on|off in ~/.config/retroforge/insights.conf, which the report's unit checks before it
+## starts (ExecCondition). No file is on. Changing it starts retroforge-insights.path's unit, so switching
 ## it on reports in this boot and switching it off stops a report still waiting to retry.
 
 const GeneralBox := preload("general_box.gd")
@@ -30,17 +29,17 @@ static func conf_path() -> String:
 	return config.path_join("retroforge").path_join("insights.conf")
 
 
-## Off unless the conf's last INSIGHTS line says on (or 1/yes/true/enabled, as retroforge-insights reads it).
+## On unless the conf's last INSIGHTS line says off (or 0/no/false/disabled, as retroforge-insights reads it).
 static func enabled() -> bool:
 	var file := FileAccess.open(conf_path(), FileAccess.READ)
 	if not file:
-		return false
+		return true
 	var value := ""
 	for line in file.get_as_text().split("\n"):
 		var parts := line.split("=", true, 1)
 		if parts.size() == 2 and parts[0].strip_edges() == KEY:
 			value = parts[1].strip_edges().trim_prefix("\"").trim_suffix("\"").to_lower()
-	return value in ["on", "1", "yes", "true", "enabled"]
+	return not (value in ["off", "0", "no", "false", "disabled"])
 
 
 ## Add the toggle at the end of `into` (Settings > Developer), else at the end of Settings > General.
@@ -52,8 +51,7 @@ func attach(into: Node = null) -> bool:
 	_toggle = toggle_scene.instantiate()
 	_toggle.name = "RetroForgeInsights"
 	_toggle.text = "Anonymous insights"
-	# Names everything retroforge-insights sends (its collect()), as first boot's page does (OGUI 0088).
-	_toggle.description = "Once each time it starts, send an anonymous report: an ID made by one-way hashing the chip's serial number, the device model, chip and CPU cores, the RetroForge version, build and update channel, the kernel version and architecture, memory and storage size, SD card or internal storage, the update slot and uptime. No games, files, accounts or network names. Helps us decide which devices and versions to support."
+	_toggle.description = "Once each time it starts, send an anonymous report: an ID made by one-way hashing the chip's serial number, the device model and chip, the RetroForge version and update channel, memory and storage size, and SD card or internal storage. No games, files, accounts or network names. Helps us decide which devices and versions to support."
 	_toggle.separator_visible = false  # as the rows around it; read in _ready, so before add_child
 	box.add_child(_toggle)
 	_toggle.button_pressed = enabled()  # the setter does not emit toggled
@@ -72,7 +70,7 @@ func _on_toggled(on: bool) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file:
-		file.store_string("# Settings > Developer > Anonymous insights (retroforge-insights). Only INSIGHTS=on sends the report.\n%s=%s\n" % [KEY, "on" if on else "off"])
+		file.store_string("# Settings > Developer > Anonymous insights (retroforge-insights). Only INSIGHTS=off stops the report.\n%s=%s\n" % [KEY, "on" if on else "off"])
 		file.close()
 	if enabled() == on:
 		logger.info("Anonymous insights: " + ("on" if on else "off"))

@@ -1,29 +1,21 @@
-# Anonymous device report, at most once per boot (usr/bin/retroforge-insights; docs/insights.md).
-#
-# STARTED BY retroforge-insights.timer, about two minutes after boot, and by retroforge-insights.path
-# when the switch is written (first boot's Anonymous insights page, Settings > Developer), so turning
-# it on reports in that boot. Not by multi-user.target: WantedBy=multi-user.target with
-# After=network-online.target made NetworkManager-wait-online run every boot (nothing else here wants
-# network-online.target) and held multi-user.target until Wi-Fi joined, or 60 s offline. Two minutes
-# in, the shell is up and Wi-Fi has usually joined; the retries cover the rest.
+# Once-per-boot device report (usr/bin/retroforge-insights; docs/insights.md).
 #
 # Up to three attempts, five minutes apart, then the process exits: on the first success, or after
 # the third failure until the next boot. The retry loop lives in the program, so Restart=no — systemd
-# must not add attempts the policy does not have. Type=exec, so a start from the switch never waits.
+# must not add attempts the policy does not have. Type=exec rather than oneshot so the unit is
+# "active" while it waits and never holds up multi-user.target (a oneshot would block boot for up to
+# ten minutes on a device with no network).
 #
-# ON/OFF GATE. Off unless the player turned it on: first boot asks, and Settings > Developer >
-# Anonymous insights changes it later; both write INSIGHTS=on|off to
-# ~player/.config/retroforge/insights.conf. The ExecCondition asks the program: unless it is on,
-# systemd skips the unit and nothing else runs.
+# ON/OFF GATE. On by default; Settings > Developer > Anonymous insights (the OGUI plugin) writes
+# INSIGHTS=on|off to ~player/.config/retroforge/insights.conf. The ExecCondition asks the program:
+# switched off, systemd skips the unit and nothing else runs.
 #
-# RESOURCES. On the Air X (SM6115, the slowest board) a report is ~0.8 s of CPU and ~90 MiB at its
-# peak the first time, while the device ID is derived (scrypt, 64 MiB), then ~0.3 s and ~25 MiB with
-# the ID kept; ~27 MiB while it waits to retry. It only gets a core nothing else wants (SCHED_IDLE,
-# idle I/O), it is the first process killed under memory pressure (OOMScoreAdjust; earlyoom picks
-# by the same score), and MemoryMax is a ceiling well above its peak.
+# Started at boot (multi-user.target) and by retroforge-insights.path when the switch is changed, so
+# switching it on reports in that boot.
 [Unit]
 Description=RetroForge anonymous device report
-After=home.mount
+Wants=network-online.target
+After=network-online.target time-sync.target home.mount
 
 [Service]
 Type=exec
@@ -33,11 +25,8 @@ ExecStartPre=/usr/lib/retroforge/wait-no-game
 TimeoutStartSec=infinity
 ExecStart=/usr/bin/retroforge-insights run
 Restart=no
-CPUSchedulingPolicy=idle
-IOSchedulingClass=idle
-OOMScoreAdjust=1000
-MemoryMax=192M
-# Reads /sys, /proc and two config files, writes its state and ID files. Nothing else.
+Nice=10
+# Reads /sys, /proc and two config files, writes one state file. Nothing else.
 StateDirectory=retroforge
 ProtectSystem=strict
 ReadWritePaths=/var/lib/retroforge
@@ -47,3 +36,6 @@ NoNewPrivileges=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

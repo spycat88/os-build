@@ -1,8 +1,8 @@
-# Starts retroforge-insights.service when its on/off switch is written (first boot's Anonymous
-# insights page, Settings > Developer > Anonymous insights), so turning it on reports in this boot.
-# The service's ExecCondition still decides: unless it is on, nothing starts past the condition.
+# Starts retroforge-insights.service when the on/off switch is written (Settings > Developer >
+# Anonymous insights), so switching it on reports in this boot.
+# The service's ExecCondition still decides: switched off, nothing starts past the condition.
 # PathChanged fires on a finished write, not on the file merely existing, so this adds no start at
-# boot beyond the timer's.
+# boot beyond the service's own.
 [Unit]
 Description=RetroForge device report on a change of its switch
 
