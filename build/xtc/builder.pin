@@ -1,0 +1,8 @@
+# The x86_64 container that lays down the cross toolchain's build image (build/xtc/bootstrap.sh).
+#
+# It only lends its pacman: bootstrap.sh installs an x86_64 root from the arm64 builder's OWN
+# snapshot (build/snapshot.pin, its x86_64 repos) and the toolchain is compiled in that. So nothing
+# from this image ends up in the toolchain, and any archlinux:base-devel recent enough to read the
+# snapshot's package databases will do. Pinned by digest so it cannot move under us; the same image
+# packages/mesa-x86/builder.pin uses, so it is usually already pulled.
+image: archlinux:base-devel-20260809.0.570793@sha256:ee205c220399524a683cf495d411691b921baed8ab47cdc6d732efa782fae484

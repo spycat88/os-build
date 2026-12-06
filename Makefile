@@ -402,7 +402,7 @@ RETROFORGE_CCACHE ?= $(if $(CI),0,1)
 .PHONY: help all image toolchain kernel fw-linux fw-qcom base overlay verify-lock check-hw-paths \
         rootfs relock mirror-lock mirror-sync \
         initramfs splash plugin gptk-interpose mesa-x86 grub sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
-        clean clean-base clean-overlay clean-ccache clean-dlcache distclean
+        clean clean-base clean-overlay clean-ccache clean-dlcache clean-xtc xtc distclean
 
 # An always-out-of-date prerequisite, for rules that must re-evaluate their own inputs every run
 # rather than trust a prerequisite's mtime. Only $(KERNEL_SRC_HASH) uses it; see the note there.
@@ -432,6 +432,8 @@ initramfs: $(INITRAMFS)    ## Build the initramfs that mounts ro-root + /etc ove
 splash:    $(SPLASH_BIN) $(SPLASH_ASSET) ## Build the boot-splash drawer + flattened logo (in container)
 plugin:    $(PLUGIN_ZIP) ## Build the RetroForge OpenGamepadUI plugin zip (host, python3)
 mesa-x86:  $(MESA_X86_STAMP) ## Build our x86_64 + i686 Mesa for the FEX guest's overlay (x86_64 container)
+xtc:       ## Build the x86_64 gcc/binutils/ccache the overlay builds use on an x86_64 host (build/xtc/)
+	build/xtc/build.sh >/dev/null
 gptk-interpose: $(GPTK_LIB) ## Build PortMaster gptokeyb2's pad interposer (in container)
 grub:      $(GRUB)         ## Build the ESP GRUB + per-slot grub.cfg (in container)
 sdcard:    $(SDCARD)       ## Build the flashable SD-card image (in container)
@@ -951,6 +953,13 @@ clean-ccache: ## Remove the kernel + overlay compiler caches (work/ccache)
 # chmod first: Go extracts the toolchains it downloads read-only, and a plain rm -rf then fails.
 clean-dlcache: ## Remove the overlay builds' pacman + Go download caches (work/dlcache)
 	$(CTR_RUN) --rm -v $(CURDIR)/work:/wb $(BUSYBOX) sh -c 'chmod -R u+w /wb/dlcache 2>/dev/null; rm -rf /wb/dlcache'
+
+# work/xtc: the x86_64 cross toolchain (build/xtc/build.sh) and its ~3 GB of source downloads. Only
+# costs time: the next overlay build on an x86_64 host makes it again. Written by the host user and
+# by a container that hands it back, so a plain rm works; the container route is for a run that died
+# before handing back.
+clean-xtc: ## Remove the x86_64 cross toolchain + its source downloads (work/xtc)
+	$(CTR_RUN) --rm -v $(CURDIR)/work:/wb $(BUSYBOX) sh -c 'chmod -R u+w /wb/xtc 2>/dev/null; rm -rf /wb/xtc'
 
 # THE CACHES THIS DELIBERATELY DOES *NOT* REMOVE, all of which surprise people:
 #

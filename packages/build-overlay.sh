@@ -390,6 +390,27 @@ fi
 # the upstream gamescope is still pinned by the PKGBUILD's git #commit=<tag>.
 pins_builder_ensure >/dev/null
 
+# --- the x86_64 cross toolchain (x86_64 hosts only) -----------------------------------------------
+# Under qemu the slow part of a build is the compiler itself: every cc1, cc1plus, as, ld, lto1 and
+# makepkg's strip runs emulated. build/xtc/build.sh makes the builder's OWN gcc, binutils and ccache
+# (same versions, sources, patches and configure options) as x86_64 programs, and each container below
+# swaps them in for the aarch64 ones (build/xtc/install.sh) before makepkg. The PKGBUILDs, configure
+# scripts, meson and make still run as aarch64 programs under qemu and still see a native aarch64 gcc
+# in /usr/bin, so nothing is configured as a cross build and nothing needs a cross file.
+# Native arm64 hosts never take this path. RETROFORGE_XTC=0 turns it off (everything emulated).
+USE_XTC=0
+XTC_MOUNT=()
+case "$(uname -m)" in
+  x86_64|amd64)
+    if [ "${RETROFORGE_XTC:-1}" != 0 ] && [ ${#BUILD_NAMES[@]} -gt 0 ]; then
+      XTC_HOST="$("$ROOT/build/xtc/build.sh")" \
+        || { echo "[overlay] could not build the x86_64 cross toolchain (RETROFORGE_XTC=0 builds fully emulated, slowly)" >&2; exit 1; }
+      USE_XTC=1
+      XTC_MOUNT=(-v "$XTC_HOST":/opt/rf-xtc:ro -v "$ROOT/build/xtc/install.sh":/opt/rf-xtc-install.sh:ro)
+    fi
+    ;;
+esac
+
 # ONE FRESH CONTAINER PER PACKAGE. An earlier design built every package in a single shared
 # container (one `pacman -Sy`, then a loop over /stage/*/). That poisoned the LAST build, sddm:
 # its Qt6 find_package failed with Qt6Quick -> Qt6QmlMeta -> Qt6QmlWorkerScript all NOT FOUND,
@@ -403,7 +424,8 @@ if [ ${#BUILD_NAMES[@]} -eq 0 ]; then
 else
   case "$(uname -m)" in
     aarch64|arm64) how="native arm64" ;;
-    *)             how="arm64 qemu — emulated, slow" ;;
+    *)             if [ "$USE_XTC" = 1 ]; then how="arm64 qemu, x86_64 gcc/binutils/ccache"
+                   else how="arm64 qemu — emulated, slow"; fi ;;
   esac
   echo "[overlay] building ${#BUILD_NAMES[@]} changed package(s) in isolated containers ($how)" >&2
 fi
@@ -502,8 +524,8 @@ build_one() {
   local name="$1" start=$SECONDS
   ctr run --rm --platform linux/arm64 \
     -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" -e PKG="$name" -e USE_CCACHE="$USE_CCACHE" \
-    -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" -e THREADS="$THREADS" \
-    -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "$DEVEL_REF" \
+    -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" -e THREADS="$THREADS" -e USE_XTC="$USE_XTC" \
+    -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "${XTC_MOUNT[@]}" "$DEVEL_REF" \
     bash -euo pipefail -c '
       useradd -m builder 2>/dev/null || true
       # Hand what this container wrote back to the host user on ANY exit. The chown at the end only
@@ -585,13 +607,28 @@ build_one() {
         pacman_S --needed --noconfirm --asdeps $deps
       fi
       exec 9>&-
+      # The x86_64 compilers (see "the x86_64 cross toolchain" in the host script). After the
+      # dependencies, because install.sh needs ccache installed to replace it, and a failed check
+      # leaves the aarch64 tools in place but still fails the build: a silent fall back to a fully
+      # emulated mesa is hours, and RETROFORGE_XTC=0 is there to ask for it.
+      if [ "$USE_XTC" = 1 ]; then
+        bash /opt/rf-xtc-install.sh \
+          || { echo "[overlay] the x86_64 cross toolchain failed its check here; RETROFORGE_XTC=0 builds fully emulated" >&2; exit 1; }
+      fi
       ccache_env=()
       if [ "$USE_CCACHE" != 0 ]; then
         sed -i "s/^\(BUILDENV=.*\)!ccache/\1ccache/" /etc/makepkg.conf
         grep -q "^BUILDENV=.* ccache" /etc/makepkg.conf \
           || { echo "[overlay] could not enable ccache in makepkg.conf BUILDENV" >&2; exit 1; }
         chown -R builder /ccache
-        ccache_env=(CCACHE_DIR=/ccache CCACHE_MAXSIZE=20G)
+        # compiler_check: by default ccache keys on the compiler binary`s size and mtime, which
+        # differ between the aarch64 gcc and the x86_64 one built from the same source. Keyed on the
+        # builder instead (its snapshot pins every compiler version in it), an object one of them
+        # cached serves the other, and an x86_64 box, an arm64 box and the emulated path share one
+        # cache. The objects are the same either way (checked byte for byte; an LTO object`s IPA
+        # summaries can come out in another order, as between two runs of one compiler), so a hit
+        # from the other side is sound.
+        ccache_env=(CCACHE_DIR=/ccache CCACHE_MAXSIZE=20G CCACHE_COMPILERCHECK="string:builder-$BUILDER_SHA")
         # No --zero-stats: with builds side by side it would wipe another build`s numbers mid-run,
         # so the stats printed at the end are the cache`s running totals.
       fi

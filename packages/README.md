@@ -206,6 +206,33 @@ stops the others: they run to the end and keep their stamps, the run fails befor
 next run rebuilds only what failed. Each build's time lands in `.stamps/<name>.secs` and orders the
 next run.
 
+### On an x86_64 box the compiler runs natively
+
+Under qemu most of a build's time is the compiler itself: every `cc1`, `cc1plus`, `as`, `ld`, `lto1`
+and makepkg's `strip` is emulated. So on an x86_64 host `build-overlay.sh` first makes (once, cached
+in `work/xtc/`) an **x86_64 build of the builder's own gcc, binutils and ccache** (`build/xtc/`), and
+each build container swaps them in for the aarch64 ones before makepkg runs. They are the same
+versions, from the snapshot's own source packages and patches, configured with the options the aarch64
+gcc reports, and they search the same include and library directories, so the PKGBUILD, configure,
+meson and make (still aarch64 programs under qemu) see a native aarch64 gcc and nothing is configured
+as a cross build. Measured on a C/C++ test set (sqlite, a libstdc++-heavy C++ file, an LTO link):
+**7.5x faster**, and every object and linked binary **byte-identical** to the emulated gcc's (an LTO
+object's IPA summaries can be ordered differently, as they can between two runs without
+`-frandom-seed`; the LTO-linked binary was identical).
+
+```
+make xtc                                    # build the toolchain now (the overlay does it when needed)
+RETROFORGE_XTC=0 make overlay               # fully emulated, the old way
+make clean-xtc                              # drop it and its ~3 GB of source downloads
+```
+
+The first build downloads the gcc and binutils source packages (they carry the full git history,
+about 3 GB) and compiles them natively, once per snapshot. ccache is keyed on the builder
+(`CCACHE_COMPILERCHECK=string:builder-<sha>`) rather than the compiler binary, on every host, so
+emulated, x86_64-hosted and native aarch64 builds of the same snapshot share one cache (the switch
+from the old mtime key costs one cold build). Shells, python, meson, cmake, cargo and go are still
+emulated: Rust and Go packages gain little.
+
 Cost matters here because it is what shapes the CI design: a cold build of the set takes **hours on
 a dev box** under arm64 emulation but **well under 30 minutes on a native aarch64 runner**.
 If a build starts unexpectedly, check the stamp before assuming something is broken:
