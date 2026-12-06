@@ -106,9 +106,16 @@ Nothing else is collected: no IP address, MAC, hostname, Wi-Fi name, user files,
 First boot asks, on a page of its own between the network step and Finished: **Send anonymous
 insights** (focused) or **Don't send**. Later, **Settings > Developer > Anonymous insights**, the last
 row of that page, changes it. Both write `INSIGHTS=on` or `INSIGHTS=off` to
-`/home/player/.config/retroforge/insights.conf`. Only `INSIGHTS=on` sends anything: no file is off, so
-a device that never answered (one set up before first boot asked) sends nothing until it is turned on
-in Settings.
+`/home/player/.config/retroforge/insights.conf`. `INSIGHTS=on` sends, any other value does not.
+
+With **no file**, it depends on whether first boot has finished (OpenGamepadUI's `[general]
+first_boot = false`, the marker `retroforge-update` also reads):
+
+- **Not finished: off.** The first-boot page has not been reached yet, and it writes the answer.
+- **Finished: on.** Every first boot that asks writes the file before it finishes, so a finished setup
+  with no file is a device set up before first boot asked and then updated. Its player was never
+  asked; it reports until switched off in Settings > Developer, where the row shows on. Without this,
+  no device updated from an older build ever reported.
 
 Both screens say what is sent in the same sentence, naming every field above; `tests/test-insights.sh`
 fails when a field added to the report is missing from it, or the two screens differ.

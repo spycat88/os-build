@@ -4,7 +4,7 @@
 #   retroforge-insights run        what the unit runs: up to 3 attempts, 5 minutes apart, then exit
 #   retroforge-insights show       print the exact JSON that would be sent, and send nothing
 #   retroforge-insights status     enabled or not, and why; the device ID; the last result
-#   retroforge-insights enabled    exit 0 only when it is turned on (first boot or Settings > Developer; the unit's ExecCondition)
+#   retroforge-insights enabled    exit 0 only when it is on (see THE SWITCH; the unit's ExecCondition)
 #
 # exit 0 = reported, or insights is off (not a failure)
 # exit 1 = every attempt failed
@@ -42,11 +42,17 @@
 # fewer scrypt guesses against the cached ID; a full hash of a 32-bit serial would give it back in
 # seconds.
 #
-# OFF UNTIL TURNED ON. First boot asks (its Anonymous insights page, OGUI patch 0088) and Settings >
-# Developer > Anonymous insights (the RetroForge OGUI plugin, insights_setting.gd) changes it later;
-# both write INSIGHTS=on|off to
+# THE SWITCH. First boot asks (its Anonymous insights page, OGUI patch 0088) and Settings > Developer >
+# Anonymous insights (the RetroForge OGUI plugin, insights_setting.gd) changes it later; both write
+# INSIGHTS=on|off to
 #   /home/player/.config/retroforge/insights.conf
-# Only INSIGHTS=on sends anything. No file is off: not asked yet, or set up before first boot asked.
+# INSIGHTS=on sends, any other value does not. NO FILE depends on whether first boot has finished
+# (OpenGamepadUI's [general] first_boot=false, the same marker retroforge-update's setup_done reads):
+#   - not finished: off. The page has not been reached yet, and it will write the answer.
+#   - finished: on. Every first boot since 0088 writes the file before it finishes, so a finished setup
+#     with no file is a device set up before first boot asked, updated to this build. Its player was
+#     never asked, and the project's choice (2026-12-06) is that it reports until switched off in
+#     Settings; without this, no updated device ever reported.
 # Nothing else turns it on or off. The unit's ExecCondition runs `enabled` first, so unless it is on
 # the report is skipped before it starts. The file lives on /home, which both A/B slots share, so the
 # choice survives every OTA.
@@ -84,6 +90,10 @@ SYSBLOCK = _env("RETROFORGE_INSIGHTS_SYSBLOCK", "/sys/class/block")
 DEVICE_ENV = _env("RETROFORGE_INSIGHTS_DEVICE_ENV", "/usr/lib/retroforge/device-env")
 USER_CONFIG_FILE = _env(
     "RETROFORGE_INSIGHTS_USER_CONFIG", "/home/player/.config/retroforge/insights.conf"
+)
+# OpenGamepadUI's settings, for the first-boot-finished marker (see THE SWITCH).
+SHELL_SETTINGS = _env(
+    "RETROFORGE_SHELL_SETTINGS", "/home/player/.local/share/opengamepadui/settings.cfg"
 )
 OTA_CONFIG = _env("RETROFORGE_OTA_CONFIG", "/etc/retroforge/ota.conf")
 OTA_USER_CONFIG = _env("RETROFORGE_OTA_USER_CONFIG", "/home/player/.config/retroforge/ota.conf")
@@ -127,14 +137,40 @@ def read_env_file(path):
 
 # --- on / off --------------------------------------------------------------------------------------
 
+def setup_done():
+    """True once OpenGamepadUI's first boot has finished: `first_boot = false` in the [general] section
+    of its settings file, read as text as retroforge-update does. Unreadable or missing = not done."""
+    section = None
+    try:
+        with open(SHELL_SETTINGS, "r") as handle:
+            for line in handle:
+                line = line.strip()
+                if line.startswith("[") and line.endswith("]"):
+                    section = line[1:-1].strip()
+                    continue
+                if section != "general" or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                if key.strip() == "first_boot":
+                    return value.strip() == "false"
+    except OSError:
+        pass
+    return False
+
+
 def enabled():
-    """(on?, reason). Off unless first boot or Settings > Developer > Anonymous insights wrote INSIGHTS=on."""
+    """(on?, reason). The player's answer when there is one; with none, on once first boot has finished
+    (a device set up before first boot asked) and off before (first boot will ask). See THE SWITCH."""
     value = (read_env_file(USER_CONFIG_FILE).get("INSIGHTS") or "").lower()
     if value in ON_WORDS:
         return True, f"turned on ({USER_CONFIG_FILE})"
     if value:
         return False, f"turned off ({USER_CONFIG_FILE})"
-    return False, "not turned on: no answer yet (first boot asks; Settings > Developer > Anonymous insights)"
+    if os.path.exists(USER_CONFIG_FILE):
+        return False, f"no INSIGHTS value ({USER_CONFIG_FILE})"
+    if setup_done():
+        return True, "on: set up before first boot asked, never switched off (Settings > Developer > Anonymous insights)"
+    return False, "not yet: first boot has not finished, and it asks"
 
 
 # --- collection ------------------------------------------------------------------------------------

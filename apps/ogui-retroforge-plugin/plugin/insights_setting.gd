@@ -2,8 +2,9 @@ extends RefCounted
 ## Settings > Developer > "Anonymous insights", at the bottom of the page: on, the once-per-boot anonymous
 ## device report runs (rootfs retroforge-insights, docs/insights.md); off, it never runs.
 ## INSIGHTS=on|off in ~/.config/retroforge/insights.conf, which first boot's Anonymous insights page
-## (OGUI 0088) writes first and the report's unit checks before it starts (ExecCondition). No file is
-## off: only INSIGHTS=on sends anything. Changing it starts retroforge-insights.path's unit, so switching
+## (OGUI 0088) writes first and the report's unit checks before it starts (ExecCondition). INSIGHTS=on
+## sends, any other value does not. No file is on once first boot has finished (a device set up before
+## first boot asked) and off before it, as retroforge-insights reads it. Changing it starts retroforge-insights.path's unit, so switching
 ## it on reports in this boot and switching it off stops a report still waiting to retry.
 
 const GeneralBox := preload("general_box.gd")
@@ -30,11 +31,14 @@ static func conf_path() -> String:
 	return config.path_join("retroforge").path_join("insights.conf")
 
 
-## Off unless the conf's last INSIGHTS line says on (or 1/yes/true/enabled, as retroforge-insights reads it).
+## On when the conf's last INSIGHTS line says on (or 1/yes/true/enabled), as retroforge-insights reads
+## it. With no conf, on once first boot has finished ([general] first_boot false): a device set up before
+## first boot asked, which reports until switched off here.
 static func enabled() -> bool:
 	var file := FileAccess.open(conf_path(), FileAccess.READ)
 	if not file:
-		return false
+		var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+		return settings != null and settings.get_value("general", "first_boot", true) == false
 	var value := ""
 	for line in file.get_as_text().split("\n"):
 		var parts := line.split("=", true, 1)

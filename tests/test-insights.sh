@@ -7,8 +7,9 @@
 # Asserts: the device ID is scrypt(serial, salt) as documented, and the server stores only its
 # HMAC with id_secret (never the device's own ID) and refuses reports without a secret; the ID is derived once per
 # board and kept in a 0600 file holding no more than 4 bits of the serial, and derived again when the model, SoC or
-# serial changes; it is off with no setting at all (nothing asked yet), only INSIGHTS=on (first boot's page or the
-# Settings toggle) lets it run, and nothing else switches it either way; a first report inserts
+# serial changes; with no setting it is off until first boot has finished (first boot asks) and on after it (a
+# device set up before first boot asked), INSIGHTS=on|off (first boot's page or the Settings toggle) decides
+# otherwise, and nothing else switches it either way; a first report inserts
 # and a second updates (report_count, first_seen kept, last_seen moved, version history row per build);
 # a dead server costs exactly ATTEMPTS tries and exit 1; the server refuses malformed IDs and never
 # stores an IP; the stats page needs its password and then shows the device. Runs on the host with no
@@ -49,7 +50,7 @@ export RETROFORGE_INSIGHTS_SERIAL=$F/soc0/serial_number RETROFORGE_INSIGHTS_SOCI
   RETROFORGE_INSIGHTS_MEMINFO=$F/meminfo RETROFORGE_INSIGHTS_UPTIME=$F/uptime \
   RETROFORGE_INSIGHTS_BOOTINFO=$F/boot RETROFORGE_INSIGHTS_SYSBLOCK=$F/block \
   RETROFORGE_INSIGHTS_DEVICE_ENV=$F/device-env \
-  RETROFORGE_INSIGHTS_USER_CONFIG=$F/home/insights.conf RETROFORGE_OTA_CONFIG=$F/etc/ota.conf \
+  RETROFORGE_INSIGHTS_USER_CONFIG=$F/home/insights.conf RETROFORGE_SHELL_SETTINGS=$F/home/settings.cfg RETROFORGE_OTA_CONFIG=$F/etc/ota.conf \
   RETROFORGE_OTA_USER_CONFIG=$F/home/ota.conf RETROFORGE_INSIGHTS_STATE=$F/state.json \
   RETROFORGE_INSIGHTS_ID_CACHE=$F/insights-id.json RETROFORGE_INSIGHTS_BOOT_ID=$F/boot_id \
   RETROFORGE_INSIGHTS_URL=http://127.0.0.1:$PORT/ RETROFORGE_INSIGHTS_INTERVAL=1
@@ -114,6 +115,17 @@ check "no setting: off (condition fails)" '[[ $rc == 1 ]]'
 out=$(python3 "$CLIENT" run 2>&1); rc=$?
 check "no setting: exits 0"            '[[ $rc == 0 ]]'
 check "no setting: no attempt"         '! grep -q attempt <<<"$out"'
+# A device set up before first boot asked, updated to this build: first boot finished, no answer.
+printf '[general]\nfirst_boot = true\n' >"$F/home/settings.cfg"
+python3 "$CLIENT" enabled 2>/dev/null; rc=$?
+check "no setting, first boot not finished: off" '[[ $rc == 1 ]]'
+printf '[general]\nlocale = "en"\nfirst_boot = false\n\n[display]\nfirst_boot = true\n' >"$F/home/settings.cfg"
+python3 "$CLIENT" enabled 2>/dev/null; rc=$?
+check "no setting, set up before first boot asked: on" '[[ $rc == 0 ]]'
+echo INSIGHTS=off >"$F/home/insights.conf"
+python3 "$CLIENT" enabled 2>/dev/null; rc=$?
+check "  ... until switched off in Settings" '[[ $rc == 1 ]]'
+rm "$F/home/insights.conf" "$F/home/settings.cfg"
 echo INSIGHTS=off >"$F/home/insights.conf"   # what first boot's "Don't send" and the Settings toggle write for off
 python3 "$CLIENT" enabled 2>/dev/null; rc=$?
 check "turned off: condition fails"    '[[ $rc == 1 ]]'
@@ -193,6 +205,9 @@ rm "$F/home/insights.conf"; python3 "$CLIENT" run 2>/dev/null; rc=$?
 check "never answered: nothing sent"   '[[ $(n) == $before ]]'
 RETROFORGE_INSIGHTS=on python3 "$CLIENT" run 2>/dev/null
 check "never answered: env cannot force on" '[[ $(n) == $before ]]'
+printf '[general]\nfirst_boot = false\n' >"$F/home/settings.cfg"; newboot; python3 "$CLIENT" run 2>/dev/null
+check "never answered, set up before first boot asked: sent" '[[ $(n) == $((before+1)) ]]'
+rm "$F/home/settings.cfg"; before=$(n)
 echo INSIGHTS=off >"$F/home/insights.conf"; python3 "$CLIENT" run 2>/dev/null; rc=$?
 check "toggle off: nothing sent"       '[[ $(n) == $before ]]'
 check "toggle off: exits 0"            '[[ $rc == 0 ]]'
