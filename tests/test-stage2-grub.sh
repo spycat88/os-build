@@ -8,8 +8,9 @@
 #   kernel/dts/qcom/*.dts                        the DTBs that actually ship
 #   rootfs/overlay/usr/lib/retroforge/devices/*.conf   the identity the RUNNING system reports
 #
-# and then boot/gen-grub-cfg.sh turns the first into a grub.cfg whose per-slot cmdline has to match
-# image/partition-table.txt. A mismatch anywhere is a board that cannot be selected, a menu entry
+# and then boot/gen-bls-entries.sh turns the first into the BLS entries the root carries, and
+# boot/gen-grub-cfg.sh into a per-slot grub.cfg that reads them with blscfg and sets the variables
+# their command lines name, which have to match image/partition-table.txt. A mismatch anywhere is a board that cannot be selected, a menu entry
 # that boots the wrong DTB, or a slot that mounts the other slot's /var.
 #
 #   tests/test-stage2-grub.sh
@@ -25,13 +26,14 @@ BOARDS="$ROOT/boot/boards.map"
 TABLE="$ROOT/image/partition-table.txt"
 DTS="$ROOT/kernel/dts/qcom"
 GEN="$ROOT/boot/gen-grub-cfg.sh"
+GENBLS="$ROOT/boot/gen-bls-entries.sh"
 
 PASS=0; FAIL=0; SKIP=0; CASE=""
 ok()   { PASS=$((PASS+1)); printf '  ok   %s -- %s\n' "$CASE" "$1"; }
 bad()  { FAIL=$((FAIL+1)); printf '  FAIL %s -- %s\n' "$CASE" "$1"; }
 skip() { SKIP=$((SKIP+1)); printf '  skip %s -- %s\n' "$CASE" "$1"; }
 
-for f in "$BOARDS" "$TABLE" "$GEN"; do
+for f in "$BOARDS" "$TABLE" "$GEN" "$GENBLS"; do
   [ -e "$f" ] || { echo "missing input: $f" >&2; exit 1; }
 done
 [ -d "$DTS" ] || { echo "missing dts dir: $DTS" >&2; exit 1; }
@@ -155,14 +157,64 @@ MODLINE=$(sed -n '/^MODULES="/,/"$/p' "$ROOT/boot/grub.sh" | tr -d '\\\n')
 if [ -z "$MODLINE" ]; then
   bad "cannot find the MODULES= assignment in boot/grub.sh"
 else
-  for m in probe regexp loadenv retroforge; do
+  for m in probe regexp loadenv retroforge blsuki chain; do
     printf '%s' "$MODLINE" | grep -qw -- "$m" \
       && ok "boot/grub.sh embeds $m" \
       || bad "boot/grub.sh does not embed $m -- the config's $m calls are 'unknown command'"
   done
 fi
 
-# --- 5. the generated grub.cfg files ------------------------------------------------------------
+# --- 5. the BLS entries -------------------------------------------------------------------------
+# One per board DTB, in the root at /boot/loader/entries. One root image serves both slots, so an
+# entry must carry nothing slot-specific: the slot and the partition specs are GRUB variables the
+# per-slot grub.cfg sets.
+CASE="BLS entries"
+ENT="$T/entries"
+if ! "$GENBLS" "$ENT" >/dev/null 2>"$T/generr"; then
+  bad "gen-bls-entries.sh failed: $(head -1 "$T/generr")"
+fi
+n_entries=$(find "$ENT" -maxdepth 1 -name '*.conf' 2>/dev/null | wc -l)
+[ "$n_entries" -eq "$ndtb" ] && ok "$n_entries entries (one per DTB)" \
+                             || bad "$n_entries entries, expected $ndtb"
+# The file name (less .conf) is the menu entry id blscfg gives it, so it has to be the board id the
+# grubenv's saved_entry and the OpenABL model map name.
+for id in "${!pids[@]}"; do
+  [ -f "$ENT/$id.conf" ] && ok "$id.conf exists" || bad "no entry file for $id"
+done
+while IFS=$'\t' read -r id name dtb ba; do
+  [ -n "$id" ] && [[ $id != \#* ]] && [ -n "$dtb" ] || continue
+  f="$ENT/$id.conf"; [ -f "$f" ] || continue
+  grep -qx "title      $name" "$f" && ok "$id: title '$name'" || bad "$id: title is not '$name'"
+  grep -qx "devicetree /boot/dtbs/$dtb.dtb" "$f" && ok "$id boots $dtb.dtb" || bad "$id does not boot $dtb.dtb"
+done <"$BOARDS"
+for f in "$ENT"/*.conf; do
+  e=$(basename "$f" .conf)
+  # blsuki stops reading an entry at its first empty line, so a blank line drops every key after it.
+  grep -q '^[[:space:]]*$' "$f" && bad "$e has an empty line -- blscfg stops reading there"
+  for key in 'linux      /boot/vmlinuz.efi' 'initrd     /boot/initramfs-retroforge.img'; do
+    grep -qxF -- "$key" "$f" || bad "$e lacks: $key"
+  done
+  dt=$(sed -n 's|^devicetree /boot/dtbs/\(.*\)\.dtb$|\1|p' "$f")
+  [ -n "$dt" ] && [ -f "$DTS/$dt.dts" ] || bad "$e names a DTB that does not ship: '$dt'"
+  [ "$(grep -c '^options ' "$f")" -eq 1 ] || bad "$e must have exactly one options line (blscfg reads only the first)"
+  opts=$(sed -n 's/^options *//p' "$f")
+  for key in 'root=$rootspec' 'retroforge.var=$varspec' 'retroforge.efi=$efispec' \
+             'retroforge.slot=$rf_slot' 'rauc.slot=$rf_slot' 'rootfstype=btrfs' 'fsck.repair=yes'; do
+    [[ " $opts " == *" $key "* ]] || bad "$e options lack $key"
+  done
+  grep -qE 'slot=[AB]( |$)|PARTLABEL=|PARTUUID=' "$f" && bad "$e carries a slot-specific value -- one root serves both slots"
+  # blscfg expands $name only as letters, digits and _, and drops a variable it cannot find with the
+  # space after it, so every variable has to be a bare name the grub.cfg sets.
+  for v in $(grep -o '\$[A-Za-z0-9_{]*' <<<"$opts" | sort -u); do
+    case "$v" in
+      '$rootspec'|'$varspec'|'$efispec'|'$rf_slot') ;;
+      *) bad "$e options use $v, which the stage-2 grub.cfg does not set" ;;
+    esac
+  done
+done
+ok "checked every entry's paths, DTB and options"
+
+# --- 5b. the generated grub.cfg files ------------------------------------------------------------
 CASE="generated grub.cfg"
 for slot in A B; do
   lc="${slot,,}"
@@ -173,37 +225,40 @@ for slot in A B; do
   fi
   ok "gen-grub-cfg.sh $slot produced a config"
 
-  # one menuentry per board, ids intact
-  n_entries=$(grep -c '^menuentry ' "$cfg")
-  [ "$n_entries" -eq "$ndtb" ] && ok "grub-$lc.cfg has $n_entries entries (one per DTB)" \
-                               || bad "grub-$lc.cfg has $n_entries entries, expected $ndtb"
-  for id in "${!pids[@]}"; do
-    grep -q -- "--id $id\$\|--id $id " "$cfg" && ok "grub-$lc.cfg has an entry for $id" \
-                                              || bad "grub-$lc.cfg is missing an entry for $id"
+  # The menu is the root's BLS entries, not entries of its own.
+  grep -q '^menuentry ' "$cfg" && bad "grub-$lc.cfg still carries its own menuentries" \
+                               || ok "grub-$lc.cfg carries no menuentries of its own"
+  grep -qx 'if blscfg --path (\$slotroot)/boot/loader/entries; then' "$cfg" \
+    && ok "grub-$lc.cfg reads this slot root's /boot/loader/entries with blscfg" \
+    || bad "grub-$lc.cfg does not call blscfg on (\$slotroot)/boot/loader/entries"
+  ln_bls=$(grep -n '^if blscfg ' "$cfg" | cut -d: -f1)
+  # The entries' paths resolve against $root when they run, so it has to be the slot root.
+  ln_sr=$(grep -n '^set root="\$slotroot"$' "$cfg" | cut -d: -f1)
+  [ -n "$ln_sr" ] && [ -n "$ln_bls" ] && [ "$ln_sr" -lt "$ln_bls" ] \
+    && ok "grub-$lc.cfg points \$root at the slot root before blscfg" \
+    || bad "grub-$lc.cfg does not set root to the slot root before blscfg (the entries' /boot paths would miss)"
+  # Every variable the entries' options name is set before blscfg expands them.
+  for kv in "^set rf_slot=$slot\$" '^  set rootspec="PARTUUID=' '^set rootspec="PARTLABEL=' \
+            '^set varspec="PARTLABEL=' '^set efispec="PARTLABEL=' '^set blsuki_save_default=1$'; do
+    ln=$(grep -n -- "$kv" "$cfg" | head -1 | cut -d: -f1)
+    [ -n "$ln" ] && [ -n "$ln_bls" ] && [ "$ln" -lt "$ln_bls" ] \
+      && ok "grub-$lc.cfg sets ${kv#^} before blscfg" \
+      || bad "grub-$lc.cfg does not set ${kv#^} before blscfg"
   done
+  # An older ESP GRUB (no blsuki) hands over to this slot's own grubaa64.efi, and only from \EFI\BOOT,
+  # so grubaa64.efi itself can never chainload itself.
+  grep -qF 'chainloader ($efiroot)/EFI/steamos/grubaa64.efi' "$cfg" \
+    && ok "grub-$lc.cfg falls back to this slot's grubaa64.efi when blscfg is missing" \
+    || bad "grub-$lc.cfg has no fallback for an ESP GRUB without blscfg"
+  grep -qF "if regexp '/[Ee][Ff][Ii]/[Bb][Oo][Oo][Tt]\$' \"\$cmdpath\"; then" "$cfg" \
+    && ok "grub-$lc.cfg chainloads only from the ESP GRUB" \
+    || bad "grub-$lc.cfg can chainload from grubaa64.efi itself (a loop)"
 
-  # the menu order: the catalog's rows in device-id order, each derived (top-dpad) entry right
-  # after its parent. A board appended at the end of boards.map would land out of place.
-  ids_menu=$(sed -n 's/^menuentry .* --id \([^ ]*\) .*/\1/p' "$cfg")
-  ids_want=$(awk -F'\t' '/^#/||!NF{next} {print $1 "\t" $3}' "$BOARDS" | LC_ALL=C sort -t$'\t' -k1,1 \
-             | while IFS=$'\t' read -r id dtb; do
-                 echo "$id"; grep -x -- "$dtb-top-dpad" <<<"$ids_menu"
-               done)
-  [ "$ids_menu" = "$ids_want" ] && ok "grub-$lc.cfg lists the boards in device-id order" \
-                                || bad "grub-$lc.cfg menu order: $(tr '\n' ' ' <<<"$ids_menu")"
-
-  # the per-slot cmdline. Every entry must name THIS slot's root, var and efi partitions -- one
-  # entry pointing at the other slot is a boot that silently mounts the wrong /var.
-  for key in 'root=$rootspec' 'retroforge.var=$varspec' 'retroforge.efi=$efispec' "retroforge.slot=$slot"; do
-    n=$(grep -cF -- "$key" "$cfg")
-    [ "$n" -eq "$n_entries" ] && ok "grub-$lc.cfg: all $n entries carry $key" \
-                              || bad "grub-$lc.cfg: $n of $n_entries entries carry $key"
-  done
   other=$([ "$slot" = A ] && echo b || echo a)
   grep -q -- "PARTLABEL=$(part_label "rootfs-$other")" "$cfg" \
     && bad "grub-$lc.cfg references the OTHER slot's root" \
     || ok "grub-$lc.cfg never references the other slot"
-  grep -q -- "retroforge.slot=${other^^}" "$cfg" \
+  grep -q -- "rf_slot=${other^^}" "$cfg" \
     && bad "grub-$lc.cfg tells the initramfs it is slot ${other^^}" \
     || ok "grub-$lc.cfg never claims to be slot ${other^^}"
 
@@ -325,9 +380,6 @@ for slot in A B; do
   # config that does not DEFINE it saves nothing and silently prints an error per entry.
   grep -q '^function savedefault {' "$cfg" && ok "grub-$lc.cfg defines savedefault" \
                                            || bad "grub-$lc.cfg calls savedefault without defining it"
-  n_save=$(grep -c '^  savedefault$' "$cfg")
-  [ "$n_save" -eq "$n_entries" ] && ok "grub-$lc.cfg: all $n_save entries call savedefault" \
-                                 || bad "grub-$lc.cfg: $n_save of $n_entries entries call savedefault"
   grep -q 'load_env -f (\$esp)/EFI/steamos/grubenv' "$cfg" \
     && ok "grub-$lc.cfg loads the ESP grubenv" || bad "grub-$lc.cfg does not load the grubenv"
   grep -q 'save_env -f (\$esp)/EFI/steamos/grubenv' "$cfg" \
@@ -350,10 +402,6 @@ for slot in A B; do
   grep -q 'retroforge_bootattempts' "$cfg" \
     && bad "grub-$lc.cfg still counts boot attempts in the old boot conf" \
     || ok "grub-$lc.cfg leaves the try count to the ESP GRUB"
-  # RAUC's grub backend knows the booted slot only from rauc.slot= on the command line.
-  n_rauc=$(grep -c "^  linux .* rauc.slot=$slot\$" "$cfg")
-  [ "$n_rauc" = "$n_entries" ] && ok "grub-$lc.cfg: every entry tells RAUC it is slot $slot" \
-                               || bad "grub-$lc.cfg: $n_rauc of $n_entries entries carry rauc.slot=$slot"
 
   # OpenABL's Device model. Every board .dts's root model must map to the entry that boots it, and
   # the mapping must come before the saved choice is used, or the model never wins.
@@ -429,8 +477,8 @@ for slot in A B; do
   [ "$n_short" -eq 0 ] && ok "grub-$lc.cfg holds every diagnostic for 10s or more" \
     || bad "grub-$lc.cfg has $n_short arm(s) pausing under 10s — unreadable on a handheld panel"
   n_sleep=$(grep -cE '^ *sleep 10$' "$cfg")
-  [ "$n_sleep" -eq 3 ] && ok "grub-$lc.cfg: all 3 diagnostic arms pause 10s" \
-    || bad "grub-$lc.cfg has $n_sleep 10s pauses, expected 3 (an arm lost its dwell, or gained one)"
+  [ "$n_sleep" -eq 5 ] && ok "grub-$lc.cfg: all 5 diagnostic arms pause 10s" \
+    || bad "grub-$lc.cfg has $n_sleep 10s pauses, expected 5 (an arm lost its dwell, or gained one)"
 
   if command -v grub-script-check >/dev/null 2>&1; then
     grub-script-check "$cfg" 2>"$T/gscerr" \
@@ -501,7 +549,7 @@ else
 fi
 
 # --- 7. the board bootargs left the device trees ------------------------------------------------
-# They live on the `linux` line now. They have to: the EFI stub OVERWRITES /chosen/bootargs with
+# They live in the BLS entries' `options` now. They have to: the EFI stub OVERWRITES /chosen/bootargs with
 # the loader's command line, so anything still in a dtsi is silently dropped.
 CASE="dtsi bootargs stripped"
 n_ba=0

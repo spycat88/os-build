@@ -79,13 +79,21 @@ else cp -a "$BASE"/. "$stage"/; fi
 # from-source overlay package with the 0.82.0 bump — but the mechanism remains; see issues #35
 # and #36 for the real guard (assert every file is package-owned or declared).
 
-# STAGE kernel-boot — retroforge kernel + dtbs + initramfs under /boot. These are what the stage-2 grub.cfg boots
-# (docs/archive/phase5.md): `linux ($root)/boot/vmlinuz.efi`, `initrd ($root)/boot/initramfs-retroforge.img`,
-# `devicetree ($root)/boot/dtbs/<dtb>.dtb`. The kernel is the EFI zboot image, which unpacks itself:
+# STAGE kernel-boot — retroforge kernel + dtbs + initramfs under /boot, and the BLS entries that name them
+# (/boot/loader/entries/<board>.conf): `linux /boot/vmlinuz.efi`, `initrd /boot/initramfs-retroforge.img`,
+# `devicetree /boot/dtbs/<dtb>.dtb`, read by the stage-2 grub.cfg's blscfg. The kernel is the EFI zboot image, which unpacks itself:
 # grubaa64.efi has no gzio filter, and does not need one for it (kernel/README.md).
 install -Dm0644 "$OUT/vmlinuz.efi" "$stage/boot/vmlinuz.efi"
 install -Dm0644 "$OUT/initramfs.cpio.zst" "$stage/boot/initramfs-retroforge.img"
 for dtb in "$OUT"/dtbs/*.dtb; do install -Dm0644 "$dtb" "$stage/boot/dtbs/$(basename "$dtb")"; done
+# The Boot Loader Specification entries that boot them, one per board (boot/gen-bls-entries.sh, made
+# by boot/grub.sh). The stage-2 grub.cfg builds its menu from this directory with blscfg, so a root
+# carries its own menu and an update or rollback can never pair a root with another build's entries.
+BLS_SRC="$OUT/boot/loader/entries"
+compgen -G "$BLS_SRC/*.conf" >/dev/null \
+  || { echo "no BLS entries in ${BLS_SRC#"$ROOT"/} (run boot/grub.sh)" >&2; exit 1; }
+install -dm0755 "$stage/boot/loader/entries"
+for e in "$BLS_SRC"/*.conf; do install -m0644 "$e" "$stage/boot/loader/entries/$(basename "$e")"; done
 
 # STAGE kernel-modules — loadable kernel modules under /lib/modules (from kernel/build.sh modules_install).
 # The =m drivers (e.g. handheld panels) live here; without them display won't probe.

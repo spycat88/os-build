@@ -19,7 +19,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INIT="$ROOT/image/initramfs/init"
 MKI="$ROOT/image/mkinitramfs.sh"
-GRUB="$ROOT/boot/gen-grub-cfg.sh"
+GRUB="$ROOT/boot/gen-bls-entries.sh"
 
 PASS=0; FAIL=0; CASE=""; SB=""
 ok()  { PASS=$((PASS+1)); printf '  ok   %s -- %s\n' "$CASE" "$1"; }

@@ -415,6 +415,11 @@ for f in usr/bin/rauc etc/rauc/keyring.pem etc/rauc/system.conf \
     bad "/$f is missing or empty — the A/B update path is not installable"
   fi
 done
+# The stage-2 menu is this root's BLS entries (blscfg): a root with none boots to an empty menu.
+if ! compgen -G "$STAGE/boot/loader/entries/*.conf" >/dev/null; then
+  rauc_ok=0
+  bad "/boot/loader/entries has no BLS entries — the stage-2 grub.cfg would have no menu"
+fi
 if [ -e "$STAGE/usr/lib/rauc/post-install.sh" ] && [ ! -x "$STAGE/usr/lib/rauc/post-install.sh" ]; then
   rauc_ok=0
   bad "/usr/lib/rauc/post-install.sh is not executable — RAUC would report a successful install of a slot that was never finished"

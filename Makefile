@@ -304,7 +304,7 @@ SPLASH_SRC   := apps/retroforge-splash/Makefile apps/retroforge-splash/src/retro
 # fails the build when it outgrows the render box), so a new board's conf has to re-run it.
 SPLASH_GEOM  := $(wildcard rootfs/overlay/usr/lib/retroforge/devices/*.conf)
 # GRUB (boot/grub.sh). Co-products in the same out/boot: grub-esp.efi (the ESP GRUB), grub-a.cfg,
-# grub-b.cfg, fonts/, grubenv (the pristine env block the ESP gets), grub-editenv (for RAUC on the
+# grub-b.cfg, loader/entries/ (the BLS entries the root carries), fonts/, grubenv (the pristine env block the ESP gets), grub-editenv (for RAUC on the
 # device) and steamcl-version (what an older root's update hook expects beside the ESP GRUB).
 GRUB         := $(OUT)/boot/grubaa64.efi
 SDCARD       := $(OUT)/images/sdcard.img.gz
@@ -357,8 +357,8 @@ ASSEMBLE_SRC += installer/shipped-files \
 
 # Kernel inputs: any change re-triggers the (full, from-scratch) kernel build. The unified
 # kernel globs every fragment/patch/dts, and bakes the firmware embed list.
-# There is no cmdline file to list: the common boot args live in boot/gen-grub-cfg.sh and land on
-# the `linux` line of the generated grub.cfg, so nothing in kernel/build.sh reads one.
+# There is no cmdline file to list: the common boot args live in boot/gen-bls-entries.sh and land in
+# the `options` of the BLS entries the root carries, so nothing in kernel/build.sh reads one.
 # kernel/build.sh IS here (added 2026-07-26): it is the recipe itself — it decides the config
 # merge, the firmware embed and the =m/=y assertions, so editing it changes the Image but make
 # could not see that. Editing it alone used to be a silent no-op that only showed up as a stale
@@ -844,7 +844,7 @@ $(MESA_X86_STAMP): $(MESA_X86_SRC)
 $(SPLASH_ASSET): $(IMAGE_DIR)/mksplash.sh $(IMAGE_DIR)/png2nds1.py $(IMAGE_DIR)/splash/logo.svg $(IMAGE_DIR)/splash/logo.png $(SPLASH_GEOM) | $(BUILD_STAMP)
 	$(INBUILD) $(IMAGE_DIR)/mksplash.sh
 
-# The ESP GRUB + the two per-slot grub.cfg files + grubenv. The patch set and the board catalog are
+# The ESP GRUB + the two per-slot grub.cfg files + the BLS entries + grubenv. The patch set and the board catalog are
 # prerequisites because both change the artifact: a new patch changes grubaa64.efi, and a new
 # board row changes the configs generated beside it. image/partition-table.txt is in there for
 # the same reason -- the configs address partitions by index out of that file.
@@ -855,7 +855,7 @@ $(SPLASH_ASSET): $(IMAGE_DIR)/mksplash.sh $(IMAGE_DIR)/png2nds1.py $(IMAGE_DIR)/
 # check each file by name and name this script in the error. Loud, and one recipe run rather than
 # four. Giving grubenv its own rule would mean either running boot/grub.sh twice or minting the
 # block outside it, which is the second writer that shipping it as an artifact exists to remove.
-$(GRUB): boot/grub.sh boot/gen-grub-cfg.sh boot/gen-esp-cfg.sh boot/grub.pin boot/boards.map \
+$(GRUB): boot/grub.sh boot/gen-grub-cfg.sh boot/gen-esp-cfg.sh boot/gen-bls-entries.sh boot/grub.pin boot/boards.map \
          $(IMAGE_DIR)/partition-table.txt $(wildcard boot/patches/grub/*.patch) | $(BUILD_STAMP)
 	$(INBUILD) boot/grub.sh
 

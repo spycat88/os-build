@@ -6,6 +6,7 @@
 #   out/boot/grub-esp.efi            \EFI\BOOT\bootaa64.efi, the slot picker embedded
 #   out/boot/grubaa64.efi            the same modules, no embedded config (stage 2)
 #   out/boot/grub-a.cfg, out/boot/grub-b.cfg
+#   out/boot/loader/entries/*.conf   the BLS entries, one per board, for the root's /boot/loader/entries
 #   out/boot/fonts/dejavu-mono.pf2
 #   out/boot/grubenv
 #   out/boot/grub-editenv            static aarch64, for RAUC's grub backend on the device
@@ -107,9 +108,15 @@ make -j"$(nproc)" AWK=gawk
 #   retroforge              retroforge_dt_model (the board OpenABL names) and retroforge_conf_get
 #                           (an older root's boot conf), plus retroforge_bootattempts, which only
 #                           older roots' stage-2 configs still call
+#   blsuki                  blscfg, which builds the stage-2 menu from the root's BLS entries
+#                           (/boot/loader/entries). Stock GRUB 2.14; embedded because nothing on the
+#                           efi partitions carries loadable modules, so without it the stage-2 menu
+#                           is empty.
+#   chain                   the stage-2 config's hand-over to grubaa64.efi when an older ESP GRUB
+#                           (no blsuki) is the one running it
 MODULES="boot linux part_gpt fat btrfs loadenv search search_fs_file \
 search_fs_uuid search_label chain reboot halt sleep test true echo read \
-configfile regexp probe normal minicmd gfxterm efi_gop font all_video retroforge"
+configfile regexp probe normal minicmd gfxterm efi_gop font all_video retroforge blsuki"
 
 echo "[grub] grub-mkimage"
 test -f grub-core/retroforge.mod || { echo "retroforge.mod was not built — is patch 0003 applied?" >&2; exit 1; }
@@ -220,6 +227,8 @@ file "$OUT/grub-editenv" | grep -q 'ARM aarch64.*statically linked' \
 # tests/test-stage2-grub.sh can produce and assert them on a bare host with no cross-build.
 "$ROOT/boot/gen-grub-cfg.sh" A "$OUT/grub-a.cfg"
 "$ROOT/boot/gen-grub-cfg.sh" B "$OUT/grub-b.cfg"
+# The BLS entries they read, from the same catalog. rootfs/assemble-rootfs.sh puts them in the root.
+"$ROOT/boot/gen-bls-entries.sh" "$OUT/loader/entries"
 
 echo "[grub] done -> $OUT"
 ls -l "$OUT" "$OUT/fonts"

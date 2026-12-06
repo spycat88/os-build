@@ -7,8 +7,13 @@
 # no toolchain, no cross-build, no network — so tests/test-stage2-grub.sh can generate and assert
 # the real artifact on a bare host. boot/grub.sh calls it twice after building grubaa64.efi.
 #
+# THE MENU IS NOT IN HERE. Each board's entry -- kernel, initramfs, DTB and command line -- is a Boot
+# Loader Specification entry in the slot's root (/boot/loader/entries/, boot/gen-bls-entries.sh), and
+# this config builds its menu from them with GRUB's blscfg. What stays here is what only GRUB can
+# work out at boot: where the partitions are, which board this is, and the console.
+#
 # Two input files, both of which are the single source of truth for what they carry:
-#   boot/boards.map              build-time board catalog (id / menu name / dtb / board bootargs)
+#   boot/boards.map              build-time board catalog (ids, for OpenABL's model map and rotation)
 #   image/partition-table.txt   partition ORDER and GPT labels
 #
 # THE ONE THING THIS FILE EXISTS TO GET RIGHT is telling GRUB where things are. The ESP GRUB
@@ -95,39 +100,9 @@ done
 # (boot/gen-esp-cfg.sh) keeps the slot state in it, so every retroforge ESP carries one.
 ESP_MARKER="/EFI/steamos/grubenv"
 
-# --- the common kernel command line -------------------------------------------------------------
-# Board-specific args come from boards.map; root=/retroforge.var=/retroforge.efi=/retroforge.slot= are
-# per-slot and added per menuentry. This replaces the old boot/cmdline file, which the android-bootimg backend
-# baked into the image header: with a UEFI chain the EFI stub OVERWRITES /chosen/bootargs with
-# GRUB's command line, so every argument has to be on the `linux` line or it is not applied.
-# loglevel=3 is NOT redundant with `quiet`, and the difference is visible on the panel: `quiet`
-# raises the console level to 4, which still prints KERN_ERR. drm/msm emits a steady run of
-# `*ERROR*` lines during DPU bring-up, and every one of them lands on top of the boot splash.
-# 3 keeps the genuinely fatal ones and drops the rest. Nothing is lost — the journal still has
-# them all, which is the only place anyone reads them on a board with no serial console.
-# cpuidle.governor=teo picks the TEO idle governor over menu, which would otherwise win on rating;
-# see the cpuidle block in kernel/kernel.config for why.
-# NOT audit=0. Kernel auditing is kept off by journald instead (usr/lib/systemd/journald.conf.d/
-# 10-retroforge-audit.conf): audit=0 never registers the audit netlink socket, so every record PAM,
-# sshd or dbus-broker sent made the kernel exec modprobe and wait for it.
-# cgroup_favordynmods=1: moving a process between cgroups otherwise waits out an RCU grace period,
-# 10-20 ms on the Air X with lazy RCU, and every login, scope and game launch moves one; with it the
-# move is ~free, for a slightly costlier fork and exit (2026-10-31).
-# fsck.repair=yes: systemd-fsck answers yes for /home and the ESP. In its default preen mode,
-# damage it will not fix alone fails the check, and /home (nofail) is then simply not mounted:
-# a session with no ROMs, saves or Steam, and nobody at a console to run fsck.
-BOOT_CMDLINE="quiet loglevel=3 video=efifb:off console=tty0 cgroup.memory=nokmem,nosocket nosoftlockup panic=5 cpuidle.governor=teo cgroup_favordynmods=1 fsck.repair=yes"
-
-# The installed system only, not the installer (which prints its failure log to tty1 and so needs
-# the console there): no fbdev emulation, so the kernel puts nothing on the panel itself and the boot
-# splash's modeset is the first. fbdev's own lit the panel black at ~1.2 s, and the splash's then had
-# to be a second, full one: msm reserves its colour blocks (DSPPs) only in a modeset, and the splash
-# sets the colour matrix gamescope later keeps, so that gamescope's first frame is not a modeset too.
-# Each was ~0.7 s of the panel off (Air X, 2026-11-01). With no fbdev there is no kernel console either,
-# which was already kept off tty1, the session's VT: bound there, it took the panel back the moment the
-# splash let go of DRM master.
-SESSION_CMDLINE="drm_kms_helper.fbdev_emulation=0"
-
+# --- the kernel command line and the menu entries -----------------------------------------------
+# Both live in the root now, as BLS entries (boot/gen-bls-entries.sh, /boot/loader/entries/). This
+# config only sets the GRUB variables their `options` name: rf_slot and the three partition specs.
 # --- board catalog ------------------------------------------------------------------------------
 declare -a pids=() pnames=() pdtbs=() pbootargs=()
 while IFS=$'\t' read -r id name dtb bootargs; do
@@ -197,19 +172,6 @@ for dts in "$DTS"/*.dts; do
   [ -n "$mname" ] || continue
   MODEL_MAP+="if [ \"\$abl_model\" = \"$mname\" ]; then set abl_board=$mid; fi"$'\n'
 done
-
-emit_entry() {  # <id> <name> <dtb> <board bootargs>
-  local eid=$1 ename=$2 edtb=$3 ebootargs=$4
-  cat <<EOF
-menuentry '${ename:-$eid}' --id $eid {
-  savedefault
-  linux (\$slotroot)/boot/vmlinuz.efi $BOOT_CMDLINE $SESSION_CMDLINE $ebootargs root=\$rootspec rootfstype=btrfs rootwait ro retroforge.var=\$varspec retroforge.efi=\$efispec retroforge.slot=$SLOT rauc.slot=$SLOT
-  initrd (\$slotroot)/boot/initramfs-retroforge.img
-  devicetree (\$slotroot)/boot/dtbs/${edtb}.dtb
-}
-
-EOF
-}
 
 {
 cat <<EOF
@@ -321,8 +283,8 @@ fi
 # survives a slot switch and an update.
 #
 # savedefault is NOT a GRUB builtin. grub-mkconfig emits it as a shell function in the config it
-# generates, and a config that calls it without defining it just prints "unknown command" per
-# menuentry and saves nothing.
+# generates, and blscfg's entries call it (blsuki_save_default, below) without defining it: undefined,
+# it prints "unknown command" per entry and saves nothing.
 load_env -f (\$esp)/EFI/steamos/grubenv saved_entry
 function savedefault {
   saved_entry="\${chosen}"
@@ -384,35 +346,47 @@ terminal_output gfxterm
 
 # Tries are counted by the ESP GRUB in the grubenv before it hands over to this config.
 
+# --- the menu: this root's BLS entries ------------------------------------------------------------
+# One Boot Loader Specification entry per board, in the root at /boot/loader/entries/<board-id>.conf
+# (boot/gen-bls-entries.sh), read by GRUB's blscfg (the blsuki module, embedded by boot/grub.sh). The
+# root carries its own menu, so the entries always match the kernel, initramfs and DTBs beside them.
+#
+# The entries' 'options' lines name these variables and blscfg expands them when it builds the menu, so
+# they must all be set before it runs. One root image serves both slots, which is why the slot letter
+# is a variable there and a literal here.
+set rf_slot=$SLOT
+# Every entry calls savedefault first, so a board picked from the menu is remembered (the function
+# above writes \${chosen}, the entry id: the board id, as before).
+set blsuki_save_default=1
+# The entries' paths are relative to the root's filesystem, and blscfg leaves them as they are, so
+# they resolve against \$root when an entry runs. Keep this slot's efi partition for the fallback below.
+set efiroot="\$root"
+if [ -d (\$slotroot)/boot/loader/entries ]; then
+  true
+else
+  echo "retroforge: slot $SLOT's root has no /boot/loader/entries — there is nothing to boot."
+  sleep 10
+fi
+set root="\$slotroot"
+if blscfg --path (\$slotroot)/boot/loader/entries; then
+  true
+else
+  # An ESP GRUB older than this config has no blscfg: a downgrade replaced it, and this slot is
+  # being rolled back to. grubaa64.efi on this efi partition is this config's own build and has it,
+  # so hand over to that once; it reads this same file as its own config. Only the ESP GRUB (started
+  # from \\EFI\\BOOT) may do this, so a blscfg failure inside grubaa64.efi cannot loop.
+  set root="\$efiroot"
+  if regexp '/[Ee][Ff][Ii]/[Bb][Oo][Oo][Tt]\$' "\$cmdpath"; then
+    echo "retroforge: this GRUB cannot read BLS entries — handing over to slot $SLOT's own GRUB"
+    chainloader (\$efiroot)/EFI/steamos/grubaa64.efi
+    boot
+  fi
+  echo "retroforge: blscfg failed — slot $SLOT has no boot menu."
+  sleep 10
+fi
+
 EOF
 
-# Filename-derived entries: any board .dts with no catalog row. The RP6's top-dpad variant is a
-# hardware revision with its own DTB but the same board otherwise, so it inherits its parent's
-# bootargs by stripping the suffix, and its entry follows its parent's in the menu (the catalog
-# is sorted by device id, which is the menu order). Anything else is a catalog gap and fails the
-# build rather than shipping a board nobody can select.
-declare -a dbases=() dparents=()
-for dts in "$DTS"/*.dts; do
-  base="$(basename "$dts" .dts)"
-  printf '%s\n' "${pdtbs[@]}" | grep -qx "$base" && continue
-  parent="${base%-top-dpad}"
-  printf '%s\n' "${pdtbs[@]}" | grep -qx "$parent" || {
-    echo "no catalog row for DTB $base and no parent to derive from — add it to boot/boards.map" >&2
-    exit 1
-  }
-  dbases+=( "$base" ); dparents+=( "$parent" )
-done
-
-for i in "${!pids[@]}"; do
-  emit_entry "${pids[$i]}" "${pnames[$i]}" "${pdtbs[$i]}" "${pbootargs[$i]}"
-  for j in "${!dbases[@]}"; do
-    [ "${dparents[$j]}" = "${pdtbs[$i]}" ] || continue
-    base="${dbases[$j]}"
-    derived_name="$(sed -n 's/^[[:space:]]*model = "\(.*\)";/\1/p' "$DTS/$base.dts" | head -1)"
-    [ -n "$derived_name" ] || derived_name="${pnames[$i]} (${base#*-})"
-    emit_entry "$base" "$derived_name" "$base" "${pbootargs[$i]}"
-  done
-done
 } > "$OUTFILE"
 
-echo "  ok   grub.cfg ($SLOT) -> ${OUTFILE#"$ROOT"/}  ($(grep -c '^menuentry ' "$OUTFILE") entries, root=$L_ROOT)"
+echo "  ok   grub.cfg ($SLOT) -> ${OUTFILE#"$ROOT"/}  (BLS menu from /boot/loader/entries, root=$L_ROOT)"

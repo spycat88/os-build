@@ -4,10 +4,11 @@ The UEFI boot chain:
 
 ```
 ABL (OpenABL)  →  the ESP GRUB (\EFI\BOOT\bootaa64.efi)  →  stage-2 grub.cfg (the slot's efi-A/B)  →  kernel in the slot root
-                  picks the SLOT from RAUC's state in        picks the BOARD (OpenABL's Device
-                  \EFI\steamos\grubenv, counts its tries     model, else the saved choice, else
-                                                             a menu), loads vmlinuz.efi + initramfs +
-                                                             that board's DTB from the slot root
+                  picks the SLOT from RAUC's state in        builds its menu from the slot root's
+                  \EFI\steamos\grubenv, counts its tries     BLS entries (/boot/loader/entries)
+                                                             with blscfg, picks the BOARD (OpenABL's
+                                                             Device model, else the saved choice,
+                                                             else the menu) and boots that entry
 ```
 
 Two choices, made in two places. Which **slot** boots is RAUC's state (`bootloader=grub`:
@@ -20,9 +21,10 @@ asked once and saved.
 |---|---|
 | `grub.pin` | Pinned source: the **GNU GRUB 2.14 release tarball** from ftp.gnu.org. |
 | `patches/grub/` | Our delta on it: framebuffer rotation, the `retroforge` module, and the `Makefile.core.def` stanza that builds it. Applied lexically, like `kernel/patches/`. |
-| `grub.sh` | Cross-build → `out/boot/{grub-esp.efi, grubaa64.efi, grub-a.cfg, grub-b.cfg, fonts/, grubenv, grub-editenv, steamcl-version}`. |
+| `grub.sh` | Cross-build → `out/boot/{grub-esp.efi, grubaa64.efi, grub-a.cfg, grub-b.cfg, loader/entries/, fonts/, grubenv, grub-editenv, steamcl-version}`. |
 | `gen-esp-cfg.sh <out>` | Generate the slot picker embedded in `grub-esp.efi`. No toolchain. |
-| `gen-grub-cfg.sh <A\|B> <out>` | Generate one slot's stage-2 `grub.cfg`. No toolchain — `tests/test-stage2-grub.sh` runs both generators directly. |
+| `gen-grub-cfg.sh <A\|B> <out>` | Generate one slot's stage-2 `grub.cfg`. No toolchain — `tests/test-stage2-grub.sh` runs the generators directly. |
+| `gen-bls-entries.sh <dir>` | Generate the Boot Loader Specification entries, one `<board-id>.conf` per board, that the root carries in `/boot/loader/entries`. No toolchain. |
 | `boards.map` | Build-time board catalog: `id⇥name⇥dtb⇥bootargs`. Cross-checked against the runtime device profiles by that test. |
 | `esp-dtbs.sh <out> <dtb>...` | The DTBs the ESP carries in `\dtbs\qcom` for OpenABL's Device model list (see below). |
 
@@ -52,6 +54,37 @@ a slot by writing `\SteamOS\conf\<slot>.conf`; the ESP GRUB follows a change the
 write those files, so once no older root is left this never fires. The post-install hook refuses
 to install a root without `grub-esp.efi`: going back past the switch is a reflash.
 
+## The menu: BLS entries
+
+The stage-2 `grub.cfg` has no menu entries of its own. Each board is a Boot Loader Specification
+Type #1 entry in the slot's root, `/boot/loader/entries/<board-id>.conf`:
+
+```
+title      AYANEO Pocket S2
+linux      /boot/vmlinuz.efi
+initrd     /boot/initramfs-retroforge.img
+devicetree /boot/dtbs/sm8650-ayaneo-ps2.dtb
+options    quiet ... root=$rootspec ... retroforge.slot=$rf_slot rauc.slot=$rf_slot
+```
+
+and the stage-2 config turns them into its menu with GRUB's own `blscfg` (upstream's `blsuki`
+module, new in 2.14, embedded in both GRUB images). It points `$root` at the slot root first, since
+the entries' paths are relative to that filesystem.
+
+- **The entries ship in the root**, so they always describe the kernel, initramfs and DTBs beside
+  them: RAUC writes the root verbatim, and a rollback boots the old root's own entries.
+- **Nothing in an entry is slot-specific**, because one root image serves both slots. The slot and
+  the partition specs are GRUB variables in `options` (`$rf_slot`, `$rootspec`, `$varspec`,
+  `$efispec`), which the per-slot config sets and `blscfg` expands when it builds the menu.
+- **The file name is the menu entry id**, so the ids are the `boards.map` ids — the values the
+  grubenv's `saved_entry` already holds. A saved board survives the switch, and
+  `blsuki_save_default` makes every entry call the config's `savedefault`.
+- **Menu order** is `blscfg`'s: by file name, newest-version first, so the first-boot board menu
+  lists the ids in reverse order.
+- **An ESP GRUB without `blscfg`** (one a downgrade put back, then a rollback to this slot) makes
+  `blscfg` fail; the config then chainloads the slot's own `grubaa64.efi`, which has it and reads
+  the same config. Only a config started from `\EFI\BOOT` does that, so it cannot loop.
+
 ## The board, and OpenABL's Device model
 
 OpenABL installs the DTB of its Device model setting, read from the boot drive, before it starts
@@ -71,16 +104,17 @@ included. To change the board, set OpenABL's Device model.
 ## The kernel command line
 
 There is no `boot/cmdline` any more. The EFI stub **overwrites** `/chosen/bootargs` with the
-loader's command line, so every argument has to be on the `linux` line or it is silently dropped —
-which is why the board args moved out of the DTS `/chosen/bootargs` too. They come together in
-`gen-grub-cfg.sh`:
+loader's command line, so every argument has to be in the entry's `options` or it is silently
+dropped — which is why the board args moved out of the DTS `/chosen/bootargs` too. They come
+together in `gen-bls-entries.sh`, with the per-slot parts filled in at boot by `gen-grub-cfg.sh`'s
+variables:
 
 | Part | Source |
 |---|---|
-| common args | `BOOT_CMDLINE` in `gen-grub-cfg.sh` |
+| common args | `BOOT_CMDLINE` in `gen-bls-entries.sh` |
 | board args | the fourth column of `boards.map` |
 | `root=` `retroforge.var=` `retroforge.efi=` | per slot, as `PARTUUID=` read out of the GPT at boot with `probe --part-uuid`; `PARTLABEL=` from `image/partition-table.txt` is the announced fallback |
-| `retroforge.slot=` `rauc.slot=` | per slot, stated outright — a PARTUUID carries no slot letter, and RAUC finds the booted slot from `rauc.slot=` |
+| `retroforge.slot=` `rauc.slot=` | per slot, from `$rf_slot`, which each slot's config sets outright — a PARTUUID carries no slot letter, and RAUC finds the booted slot from `rauc.slot=` |
 
 The specs are `PARTUUID=` because every retroforge medium carries the same eight GPT names: with a
 card inserted on a device installed to internal storage, `PARTLABEL=` resolves to whichever disk
