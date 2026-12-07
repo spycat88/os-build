@@ -197,6 +197,8 @@ func _ready() -> void:
 	if not _screensaver.attach(screensaver_line.get_parent() if screensaver_line else null,
 			screensaver_line.get_index() + 1 if screensaver_line else -1):
 		logger.warn("OGUI general settings layout not found; no Screensaver rows (it runs with the stored settings)")
+	if not _layout.fix_theme_focus():
+		logger.warn("OGUI general settings layout not found; theme buttons keep OGUI's Up")
 	_time_zone = load(plugin_base.path_join("time_zone_settings.gd")).new().setup(get_tree())
 	if not _time_zone.attach():
 		logger.warn("no tzdata, or OGUI general settings layout not found; no Time zone row")

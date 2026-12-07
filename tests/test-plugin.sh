@@ -3034,7 +3034,8 @@ GD
     # The Settings menu's layout (settings_layout.gd, 2026-12-01) in OGUI's own settings_menu.tscn, set
     # up as plugin.gd does: the tabs in three groups with Games and Developer pages of ours; Pause game
     # in menus and Fast cores only on Games, Game crash dumps on Developer; Display as Screen,
-    # Screensaver, Effects, with OGUI's Animated Effects moved there from General.
+    # Screensaver, Effects, with OGUI's Animated Effects moved there from General; the theme buttons'
+    # Up reaching the rows above them (OGUI 0.47.0 pointed it at a node that no longer exists).
     CASE="settings-layout"
     mkdir -p "$T/layout/home"
     cat >"$OGUI_PROJECT/retroforge_layout_test.gd" <<'GD'
@@ -3087,6 +3088,7 @@ func run() -> void:
 	var line: Node = layout.arrange_display()
 	var saver = load(P + "screensaver.gd").new().setup(self, P)
 	check("the screensaver's rows go to Display", saver.attach(line.get_parent(), line.get_index() + 1), true)
+	check("the theme buttons' Up is fixed", layout.fix_theme_focus(), true)
 	check("the tabs are put in order", layout.order_tabs(), true)
 
 	var buttons: Node = menu.find_child("GeneralButton", true, false).get_parent()
@@ -3162,6 +3164,14 @@ func run() -> void:
 				if n == null or not gs.is_ancestor_of(n):
 					astray.append("%s -> %s" % [c.name, p])
 	check("General: Up and Down from every row stay on General", astray, [])
+	var themes: Node = menu.find_child("ThemeButtonContainer", true, false)
+	var first: Control = null
+	for c in themes.get_children():
+		if c is Control:
+			first = c
+			break
+	var up: Node = first.get_node_or_null(first.focus_neighbor_top)
+	check("Up from the first theme button leaves the themes", up != null and not themes.is_ancestor_of(up), true)
 	layout.detach()
 	check("detach puts Animated Effects back in General", general.get_node_or_null("AnimatedEffectsToggle") != null, true)
 	quit(failed)

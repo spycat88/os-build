@@ -107,6 +107,20 @@ func arrange_display() -> Node:
 	return line
 
 
+## OGUI 0.47.0's theme buttons point Up at "../../VBoxContainer/FocusGroup", the box's name before
+## it became UpdateSection, so Up found nothing and stayed on the themes. Point it at the real one.
+func fix_theme_focus() -> bool:
+	var menu: Node = tree.root.find_child("GeneralSettings", true, false)
+	var rows: Node = GeneralBox.find(menu)
+	var above: Node = rows.get_node_or_null("FocusGroup") if rows else null
+	var themes: Node = menu.get_node_or_null("MarginContainer/VBoxContainer/ThemeButtonContainer/FocusGroup") if menu else null
+	if not (above and themes):
+		return false
+	themes.focus_neighbor_top = above
+	themes.recalculate_focus()
+	return true
+
+
 ## A moved node keeps its old get_path() in Godot 4.7.1 (reparent() or remove and add alike), and the
 ## FocusGroups link rows by path: Up from Blur went to where Animated Effects used to be. A rename
 ## makes Godot drop the cached path; the node keeps its name.
