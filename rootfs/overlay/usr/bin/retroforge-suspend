@@ -95,6 +95,17 @@ find_power_dev() {
   return 1
 }
 
+# Echo the first /dev/input/event* that reports SW_LID (bit 0 of its switch capability mask: a hall
+# sensor on a clamshell); non-zero if none.
+find_lid_dev() {
+  for d in /dev/input/event*; do
+    [ -e "$d" ] || continue
+    sw=$(cat "/sys/class/input/${d##*/}/device/capabilities/sw" 2>/dev/null) || continue
+    case "${sw##* }" in *[13579bdfBDF]) echo "$d"; return 0 ;; esac
+  done
+  return 1
+}
+
 # $1 = 1 (blank) | 0 (unblank) — via gamescope's own KMS modeset. RETURNS NON-ZERO when gamescope
 # could not be reached, which is the signal for the bl_power fallback below. It used to return 0 for
 # a missing gamescopectl, i.e. "nothing to do" — but there IS something to do, and reporting success
@@ -232,11 +243,15 @@ do_suspend() {
   log "suspended"
 }
 
-# Block until the power key wakes us. The key is grabbed EXCLUSIVELY (EVIOCGRAB via libinput --grab)
+# Block until the power key (or opening the lid, on a board with a lid switch) wakes us. The key is grabbed EXCLUSIVELY (EVIOCGRAB via libinput --grab)
 # so the wake press does NOT also reach the (un-frozen) retroforge-powerbuttond forwarder and bounce us
 # straight back into suspend on thaw. A short debounce ignores the tail of the press that got us here.
-li=""
-wake_cleanup() { [ -n "$li" ] && kill "$li" 2>/dev/null; li=""; rm -f "$FIFO"; }
+li=""; lli=""
+wake_cleanup() {
+  [ -n "$li" ] && kill "$li" 2>/dev/null; li=""
+  [ -n "$lli" ] && kill "$lli" 2>/dev/null; lli=""
+  rm -f "$FIFO"
+}
 wait_for_wake() {
   command -v libinput >/dev/null 2>&1 || { log "libinput missing; cannot arm wake — resuming"; return 0; }
   rm -f "$FIFO"; mkfifo "$FIFO" 2>/dev/null || true
@@ -249,12 +264,22 @@ wait_for_wake() {
     libinput debug-events --grab > "$FIFO" 2>/dev/null &
   fi
   li=$!
+  # The lid is watched, not grabbed: retroforge-powerbuttond acts only on a close, so the opening
+  # that wakes us cannot bounce us back into suspend.
+  ldev=$(find_lid_dev || true)
+  if [ -n "$ldev" ] && [ "$ldev" != "$pdev" ]; then
+    log "lid open on $ldev also wakes"
+    libinput debug-events --device "$ldev" > "$FIFO" 2>/dev/null &
+    lli=$!
+  fi
   t0=$(now_ms)
   while IFS= read -r line; do
     case "$line" in
       *"$RETROFORGE_WAKE_KEY"*pressed*)
         [ $(( $(now_ms) - t0 )) -lt "$RETROFORGE_WAKE_DEBOUNCE_MS" ] && continue
         log "wake ($RETROFORGE_WAKE_KEY)"; break ;;
+      *SWITCH_TOGGLE*"switch lid state 0"*)
+        log "wake (lid opened)"; break ;;
     esac
   done < "$FIFO"
   wake_cleanup   # release the grab so the key works again once awake
