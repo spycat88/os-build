@@ -69,6 +69,12 @@ if [ -n "$local_pb" ]; then
   for f in "$DIR"/*.install; do
     [ -f "$f" ] && inputs+=("$f")
   done
+  # Its other local sources (source.pin local_sources), staged beside it the same way, in declared
+  # order. A package without any adds nothing and keeps its digest.
+  for f in $(pin_field "$PIN" local_sources); do
+    [ -f "$DIR/$f" ] || { echo "$name: missing local source $DIR/$f (declared in $PIN)" >&2; exit 1; }
+    inputs+=("$DIR/$f")
+  done
 fi
 
 # The BUILDER is an input too, and the one the file list above cannot see: it is the compiler, the

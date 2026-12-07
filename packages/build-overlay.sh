@@ -257,6 +257,12 @@ for pin in "${PINS[@]}"; do
     for f in "$pdir"/*.install; do
       [ -f "$f" ] && cp "$f" "$bd/"
     done
+    # Its own files that are not patches (source.pin local_sources, e.g. an image), which the
+    # PKGBUILD names as local sources and checks in prepare(). Hashed by inputhash.sh.
+    for f in $(pin_field "$pin" local_sources); do
+      [ -f "$pdir/$f" ] || { echo "[overlay] $name: missing local source $pdir/$f" >&2; exit 1; }
+      cp "$pdir/$f" "$bd/"
+    done
   else
     : "${repo:?$pin: missing pkgbuild_repo}"
     : "${path:?$pin: missing pkgbuild_path}"; : "${ref:?$pin: missing pkgbuild_ref}"
