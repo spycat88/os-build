@@ -1,0 +1,817 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 18:30:00 +0000
+Subject: [PATCH] feat(theme): RetroForge's theme, from retroforge.org's palette,
+ the default
+
+A fifth theme, RetroForge, next to OpenGamepadUI's four (Dracula, Dark
+Soul, Water Vapor, Mountain): card_ui-retroforge.tres and its styles in
+assets/styles/retroforge/, retroforge.org's colors, background #10161d,
+panels #141c25 / #18212b, bars #0b1016, steel #2c3e50 / #4a657b /
+#9fbbc6 for lines and secondary text, #eef3f6 text, and gold #e2c88e as
+the accent (focus outlines, slider fills, toggles on, progress, the
+selected tab). The focused button's highlight is a deep brass gradient,
+#7a6540 to #5c4a2a: ten components draw white text and icons over it,
+and white on the gold was 1.5:1 (Pocket FIT); it is 5.0:1 and up on
+this. Status colors are muted to sit with them.
+
+It is the default: card_ui and overlay mode load it when general/theme
+is unset (Dark Soul until now), as do the ChimeraOS and Manjaro
+platforms' defaults. Settings > General gets a RetroForge button first
+in the Theme row, where the focus starts; the other themes and the
+user://themes buttons stay, and a theme picked there is kept as before.
+
+The theme defines every key the old ones did (Text from dracula.tres
+included) but OptionButton's and PopupMenu's, which keep Godot's own as
+they did under Dark Soul. The scenes that loaded dracula.tres or
+card_ui-dracula.tres directly (button, poster, notification container,
+on-screen keyboard, network page, overlay mode) load it instead, as
+they did whatever theme was picked. The selected tab's underline gets a
+gold line of its own (TabSeparator): with the steel of every other
+separator it barely showed. Labels are #eef3f6 too.
+---
+ assets/styles/retroforge/background.tres           |   4 +
+ assets/styles/retroforge/button_menu_panel.tres    |  16 +++
+ assets/styles/retroforge/button_panel.tres         |  11 ++
+ .../styles/retroforge/context_bar_menu_panel.tres  |  16 +++
+ assets/styles/retroforge/current.tres              |   8 ++
+ assets/styles/retroforge/disabled.tres             |   8 ++
+ .../styles/retroforge/expandable_card_panel.tres   |   8 ++
+ .../retroforge/game_launch_buttons_panel.tres      |  16 +++
+ assets/styles/retroforge/grabber.tres              |   8 ++
+ assets/styles/retroforge/grabber_highlight.tres    |   8 ++
+ assets/styles/retroforge/grabber_pressed.tres      |   8 ++
+ assets/styles/retroforge/highlight.tres            |   9 ++
+ assets/styles/retroforge/inside_panel.tres         |   8 ++
+ assets/styles/retroforge/light_panel.tres          |   4 +
+ assets/styles/retroforge/main_menu_panel.tres      |   9 ++
+ assets/styles/retroforge/notification_panel.tres   |  16 +++
+ assets/styles/retroforge/panel_focus.tres          |  13 +++
+ .../styles/retroforge/plugin_store_card_panel.tres |   8 ++
+ assets/styles/retroforge/power_menu_panel.tres     |  16 +++
+ assets/styles/retroforge/progress_bar.tres         |   8 ++
+ assets/styles/retroforge/quick_bar_panel.tres      |  14 +++
+ assets/styles/retroforge/rounded_panel.tres        |  11 ++
+ .../styles/retroforge/search_bar_menu_panel.tres   |  16 +++
+ assets/styles/retroforge/separator.tres            |   4 +
+ assets/styles/retroforge/settings_menu_panel.tres  |   8 ++
+ assets/styles/retroforge/tab_separator.tres        |   5 +
+ assets/styles/retroforge/text_panel.tres           |   4 +
+ assets/styles/retroforge/vseparator.tres           |   5 +
+ assets/themes/card_ui-retroforge.tres              | 112 +++++++++++++++++++++
+ core/platform/os/chimeraos.gd                      |   4 +-
+ core/platform/os/manjaro.gd                        |   4 +-
+ core/ui/card_ui/card_ui.gd                         |   4 +-
+ core/ui/card_ui/ootbe/network_select.tscn          |   2 +-
+ .../ui/card_ui/settings/general_settings_menu.tscn |  15 ++-
+ .../card_ui_overlay_mode/card_ui_overlay_mode.gd   |   4 +-
+ .../card_ui_overlay_mode/card_ui_overlay_mode.tscn |   2 +-
+ core/ui/common/osk/on_screen_keyboard.tscn         |   2 +-
+ core/ui/components/button.tscn                     |   2 +-
+ core/ui/components/notification_container.tscn     |   2 +-
+ core/ui/components/poster.tscn                     |   2 +-
+ core/ui/components/tab_label.tscn                  |   1 +
+ 41 files changed, 409 insertions(+), 16 deletions(-)
+
+diff --git a/assets/styles/retroforge/background.tres b/assets/styles/retroforge/background.tres
+new file mode 100644
+index 0000000..4e3761c
+--- /dev/null
++++ b/assets/styles/retroforge/background.tres
+@@ -0,0 +1,4 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://dak0o2fkwh0t2"]
++
++[resource]
++bg_color = Color(0.0627451, 0.0862745, 0.113725, 1)
+diff --git a/assets/styles/retroforge/button_menu_panel.tres b/assets/styles/retroforge/button_menu_panel.tres
+new file mode 100644
+index 0000000..95c6af5
+--- /dev/null
++++ b/assets/styles/retroforge/button_menu_panel.tres
+@@ -0,0 +1,16 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://bnu7gt5sxwe1a"]
++
++[resource]
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 8
++shadow_offset = Vector2(0, 4)
+diff --git a/assets/styles/retroforge/button_panel.tres b/assets/styles/retroforge/button_panel.tres
+new file mode 100644
+index 0000000..062518b
+--- /dev/null
++++ b/assets/styles/retroforge/button_panel.tres
+@@ -0,0 +1,11 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://23xjj157q1go"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
++corner_radius_top_left = 10
++corner_radius_top_right = 10
++corner_radius_bottom_right = 10
++corner_radius_bottom_left = 10
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 3
++shadow_offset = Vector2(0, 2)
+diff --git a/assets/styles/retroforge/context_bar_menu_panel.tres b/assets/styles/retroforge/context_bar_menu_panel.tres
+new file mode 100644
+index 0000000..1169f36
+--- /dev/null
++++ b/assets/styles/retroforge/context_bar_menu_panel.tres
+@@ -0,0 +1,16 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://cbnyg4et03hkq"]
++
++[resource]
++bg_color = Color(0.0431373, 0.0627451, 0.0862745, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 6
++shadow_offset = Vector2(0, 3)
+diff --git a/assets/styles/retroforge/current.tres b/assets/styles/retroforge/current.tres
+new file mode 100644
+index 0000000..b67532b
+--- /dev/null
++++ b/assets/styles/retroforge/current.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://3qqyr07br3cq"]
++
++[resource]
++bg_color = Color(0.172549, 0.243137, 0.313725, 1)
++corner_radius_top_left = 8
++corner_radius_top_right = 8
++corner_radius_bottom_right = 8
++corner_radius_bottom_left = 8
+diff --git a/assets/styles/retroforge/disabled.tres b/assets/styles/retroforge/disabled.tres
+new file mode 100644
+index 0000000..0196971
+--- /dev/null
++++ b/assets/styles/retroforge/disabled.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://biv0r6lj0tdho"]
++
++[resource]
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
++corner_radius_top_left = 8
++corner_radius_top_right = 8
++corner_radius_bottom_right = 8
++corner_radius_bottom_left = 8
+diff --git a/assets/styles/retroforge/expandable_card_panel.tres b/assets/styles/retroforge/expandable_card_panel.tres
+new file mode 100644
+index 0000000..94d2d92
+--- /dev/null
++++ b/assets/styles/retroforge/expandable_card_panel.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://c3r4u440nan1"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
+diff --git a/assets/styles/retroforge/game_launch_buttons_panel.tres b/assets/styles/retroforge/game_launch_buttons_panel.tres
+new file mode 100644
+index 0000000..ff2bf9e
+--- /dev/null
++++ b/assets/styles/retroforge/game_launch_buttons_panel.tres
+@@ -0,0 +1,16 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://clvlu4wmpamg2"]
++
++[resource]
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 8
++shadow_offset = Vector2(0, 4)
+diff --git a/assets/styles/retroforge/grabber.tres b/assets/styles/retroforge/grabber.tres
+new file mode 100644
+index 0000000..6c70cf5
+--- /dev/null
++++ b/assets/styles/retroforge/grabber.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://s7aoelmvxeta"]
++
++[resource]
++bg_color = Color(0.290196, 0.396078, 0.482353, 1)
++corner_radius_top_left = 10
++corner_radius_top_right = 10
++corner_radius_bottom_right = 10
++corner_radius_bottom_left = 10
+diff --git a/assets/styles/retroforge/grabber_highlight.tres b/assets/styles/retroforge/grabber_highlight.tres
+new file mode 100644
+index 0000000..82bee94
+--- /dev/null
++++ b/assets/styles/retroforge/grabber_highlight.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://c00ahd2mh60u3"]
++
++[resource]
++bg_color = Color(0.623529, 0.733333, 0.776471, 1)
++corner_radius_top_left = 10
++corner_radius_top_right = 10
++corner_radius_bottom_right = 10
++corner_radius_bottom_left = 10
+diff --git a/assets/styles/retroforge/grabber_pressed.tres b/assets/styles/retroforge/grabber_pressed.tres
+new file mode 100644
+index 0000000..3821fa4
+--- /dev/null
++++ b/assets/styles/retroforge/grabber_pressed.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://tjkdr7h0k64u"]
++
++[resource]
++bg_color = Color(0.886275, 0.784314, 0.556863, 1)
++corner_radius_top_left = 10
++corner_radius_top_right = 10
++corner_radius_bottom_right = 10
++corner_radius_bottom_left = 10
+diff --git a/assets/styles/retroforge/highlight.tres b/assets/styles/retroforge/highlight.tres
+new file mode 100644
+index 0000000..419a510
+--- /dev/null
++++ b/assets/styles/retroforge/highlight.tres
+@@ -0,0 +1,9 @@
++[gd_resource type="GradientTexture2D" format=3 uid="uid://c442j4xo8hwic"]
++
++[sub_resource type="Gradient" id="Gradient_rf"]
++colors = PackedColorArray(0.478431, 0.396078, 0.25098, 1, 0.360784, 0.290196, 0.164706, 1)
++
++[resource]
++gradient = SubResource("Gradient_rf")
++fill_from = Vector2(0.25, 0.25)
++fill_to = Vector2(0.75, 0.75)
+diff --git a/assets/styles/retroforge/inside_panel.tres b/assets/styles/retroforge/inside_panel.tres
+new file mode 100644
+index 0000000..9507523
+--- /dev/null
++++ b/assets/styles/retroforge/inside_panel.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://bd2yhbx2ouj4p"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
++corner_radius_top_left = 10
++corner_radius_top_right = 10
++corner_radius_bottom_right = 10
++corner_radius_bottom_left = 10
+diff --git a/assets/styles/retroforge/light_panel.tres b/assets/styles/retroforge/light_panel.tres
+new file mode 100644
+index 0000000..d1c840d
+--- /dev/null
++++ b/assets/styles/retroforge/light_panel.tres
+@@ -0,0 +1,4 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://tj03tyvl6uyo"]
++
++[resource]
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
+diff --git a/assets/styles/retroforge/main_menu_panel.tres b/assets/styles/retroforge/main_menu_panel.tres
+new file mode 100644
+index 0000000..d9da90d
+--- /dev/null
++++ b/assets/styles/retroforge/main_menu_panel.tres
+@@ -0,0 +1,9 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://cpi8ucb3u75er"]
++
++[resource]
++bg_color = Color(0.0431373, 0.0627451, 0.0862745, 1)
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 8
++shadow_offset = Vector2(2, 0)
+diff --git a/assets/styles/retroforge/notification_panel.tres b/assets/styles/retroforge/notification_panel.tres
+new file mode 100644
+index 0000000..fc8952c
+--- /dev/null
++++ b/assets/styles/retroforge/notification_panel.tres
+@@ -0,0 +1,16 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://cn8ikxgw2ddst"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 10
++shadow_offset = Vector2(0, 4)
+diff --git a/assets/styles/retroforge/panel_focus.tres b/assets/styles/retroforge/panel_focus.tres
+new file mode 100644
+index 0000000..5317ee4
+--- /dev/null
++++ b/assets/styles/retroforge/panel_focus.tres
+@@ -0,0 +1,13 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://0ajt5iafmmgs"]
++
++[resource]
++bg_color = Color(0.113725, 0.164706, 0.219608, 1)
++corner_radius_top_left = 8
++corner_radius_top_right = 8
++corner_radius_bottom_right = 8
++corner_radius_bottom_left = 8
++border_width_left = 2
++border_width_top = 2
++border_width_right = 2
++border_width_bottom = 2
++border_color = Color(0.886275, 0.784314, 0.556863, 1)
+diff --git a/assets/styles/retroforge/plugin_store_card_panel.tres b/assets/styles/retroforge/plugin_store_card_panel.tres
+new file mode 100644
+index 0000000..7a19416
+--- /dev/null
++++ b/assets/styles/retroforge/plugin_store_card_panel.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://bbaw530mc5eje"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
+diff --git a/assets/styles/retroforge/power_menu_panel.tres b/assets/styles/retroforge/power_menu_panel.tres
+new file mode 100644
+index 0000000..f7ebdc6
+--- /dev/null
++++ b/assets/styles/retroforge/power_menu_panel.tres
+@@ -0,0 +1,16 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://5h0kgbrwx3p3"]
++
++[resource]
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 10
++shadow_offset = Vector2(0, 4)
+diff --git a/assets/styles/retroforge/progress_bar.tres b/assets/styles/retroforge/progress_bar.tres
+new file mode 100644
+index 0000000..375b0a1
+--- /dev/null
++++ b/assets/styles/retroforge/progress_bar.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://d0nmdt8iege8b"]
++
++[resource]
++bg_color = Color(0.886275, 0.784314, 0.556863, 1)
++corner_radius_top_left = 10
++corner_radius_top_right = 10
++corner_radius_bottom_right = 10
++corner_radius_bottom_left = 10
+diff --git a/assets/styles/retroforge/quick_bar_panel.tres b/assets/styles/retroforge/quick_bar_panel.tres
+new file mode 100644
+index 0000000..6e96999
+--- /dev/null
++++ b/assets/styles/retroforge/quick_bar_panel.tres
+@@ -0,0 +1,14 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://bw0ok1mp1r6y1"]
++
++[resource]
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
++corner_radius_top_left = 12
++corner_radius_bottom_left = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 16
++shadow_offset = Vector2(-6, 0)
+diff --git a/assets/styles/retroforge/rounded_panel.tres b/assets/styles/retroforge/rounded_panel.tres
+new file mode 100644
+index 0000000..f5b0f98
+--- /dev/null
++++ b/assets/styles/retroforge/rounded_panel.tres
+@@ -0,0 +1,11 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://brhp3s5s7od7s"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
++corner_radius_top_left = 8
++corner_radius_top_right = 8
++corner_radius_bottom_right = 8
++corner_radius_bottom_left = 8
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 4
++shadow_offset = Vector2(1, 3)
+diff --git a/assets/styles/retroforge/search_bar_menu_panel.tres b/assets/styles/retroforge/search_bar_menu_panel.tres
+new file mode 100644
+index 0000000..d19bf8c
+--- /dev/null
++++ b/assets/styles/retroforge/search_bar_menu_panel.tres
+@@ -0,0 +1,16 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://br8huj2d2a7al"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
++corner_radius_top_left = 10
++corner_radius_top_right = 10
++corner_radius_bottom_right = 10
++corner_radius_bottom_left = 10
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
++shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
++shadow_size = 6
++shadow_offset = Vector2(0, 3)
+diff --git a/assets/styles/retroforge/separator.tres b/assets/styles/retroforge/separator.tres
+new file mode 100644
+index 0000000..a75bc6c
+--- /dev/null
++++ b/assets/styles/retroforge/separator.tres
+@@ -0,0 +1,4 @@
++[gd_resource type="StyleBoxLine" format=3 uid="uid://ch4auapa330ce"]
++
++[resource]
++color = Color(0.172549, 0.243137, 0.313725, 1)
+diff --git a/assets/styles/retroforge/settings_menu_panel.tres b/assets/styles/retroforge/settings_menu_panel.tres
+new file mode 100644
+index 0000000..b6e47d4
+--- /dev/null
++++ b/assets/styles/retroforge/settings_menu_panel.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://dkx770vcg0m1l"]
++
++[resource]
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
+diff --git a/assets/styles/retroforge/tab_separator.tres b/assets/styles/retroforge/tab_separator.tres
+new file mode 100644
+index 0000000..eb3ff03
+--- /dev/null
++++ b/assets/styles/retroforge/tab_separator.tres
+@@ -0,0 +1,5 @@
++[gd_resource type="StyleBoxLine" format=3 uid="uid://5bxlol7swpnl"]
++
++[resource]
++color = Color(0.886275, 0.784314, 0.556863, 1)
++thickness = 3
+diff --git a/assets/styles/retroforge/text_panel.tres b/assets/styles/retroforge/text_panel.tres
+new file mode 100644
+index 0000000..967cd5b
+--- /dev/null
++++ b/assets/styles/retroforge/text_panel.tres
+@@ -0,0 +1,4 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://buw2r2l0hpfsq"]
++
++[resource]
++bg_color = Color(0.0941176, 0.129412, 0.168627, 1)
+diff --git a/assets/styles/retroforge/vseparator.tres b/assets/styles/retroforge/vseparator.tres
+new file mode 100644
+index 0000000..a163f6f
+--- /dev/null
++++ b/assets/styles/retroforge/vseparator.tres
+@@ -0,0 +1,5 @@
++[gd_resource type="StyleBoxLine" format=3 uid="uid://crrg0ccqnxikd"]
++
++[resource]
++color = Color(0.172549, 0.243137, 0.313725, 1)
++vertical = true
+diff --git a/assets/themes/card_ui-retroforge.tres b/assets/themes/card_ui-retroforge.tres
+new file mode 100644
+index 0000000..0640023
+--- /dev/null
++++ b/assets/themes/card_ui-retroforge.tres
+@@ -0,0 +1,112 @@
++[gd_resource type="Theme" format=3 uid="uid://dvaya6d13mpm6"]
++
++[ext_resource type="StyleBox" uid="uid://dak0o2fkwh0t2" path="res://assets/styles/retroforge/background.tres" id="1_rf01"]
++[ext_resource type="StyleBox" uid="uid://tj03tyvl6uyo" path="res://assets/styles/retroforge/light_panel.tres" id="2_rf02"]
++[ext_resource type="StyleBox" uid="uid://bd2yhbx2ouj4p" path="res://assets/styles/retroforge/inside_panel.tres" id="3_rf03"]
++[ext_resource type="StyleBox" uid="uid://brhp3s5s7od7s" path="res://assets/styles/retroforge/rounded_panel.tres" id="4_rf04"]
++[ext_resource type="StyleBox" uid="uid://cpi8ucb3u75er" path="res://assets/styles/retroforge/main_menu_panel.tres" id="5_rf05"]
++[ext_resource type="StyleBox" uid="uid://bw0ok1mp1r6y1" path="res://assets/styles/retroforge/quick_bar_panel.tres" id="6_rf06"]
++[ext_resource type="StyleBox" uid="uid://dkx770vcg0m1l" path="res://assets/styles/retroforge/settings_menu_panel.tres" id="7_rf07"]
++[ext_resource type="StyleBox" uid="uid://23xjj157q1go" path="res://assets/styles/retroforge/button_panel.tres" id="8_rf08"]
++[ext_resource type="StyleBox" uid="uid://bnu7gt5sxwe1a" path="res://assets/styles/retroforge/button_menu_panel.tres" id="9_rf09"]
++[ext_resource type="StyleBox" uid="uid://cbnyg4et03hkq" path="res://assets/styles/retroforge/context_bar_menu_panel.tres" id="10_rf10"]
++[ext_resource type="StyleBox" uid="uid://c3r4u440nan1" path="res://assets/styles/retroforge/expandable_card_panel.tres" id="11_rf11"]
++[ext_resource type="StyleBox" uid="uid://clvlu4wmpamg2" path="res://assets/styles/retroforge/game_launch_buttons_panel.tres" id="12_rf12"]
++[ext_resource type="StyleBox" uid="uid://cn8ikxgw2ddst" path="res://assets/styles/retroforge/notification_panel.tres" id="13_rf13"]
++[ext_resource type="StyleBox" uid="uid://5h0kgbrwx3p3" path="res://assets/styles/retroforge/power_menu_panel.tres" id="14_rf14"]
++[ext_resource type="StyleBox" uid="uid://br8huj2d2a7al" path="res://assets/styles/retroforge/search_bar_menu_panel.tres" id="15_rf15"]
++[ext_resource type="StyleBox" uid="uid://bbaw530mc5eje" path="res://assets/styles/retroforge/plugin_store_card_panel.tres" id="16_rf16"]
++[ext_resource type="StyleBox" uid="uid://0ajt5iafmmgs" path="res://assets/styles/retroforge/panel_focus.tres" id="17_rf17"]
++[ext_resource type="StyleBox" uid="uid://d0nmdt8iege8b" path="res://assets/styles/retroforge/progress_bar.tres" id="18_rf18"]
++[ext_resource type="StyleBox" uid="uid://3qqyr07br3cq" path="res://assets/styles/retroforge/current.tres" id="19_rf19"]
++[ext_resource type="StyleBox" uid="uid://biv0r6lj0tdho" path="res://assets/styles/retroforge/disabled.tres" id="20_rf20"]
++[ext_resource type="StyleBox" uid="uid://buw2r2l0hpfsq" path="res://assets/styles/retroforge/text_panel.tres" id="21_rf21"]
++[ext_resource type="StyleBox" uid="uid://s7aoelmvxeta" path="res://assets/styles/retroforge/grabber.tres" id="22_rf22"]
++[ext_resource type="StyleBox" uid="uid://c00ahd2mh60u3" path="res://assets/styles/retroforge/grabber_highlight.tres" id="23_rf23"]
++[ext_resource type="StyleBox" uid="uid://tjkdr7h0k64u" path="res://assets/styles/retroforge/grabber_pressed.tres" id="24_rf24"]
++[ext_resource type="StyleBox" uid="uid://ch4auapa330ce" path="res://assets/styles/retroforge/separator.tres" id="25_rf25"]
++[ext_resource type="StyleBox" uid="uid://crrg0ccqnxikd" path="res://assets/styles/retroforge/vseparator.tres" id="26_rf26"]
++[ext_resource type="StyleBox" uid="uid://5bxlol7swpnl" path="res://assets/styles/retroforge/tab_separator.tres" id="27_rf27"]
++[ext_resource type="Texture2D" uid="uid://c442j4xo8hwic" path="res://assets/styles/retroforge/highlight.tres" id="hl_rf"]
++
++[resource]
++Button/colors/font_color = Color(0.933333, 0.952941, 0.964706, 1)
++Button/colors/font_disabled_color = Color(0.290196, 0.396078, 0.482353, 1)
++Button/colors/font_focus_color = Color(0.933333, 0.952941, 0.964706, 1)
++Button/styles/disabled = ExtResource("20_rf20")
++Button/styles/hover = ExtResource("19_rf19")
++ButtonMenu/base_type = &"PanelContainer"
++ButtonMenu/styles/panel = ExtResource("9_rf09")
++CardButton/base_type = &"PanelContainer"
++CardButton/icons/highlight = ExtResource("hl_rf")
++CardButton/styles/panel = ExtResource("8_rf08")
++CardIconButton/icons/highlight = ExtResource("hl_rf")
++ContextBar/base_type = &"PanelContainer"
++ContextBar/styles/panel = ExtResource("10_rf10")
++ExpandableCard/base_type = &"Container"
++ExpandableCard/icons/highlight = ExtResource("hl_rf")
++ExpandableCard/styles/inside_panel = ExtResource("3_rf03")
++ExpandableCard/styles/panel = ExtResource("11_rf11")
++GameLaunchButtons/base_type = &"PanelContainer"
++GameLaunchButtons/styles/panel = ExtResource("12_rf12")
++General/colors/background = Color(0.0627451, 0.0862745, 0.113725, 1)
++General/colors/blue = Color(0.623529, 0.733333, 0.776471, 1)
++General/colors/comment = Color(0.623529, 0.733333, 0.776471, 1)
++General/colors/current_line = Color(0.172549, 0.243137, 0.313725, 1)
++General/colors/cyan = Color(0.623529, 0.733333, 0.776471, 1)
++General/colors/foreground = Color(0.933333, 0.952941, 0.964706, 1)
++General/colors/green = Color(0.560784, 0.811765, 0.623529, 1)
++General/colors/orange = Color(0.898039, 0.65098, 0.419608, 1)
++General/colors/pink = Color(0.85098, 0.639216, 0.721569, 1)
++General/colors/purple = Color(0.886275, 0.784314, 0.556863, 1)
++General/colors/red = Color(0.909804, 0.501961, 0.478431, 1)
++General/colors/yellow = Color(0.886275, 0.784314, 0.556863, 1)
++HSeparator/styles/separator = ExtResource("25_rf25")
++InsidePanel/base_type = &"Panel"
++InsidePanel/styles/panel = ExtResource("3_rf03")
++Label/colors/font_color = Color(0.933333, 0.952941, 0.964706, 1)
++LightPanel/base_type = &"Panel"
++LightPanel/styles/panel = ExtResource("2_rf02")
++MainMenu/base_type = &"PanelContainer"
++MainMenu/styles/panel = ExtResource("5_rf05")
++Notification/base_type = &"PanelContainer"
++Notification/styles/panel = ExtResource("13_rf13")
++Panel/styles/panel = ExtResource("1_rf01")
++PanelContainer/styles/panel = ExtResource("3_rf03")
++PluginStoreCard/base_type = &"PanelContainer"
++PluginStoreCard/styles/panel = ExtResource("16_rf16")
++PowerMenu/base_type = &"PanelContainer"
++PowerMenu/styles/panel = ExtResource("14_rf14")
++ProgressBar/styles/fill = ExtResource("18_rf18")
++QuickBar/base_type = &"PanelContainer"
++QuickBar/styles/panel = ExtResource("6_rf06")
++RoundedPanel/base_type = &"PanelContainer"
++RoundedPanel/styles/panel = ExtResource("4_rf04")
++SearchBar/base_type = &"PanelContainer"
++SearchBar/styles/panel = ExtResource("15_rf15")
++SelectableText/base_type = &"VBoxContainer"
++SelectableText/styles/panel = ExtResource("3_rf03")
++SelectableText/styles/panel_focus = ExtResource("17_rf17")
++SettingsMenu/base_type = &"PanelContainer"
++SettingsMenu/styles/panel = ExtResource("7_rf07")
++Slider/colors/color = Color(0.886275, 0.784314, 0.556863, 1)
++Status/colors/cyan = Color(0.623529, 0.733333, 0.776471, 1)
++Status/colors/gray = Color(0.290196, 0.396078, 0.482353, 1)
++Status/colors/green = Color(0.560784, 0.811765, 0.623529, 1)
++Status/colors/orange = Color(0.898039, 0.65098, 0.419608, 1)
++Status/colors/pink = Color(0.85098, 0.639216, 0.721569, 1)
++Status/colors/purple = Color(0.886275, 0.784314, 0.556863, 1)
++Status/colors/red = Color(0.909804, 0.501961, 0.478431, 1)
++Status/colors/yellow = Color(0.886275, 0.784314, 0.556863, 1)
++TabSeparator/base_type = &"HSeparator"
++TabSeparator/constants/separation = 6
++TabSeparator/styles/separator = ExtResource("27_rf27")
++Text/styles/panel = ExtResource("21_rf21")
++Text/styles/panel_focus = ExtResource("17_rf17")
++Toggle/base_type = &"BoxContainer"
++Toggle/colors/color = Color(0.886275, 0.784314, 0.556863, 1)
++VScrollBar/styles/grabber = ExtResource("22_rf22")
++VScrollBar/styles/grabber_highlight = ExtResource("23_rf23")
++VScrollBar/styles/grabber_pressed = ExtResource("24_rf24")
++VSeparator/styles/separator = ExtResource("26_rf26")
++metadata/name = "RetroForge"
+diff --git a/core/platform/os/chimeraos.gd b/core/platform/os/chimeraos.gd
+index 53e117e..1544b5e 100644
+--- a/core/platform/os/chimeraos.gd
++++ b/core/platform/os/chimeraos.gd
+@@ -1,8 +1,8 @@
+ extends OSPlatform
+ class_name PlatformChimeraOS
+ 
+-const DEFAULT_THEME := "res://assets/themes/card_ui-darksoul.tres"
+-const DEFAULT_OVERLAY_THEME := "res://assets/themes/card_ui-water-vapor.tres"
++const DEFAULT_THEME := "res://assets/themes/card_ui-retroforge.tres"
++const DEFAULT_OVERLAY_THEME := "res://assets/themes/card_ui-retroforge.tres"
+ const SESSION_SELECT_PATH := "/usr/lib/os-session-select"
+ 
+ var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
+diff --git a/core/platform/os/manjaro.gd b/core/platform/os/manjaro.gd
+index 0e17d31..d3620a6 100644
+--- a/core/platform/os/manjaro.gd
++++ b/core/platform/os/manjaro.gd
+@@ -1,8 +1,8 @@
+ extends OSPlatform
+ class_name PlatformManjaro
+ 
+-const DEFAULT_THEME := "res://assets/themes/card_ui-water-vapor.tres"
+-const DEFAULT_OVERLAY_THEME := "res://assets/themes/card_ui-water-vapor.tres"
++const DEFAULT_THEME := "res://assets/themes/card_ui-retroforge.tres"
++const DEFAULT_OVERLAY_THEME := "res://assets/themes/card_ui-retroforge.tres"
+ const SESSION_SELECT_PATH := "/usr/lib/os-session-select"
+ 
+ var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
+diff --git a/core/ui/card_ui/card_ui.gd b/core/ui/card_ui/card_ui.gd
+index 09a2a8a..384189f 100644
+--- a/core/ui/card_ui/card_ui.gd
++++ b/core/ui/card_ui/card_ui.gd
+@@ -162,8 +162,8 @@ func _ready() -> void:
+ 		launch_manager.refresh_gamepad_profile()
+ 	input_plumber.composite_device_added.connect(on_device_changed, CONNECT_DEFERRED)
+ 
+-	# Set the theme if one was set
+-	var theme_path := settings_manager.get_value("general", "theme", "res://assets/themes/card_ui-darksoul.tres") as String
++	# Set the theme if one was set (RetroForge's by default)
++	var theme_path := settings_manager.get_value("general", "theme", "res://assets/themes/card_ui-retroforge.tres") as String
+ 	logger.debug("Setting theme to: " + theme_path)
+ 	var loaded_theme = load(theme_path)
+ 	if loaded_theme != null:
+diff --git a/core/ui/card_ui/ootbe/network_select.tscn b/core/ui/card_ui/ootbe/network_select.tscn
+index 595aa98..67a39c6 100644
+--- a/core/ui/card_ui/ootbe/network_select.tscn
++++ b/core/ui/card_ui/ootbe/network_select.tscn
+@@ -13,7 +13,7 @@
+ [ext_resource type="PackedScene" uid="uid://bw8113ocotx2r" path="res://core/systems/effects/fade_effect.tscn" id="7_2d2el"]
+ [ext_resource type="PackedScene" uid="uid://b0cyl6fdqxevn" path="res://core/systems/input/scroller_joystick.tscn" id="7_onirx"]
+ [ext_resource type="PackedScene" uid="uid://b76dvfuouhlwd" path="res://core/systems/state/state_updater.tscn" id="9_d1uu0"]
+-[ext_resource type="Theme" uid="uid://bko0q7gp1hwjp" path="res://assets/themes/dracula.tres" id="10_oxokr"]
++[ext_resource type="Theme" uid="uid://dvaya6d13mpm6" path="res://assets/themes/card_ui-retroforge.tres" id="10_oxokr"]
+ [ext_resource type="PackedScene" uid="uid://btg3dylh0tqoi" path="res://core/systems/effects/smooth_scroll_effect.tscn" id="10_umeai"]
+ [ext_resource type="PackedScene" uid="uid://d1rjdfxxrdccf" path="res://core/ui/components/text_input.tscn" id="11_hldpx"]
+ [ext_resource type="Resource" uid="uid://b5e8kjinft7rs" path="res://assets/state/state_machines/first_boot_network_state_machine.tres" id="16_ckd3v"]
+diff --git a/core/ui/card_ui/settings/general_settings_menu.tscn b/core/ui/card_ui/settings/general_settings_menu.tscn
+index 73ddb4f..475c90f 100644
+--- a/core/ui/card_ui/settings/general_settings_menu.tscn
++++ b/core/ui/card_ui/settings/general_settings_menu.tscn
+@@ -1,4 +1,4 @@
+-[gd_scene load_steps=24 format=3 uid="uid://dsgrw1grwef4m"]
++[gd_scene load_steps=25 format=3 uid="uid://dsgrw1grwef4m"]
+ 
+ [ext_resource type="Script" uid="uid://ejpisu6rcbxp" path="res://core/ui/card_ui/settings/general_settings_menu.gd" id="1_if7xt"]
+ [ext_resource type="PackedScene" uid="uid://c6fg6uvng0ovi" path="res://core/systems/input/input_watcher.tscn" id="2_b5gbi"]
+@@ -23,6 +23,7 @@
+ [ext_resource type="Theme" uid="uid://ddqvfbno2i1n4" path="res://assets/themes/card_ui-darksoul.tres" id="12_m1lrx"]
+ [ext_resource type="Theme" uid="uid://de64j20kxm1k1" path="res://assets/themes/card_ui-water-vapor.tres" id="13_2j54j"]
+ [ext_resource type="Theme" uid="uid://cw7auu2ayqnp8" path="res://assets/themes/card_ui-mountain.tres" id="14_wt0wj"]
++[ext_resource type="Theme" uid="uid://dvaya6d13mpm6" path="res://assets/themes/card_ui-retroforge.tres" id="15_rforge"]
+ 
+ [node name="GeneralSettings" type="ScrollContainer" groups=["menu", "settings_general_menu"]]
+ anchors_preset = 15
+@@ -140,11 +141,21 @@ theme_override_constants/h_separation = 10
+ theme_override_constants/v_separation = 10
+ 
+ [node name="FocusGroup" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
+-current_focus = NodePath("../ThemeDraculaButton")
++current_focus = NodePath("../ThemeRetroForgeButton")
+ wrap_focus = false
+ focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
+ focus_neighbor_top = NodePath("../../VBoxContainer/FocusGroup")
+ 
++[node name="ThemeRetroForgeButton" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" instance=ExtResource("7_qenel")]
++custom_minimum_size = Vector2(158, 0)
++layout_mode = 2
++size_flags_horizontal = 4
++text = "RetroForge"
++
++[node name="ThemeSetter" parent="MarginContainer/VBoxContainer/ThemeButtonContainer/ThemeRetroForgeButton" instance=ExtResource("9_bci6g")]
++theme = ExtResource("15_rforge")
++on_signal = "button_up"
++
+ [node name="ThemeDraculaButton" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" instance=ExtResource("7_qenel")]
+ custom_minimum_size = Vector2(158, 0)
+ layout_mode = 2
+diff --git a/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.gd b/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.gd
+index cd6bf40..aea35b9 100644
+--- a/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.gd
++++ b/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.gd
+@@ -115,8 +115,8 @@ func _ready() -> void:
+ 	logger.debug("Setup Overlay Mode")
+ 	_setup_overlay_mode(launch_args)
+ 
+-	# Set the theme if one was set
+-	var theme_path := settings_manager.get_value("general", "theme", "res://assets/themes/card_ui-darksoul.tres") as String
++	# Set the theme if one was set (RetroForge's by default)
++	var theme_path := settings_manager.get_value("general", "theme", "res://assets/themes/card_ui-retroforge.tres") as String
+ 	if theme_path.is_empty():
+ 		logger.error("Failed to load theme from settings manager.")
+ 		return
+diff --git a/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.tscn b/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.tscn
+index 5fa8e25..230e609 100644
+--- a/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.tscn
++++ b/core/ui/card_ui_overlay_mode/card_ui_overlay_mode.tscn
+@@ -1,6 +1,6 @@
+ [gd_scene format=3 uid="uid://b13lnfkjbafkj"]
+ 
+-[ext_resource type="Theme" uid="uid://ehplgpp70vxa" path="res://assets/themes/card_ui-dracula.tres" id="1_0qmlq"]
++[ext_resource type="Theme" uid="uid://dvaya6d13mpm6" path="res://assets/themes/card_ui-retroforge.tres" id="1_0qmlq"]
+ [ext_resource type="Script" uid="uid://sb62l1qao3ce" path="res://core/ui/card_ui_overlay_mode/card_ui_overlay_mode.gd" id="2_3ptao"]
+ [ext_resource type="PackedScene" uid="uid://bxnb8t7i08vma" path="res://core/systems/input/overlay_mode_input_manager.tscn" id="3_klhmb"]
+ [ext_resource type="Script" uid="uid://dbad1aoty3n0n" path="res://core/systems/input/input_icon_processor.gd" id="4_6rltg"]
+diff --git a/core/ui/common/osk/on_screen_keyboard.tscn b/core/ui/common/osk/on_screen_keyboard.tscn
+index 7356ca9..6febef0 100644
+--- a/core/ui/common/osk/on_screen_keyboard.tscn
++++ b/core/ui/common/osk/on_screen_keyboard.tscn
+@@ -2,7 +2,7 @@
+ 
+ [ext_resource type="Script" uid="uid://de6emlg8ua0bb" path="res://core/ui/common/osk/on_screen_keyboard.gd" id="1_3r64j"]
+ [ext_resource type="Resource" uid="uid://bhkeiyrw5uwed" path="res://assets/keyboard/layouts/full_layout.tres" id="2_0han2"]
+-[ext_resource type="Theme" uid="uid://bko0q7gp1hwjp" path="res://assets/themes/dracula.tres" id="3_crr8i"]
++[ext_resource type="Theme" uid="uid://dvaya6d13mpm6" path="res://assets/themes/card_ui-retroforge.tres" id="3_crr8i"]
+ [ext_resource type="Resource" uid="uid://bcv6jevl6xwp7" path="res://assets/keyboard/layouts/text_layout.tres" id="4_text"]
+ [ext_resource type="Resource" uid="uid://b81dinwfu5j4y" path="res://assets/keyboard/layouts/symbols_layout.tres" id="5_symbols"]
+ 
+diff --git a/core/ui/components/button.tscn b/core/ui/components/button.tscn
+index cc7cb5a..383a37c 100644
+--- a/core/ui/components/button.tscn
++++ b/core/ui/components/button.tscn
+@@ -1,7 +1,7 @@
+ [gd_scene load_steps=3 format=3 uid="uid://df5o1o2dsik84"]
+ 
+ [ext_resource type="Script" uid="uid://c24qa0chqiqa" path="res://core/ui/components/button.gd" id="1_0s08m"]
+-[ext_resource type="Theme" uid="uid://bko0q7gp1hwjp" path="res://assets/themes/dracula.tres" id="1_kl3ff"]
++[ext_resource type="Theme" uid="uid://dvaya6d13mpm6" path="res://assets/themes/card_ui-retroforge.tres" id="1_kl3ff"]
+ 
+ [node name="Button" type="Button"]
+ anchors_preset = 15
+diff --git a/core/ui/components/notification_container.tscn b/core/ui/components/notification_container.tscn
+index 1045b22..b6c91e2 100644
+--- a/core/ui/components/notification_container.tscn
++++ b/core/ui/components/notification_container.tscn
+@@ -1,7 +1,7 @@
+ [gd_scene load_steps=4 format=3 uid="uid://duhgqixnyaweh"]
+ 
+ [ext_resource type="Script" uid="uid://cm1fa27gtbewi" path="res://core/ui/components/notification_container.gd" id="1_de1ex"]
+-[ext_resource type="Theme" uid="uid://bko0q7gp1hwjp" path="res://assets/themes/dracula.tres" id="1_rqtss"]
++[ext_resource type="Theme" uid="uid://dvaya6d13mpm6" path="res://assets/themes/card_ui-retroforge.tres" id="1_rqtss"]
+ [ext_resource type="Texture2D" uid="uid://djy4rejy21s6g" path="res://icon.svg" id="2_nmje1"]
+ 
+ [node name="NotificationContainer" type="PanelContainer"]
+diff --git a/core/ui/components/poster.tscn b/core/ui/components/poster.tscn
+index 41ff792..645ae55 100644
+--- a/core/ui/components/poster.tscn
++++ b/core/ui/components/poster.tscn
+@@ -1,7 +1,7 @@
+ [gd_scene load_steps=7 format=3 uid="uid://dy11p1f1avde"]
+ 
+ [ext_resource type="Shader" uid="uid://gqn34srhjlgc" path="res://assets/shaders/outline.gdshader" id="1_42mcm"]
+-[ext_resource type="Theme" uid="uid://bko0q7gp1hwjp" path="res://assets/themes/dracula.tres" id="1_ekp4a"]
++[ext_resource type="Theme" uid="uid://dvaya6d13mpm6" path="res://assets/themes/card_ui-retroforge.tres" id="1_ekp4a"]
+ [ext_resource type="Texture2D" uid="uid://blc0qyvt1qhci" path="res://assets/images/placeholder-grid-portrait.png" id="2_0ro1r"]
+ [ext_resource type="Script" uid="uid://cuhdxi01iqtbc" path="res://core/ui/components/poster.gd" id="2_op5nj"]
+ 
+diff --git a/core/ui/components/tab_label.tscn b/core/ui/components/tab_label.tscn
+index cc35422..ad3f9a7 100644
+--- a/core/ui/components/tab_label.tscn
++++ b/core/ui/components/tab_label.tscn
+@@ -20,3 +20,4 @@ uppercase = true
+ unique_name_in_owner = true
+ visible = false
+ layout_mode = 2
++theme_type_variation = &"TabSeparator"
