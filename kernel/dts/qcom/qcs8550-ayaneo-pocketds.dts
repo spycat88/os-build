@@ -18,10 +18,13 @@
 	 * Hinge hall sensor (ROHM BU52053NVx), from armada 1b91794. Stock Android
 	 * reads it through the SLPI sensor HAL, so the vendor DT has no node; TLMM
 	 * 166 is its dri_irq_num, and it reads high open / low closed with no
-	 * internal pull needed. Wakes on lid open only.
+	 * internal pull needed, so the pin is set to no pull rather than left at
+	 * the bootloader's bias. Wakes on lid open only.
 	 */
 	gpio-keys-lid {
 		compatible = "gpio-keys";
+		pinctrl-0 = <&hall_lid_default>;
+		pinctrl-names = "default";
 
 		lid_switch: hall-lid-sensor {
 			label = "Hall Lid Sensor";
@@ -111,6 +114,14 @@
 		function = "gpio";
 		bias-pull-down;
 		drive-strength = <2>;
+	};
+
+	hall_lid_default: hall-lid-default-state {
+		pins = "gpio166";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		input-enable;
 	};
 
 	ts2_irq: ts2-irq-state {
