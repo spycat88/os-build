@@ -42,17 +42,21 @@ source=("${pkgname}-${pkgver}-aarch64.tar.gz::${url}/releases/download/v${pkgver
         "SpaceGrotesk-Variable-${_gfonts:0:8}.ttf::${_gfonts_url}/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf"
         "SpaceGrotesk-OFL-${_gfonts:0:8}.txt::${_gfonts_url}/spacegrotesk/OFL.txt"
         "PlusJakartaSans-Variable-${_gfonts:0:8}.ttf::${_gfonts_url}/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf"
-        "PlusJakartaSans-OFL-${_gfonts:0:8}.txt::${_gfonts_url}/plusjakartasans/OFL.txt")
+        "PlusJakartaSans-OFL-${_gfonts:0:8}.txt::${_gfonts_url}/plusjakartasans/OFL.txt"
+        "retro-city-background.jpg")
 # The release tarball's digest is the one the old prebuilt pin carried (upstream's .sha256.txt).
 # The Godot zip was checked against Godot's own SHA512-SUMS.txt for 4.7.1-stable.
 # The fonts and their licences: measured by us at the pinned google/fonts commit (2026-12-05).
+# retro-city-background.jpg is ours, beside this PKGBUILD (source.pin local_sources): the Retro City
+# theme's backdrop (patch 0092), the user's image as a 1920x1080 JPEG (2026-12-07).
 sha256sums=('423537c2564267da079a55ad7c17d1b45ee77593ed38a4479071d1af0f6438f7'
             '4e8e05793a7fa30cf0bd5fde2e8ede043d2c975f32e5bbb22cc33aed8f0ef3b8'
             '8f527179cd4ae58b402fa265fe817dc505e5b6b14574f309efe57113be562ac1'
             'acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72'
             '564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72'
             '89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8'
-            '995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99')
+            '995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99'
+            '4943af7c61f6155246f73a9e5c2dd091df5d4c0adb9541a7e3042f35fd0ff0ae')
 
 _core=libopengamepadui-core.linux.template_release.aarch64.so
 
@@ -71,6 +75,8 @@ prepare() {
   # The theme's fonts, where patch 0090's FontVariation resources look for them.
   install -Dm644 "${srcdir}/SpaceGrotesk-Variable-${_gfonts:0:8}.ttf" assets/fonts/SpaceGrotesk-Variable.ttf
   install -Dm644 "${srcdir}/PlusJakartaSans-Variable-${_gfonts:0:8}.ttf" assets/fonts/PlusJakartaSans-Variable.ttf
+  # The Retro City theme's backdrop, where patch 0092's backdrop.tres looks for it.
+  install -Dm644 "${srcdir}/retro-city-background.jpg" assets/images/retro_city/background.jpg
 }
 
 build() {

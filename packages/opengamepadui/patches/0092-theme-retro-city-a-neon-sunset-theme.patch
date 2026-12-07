@@ -3,20 +3,27 @@ From: spycat88 <spycat88@users.noreply.github.com>
 Date: Mon, 7 Dec 2026 19:15:00 +0000
 Subject: [PATCH] feat(theme): Retro City, a neon sunset theme
 
-A sixth theme, Retro City: a neon city at sunset. Built on RetroForge's
-theme (same layout, keys and fonts) with its own colors in
-assets/styles/retro_city/, from the user's palette: deep violet #3b146b
-(lines, the current line), purple #7b208f (disabled, gray), magenta
-#c9349b (pink), coral pink #f36a78 (the accent: focus outlines, slider
-fills, toggles on, progress, the selected tab), coral #f87572 (red),
-orange #ff9b55 and warm yellow #ffb458 (secondary text, yellow). The
-background and panels are darker shades of the deep violet (#1a0730,
-#220a3f, #2a0d4d, bars #12051f), the text warm white #fff4ec, and green
-stays a mint #4ee6b0 (the palette has none). The focused button's
-highlight runs from magenta #c9349b to purple #7b208f, under white text.
+A sixth theme, Retro City: a neon city at sunset, in the user's palette
+only. Built on RetroForge's theme (same layout, keys and fonts) with its
+own styles in assets/styles/retro_city/: deep violet #3b146b (lines, the
+current line), purple #7b208f (disabled, gray), magenta #c9349b (pink),
+coral pink #f36a78 (the accent: focus outlines, slider fills, toggles
+on, progress, the selected tab), coral #f87572 (red), orange #ff9b55,
+warm yellow #ffb458 (secondary text, yellow, and green: the palette has
+none). Background and panels are darker shades of the deep violet, text
+warm white. The focused button's highlight runs from magenta #c9349b to
+purple #7b208f, under white text.
+
+Its backdrop is an image, assets/images/retro_city/background.jpg (the
+package copies it in; a patch carries no binary), drawn by a
+StyleBoxTexture. card_ui's background panel takes a "Backdrop" type
+variation for it, based on LightPanel in every theme so the others draw
+it as before; Retro City's LightPanel is 55% opaque so the image shows
+under the home screen's and the game page's panels.
 
 Settings > General's Theme row lists it second, after RetroForge.
 ---
+ assets/styles/retro_city/backdrop.tres             |   6 ++
  assets/styles/retro_city/background.tres           |   4 +
  assets/styles/retro_city/button_menu_panel.tres    |  16 +++
  assets/styles/retro_city/button_panel.tres         |  11 ++
@@ -45,10 +52,28 @@ Settings > General's Theme row lists it second, after RetroForge.
  assets/styles/retro_city/tab_separator.tres        |   5 +
  assets/styles/retro_city/text_panel.tres           |   4 +
  assets/styles/retro_city/vseparator.tres           |   5 +
- assets/themes/card_ui-retro-city.tres              | 114 +++++++++++++++++++++
+ assets/themes/card_ui-darksoul.tres                |   1 +
+ assets/themes/card_ui-dracula.tres                 |   1 +
+ assets/themes/card_ui-mountain.tres                |   1 +
+ assets/themes/card_ui-retro-city.tres              | 117 +++++++++++++++++++++
+ assets/themes/card_ui-retroforge.tres              |   1 +
+ assets/themes/card_ui-water-vapor.tres             |   1 +
+ core/ui/card_ui/card_ui.tscn                       |   2 +-
  .../ui/card_ui/settings/general_settings_menu.tscn |  13 ++-
- 30 files changed, 395 insertions(+), 1 deletion(-)
+ 37 files changed, 410 insertions(+), 2 deletions(-)
 
+diff --git a/assets/styles/retro_city/backdrop.tres b/assets/styles/retro_city/backdrop.tres
+new file mode 100644
+index 0000000..d56ecb2
+--- /dev/null
++++ b/assets/styles/retro_city/backdrop.tres
+@@ -0,0 +1,6 @@
++[gd_resource type="StyleBoxTexture" load_steps=2 format=3 uid="uid://cq4rdy7bkc1m2"]
++
++[ext_resource type="Texture2D" path="res://assets/images/retro_city/background.jpg" id="1_rcbg"]
++
++[resource]
++texture = ExtResource("1_rcbg")
 diff --git a/assets/styles/retro_city/background.tres b/assets/styles/retro_city/background.tres
 new file mode 100644
 index 0000000..4e0c472
@@ -257,14 +282,14 @@ index 0000000..9318750
 +corner_radius_bottom_left = 10
 diff --git a/assets/styles/retro_city/light_panel.tres b/assets/styles/retro_city/light_panel.tres
 new file mode 100644
-index 0000000..c50c5e2
+index 0000000..eab7197
 --- /dev/null
 +++ b/assets/styles/retro_city/light_panel.tres
 @@ -0,0 +1,4 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://bnhutl1t3dhlk"]
 +
 +[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 1)
++bg_color = Color(0.133333, 0.039216, 0.247059, 0.55)
 diff --git a/assets/styles/retro_city/main_menu_panel.tres b/assets/styles/retro_city/main_menu_panel.tres
 new file mode 100644
 index 0000000..4ceb3bc
@@ -486,12 +511,48 @@ index 0000000..32128e3
 +[resource]
 +color = Color(0.231373, 0.078431, 0.419608, 1)
 +vertical = true
+diff --git a/assets/themes/card_ui-darksoul.tres b/assets/themes/card_ui-darksoul.tres
+index ef11ef4..87c1bff 100644
+--- a/assets/themes/card_ui-darksoul.tres
++++ b/assets/themes/card_ui-darksoul.tres
+@@ -29,6 +29,7 @@
+ bg_color = Color(0.133333, 0.137255, 0.180392, 1)
+ 
+ [resource]
++Backdrop/base_type = &"LightPanel"
+ Button/colors/font_color = Color(0.972549, 0.972549, 0.94902, 1)
+ Button/colors/font_disabled_color = Color(0.384314, 0.447059, 0.643137, 1)
+ Button/colors/font_focus_color = Color(0.972549, 0.972549, 0.94902, 1)
+diff --git a/assets/themes/card_ui-dracula.tres b/assets/themes/card_ui-dracula.tres
+index 41f25ef..779a11b 100644
+--- a/assets/themes/card_ui-dracula.tres
++++ b/assets/themes/card_ui-dracula.tres
+@@ -72,6 +72,7 @@ corner_radius_bottom_right = 10
+ corner_radius_bottom_left = 10
+ 
+ [resource]
++Backdrop/base_type = &"LightPanel"
+ Button/colors/font_color = Color(0.972549, 0.972549, 0.94902, 1)
+ Button/colors/font_disabled_color = Color(0.384314, 0.447059, 0.643137, 1)
+ Button/colors/font_focus_color = Color(0.972549, 0.972549, 0.94902, 1)
+diff --git a/assets/themes/card_ui-mountain.tres b/assets/themes/card_ui-mountain.tres
+index 3005747..1acf20d 100644
+--- a/assets/themes/card_ui-mountain.tres
++++ b/assets/themes/card_ui-mountain.tres
+@@ -14,6 +14,7 @@
+ bg_color = Color(0.133333, 0.137255, 0.180392, 1)
+ 
+ [resource]
++Backdrop/base_type = &"LightPanel"
+ Button/colors/font_color = Color(0.972549, 0.972549, 0.94902, 1)
+ Button/colors/font_disabled_color = Color(0.384314, 0.447059, 0.643137, 1)
+ Button/colors/font_focus_color = Color(0.972549, 0.972549, 0.94902, 1)
 diff --git a/assets/themes/card_ui-retro-city.tres b/assets/themes/card_ui-retro-city.tres
 new file mode 100644
-index 0000000..07f0af8
+index 0000000..13f0ee5
 --- /dev/null
 +++ b/assets/themes/card_ui-retro-city.tres
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,117 @@
 +[gd_resource type="Theme" format=3 uid="uid://bmcvs3ujeb7ns"]
 +
 +[ext_resource type="StyleBox" uid="uid://dxmge30paz06x" path="res://assets/styles/retro_city/background.tres" id="1_rc01"]
@@ -521,10 +582,13 @@ index 0000000..07f0af8
 +[ext_resource type="StyleBox" uid="uid://dd7upt0i2pql8" path="res://assets/styles/retro_city/separator.tres" id="25_rc25"]
 +[ext_resource type="StyleBox" uid="uid://dykjyek8hektp" path="res://assets/styles/retro_city/vseparator.tres" id="26_rc26"]
 +[ext_resource type="StyleBox" uid="uid://d0x1i53g35xin" path="res://assets/styles/retro_city/tab_separator.tres" id="27_rc27"]
++[ext_resource type="StyleBox" uid="uid://cq4rdy7bkc1m2" path="res://assets/styles/retro_city/backdrop.tres" id="bd_rc"]
 +[ext_resource type="Texture2D" uid="uid://d5serc1drjldc" path="res://assets/styles/retro_city/highlight.tres" id="hl_rc"]
 +[ext_resource type="FontVariation" uid="uid://b56y373th0yqf" path="res://assets/fonts/plus_jakarta_sans_medium.tres" id="font_rc"]
 +
 +[resource]
++Backdrop/base_type = &"LightPanel"
++Backdrop/styles/panel = ExtResource("bd_rc")
 +default_font = ExtResource("font_rc")
 +Button/colors/font_color = Color(1, 0.956863, 0.92549, 1)
 +Button/colors/font_disabled_color = Color(0.482353, 0.12549, 0.560784, 1)
@@ -551,7 +615,7 @@ index 0000000..07f0af8
 +General/colors/current_line = Color(0.231373, 0.078431, 0.419608, 1)
 +General/colors/cyan = Color(1, 0.705882, 0.345098, 1)
 +General/colors/foreground = Color(1, 0.956863, 0.92549, 1)
-+General/colors/green = Color(0.305882, 0.901961, 0.690196, 1)
++General/colors/green = Color(1, 0.705882, 0.345098, 1)
 +General/colors/orange = Color(1, 0.607843, 0.333333, 1)
 +General/colors/pink = Color(0.788235, 0.203922, 0.607843, 1)
 +General/colors/purple = Color(0.952941, 0.415686, 0.470588, 1)
@@ -588,7 +652,7 @@ index 0000000..07f0af8
 +Slider/colors/color = Color(0.952941, 0.415686, 0.470588, 1)
 +Status/colors/cyan = Color(1, 0.705882, 0.345098, 1)
 +Status/colors/gray = Color(0.482353, 0.12549, 0.560784, 1)
-+Status/colors/green = Color(0.305882, 0.901961, 0.690196, 1)
++Status/colors/green = Color(1, 0.705882, 0.345098, 1)
 +Status/colors/orange = Color(1, 0.607843, 0.333333, 1)
 +Status/colors/pink = Color(0.788235, 0.203922, 0.607843, 1)
 +Status/colors/purple = Color(0.952941, 0.415686, 0.470588, 1)
@@ -606,6 +670,43 @@ index 0000000..07f0af8
 +VScrollBar/styles/grabber_pressed = ExtResource("24_rc24")
 +VSeparator/styles/separator = ExtResource("26_rc26")
 +metadata/name = "Retro City"
+diff --git a/assets/themes/card_ui-retroforge.tres b/assets/themes/card_ui-retroforge.tres
+index c12b03d..d6735c3 100644
+--- a/assets/themes/card_ui-retroforge.tres
++++ b/assets/themes/card_ui-retroforge.tres
+@@ -31,6 +31,7 @@
+ [ext_resource type="FontVariation" uid="uid://b56y373th0yqf" path="res://assets/fonts/plus_jakarta_sans_medium.tres" id="font_rf"]
+ 
+ [resource]
++Backdrop/base_type = &"LightPanel"
+ default_font = ExtResource("font_rf")
+ Button/colors/font_color = Color(0.933333, 0.952941, 0.964706, 1)
+ Button/colors/font_disabled_color = Color(0.290196, 0.396078, 0.482353, 1)
+diff --git a/assets/themes/card_ui-water-vapor.tres b/assets/themes/card_ui-water-vapor.tres
+index 92bbf47..d9a3d43 100644
+--- a/assets/themes/card_ui-water-vapor.tres
++++ b/assets/themes/card_ui-water-vapor.tres
+@@ -13,6 +13,7 @@
+ bg_color = Color(0.133333, 0.137255, 0.180392, 1)
+ 
+ [resource]
++Backdrop/base_type = &"LightPanel"
+ Button/colors/font_color = Color(0.972549, 0.972549, 0.94902, 1)
+ Button/colors/font_disabled_color = Color(0.384314, 0.447059, 0.643137, 1)
+ Button/colors/font_focus_color = Color(0.972549, 0.972549, 0.94902, 1)
+diff --git a/core/ui/card_ui/card_ui.tscn b/core/ui/card_ui/card_ui.tscn
+index e42a477..31b7e35 100644
+--- a/core/ui/card_ui/card_ui.tscn
++++ b/core/ui/card_ui/card_ui.tscn
+@@ -146,7 +146,7 @@ anchor_right = 1.0
+ anchor_bottom = 1.0
+ grow_horizontal = 2
+ grow_vertical = 2
+-theme_type_variation = &"LightPanel"
++theme_type_variation = &"Backdrop"
+ 
+ [node name="MenuContent" type="MarginContainer" parent="."]
+ unique_name_in_owner = true
 diff --git a/core/ui/card_ui/settings/general_settings_menu.tscn b/core/ui/card_ui/settings/general_settings_menu.tscn
 index fc41b6d..9e984be 100644
 --- a/core/ui/card_ui/settings/general_settings_menu.tscn
