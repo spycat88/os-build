@@ -1,7 +1,8 @@
 #!/bin/sh
 # retroforge-powerbuttond — power-key dispatcher. logind is told to ignore the key (logind.conf.d
 # 10-retroforge-powerkey.conf) so it neither suspends nor powers off, leaving this daemon the ONLY
-# handler while awake. Short press -> RETROFORGE_POWER_SHORT_CMD (default: a logind suspend, which
+# handler while awake. The lid switch is handled here too (HandleLidSwitch=ignore): closing it runs
+# RETROFORGE_LID_CLOSE_CMD. Short press -> RETROFORGE_POWER_SHORT_CMD (default: a logind suspend, which
 # lands in retroforge-suspend's fake-suspend); long hold -> RETROFORGE_POWER_LONG_CMD (default: power
 # off). The shell can replace either through /etc/retroforge/rest.conf once it draws its own power menu.
 #
@@ -17,6 +18,9 @@ CONF=/etc/retroforge/rest.conf
 : "${RETROFORGE_WAKE_DEBOUNCE:=2}"         # seconds to ignore repeat presses after one fires
 : "${RETROFORGE_POWER_SHORT_CMD:=systemctl suspend}"
 : "${RETROFORGE_POWER_LONG_CMD:=systemctl poweroff}"
+# Lid close (an SW_LID switch, e.g. a hall sensor on a clamshell) -> this; empty = ignore the lid.
+# Opening it is the wake event, which retroforge-suspend (or the kernel) handles, so it is ignored here.
+: "${RETROFORGE_LID_CLOSE_CMD=systemctl suspend}"
 
 command -v libinput >/dev/null 2>&1 || { echo "retroforge-powerbuttond: libinput missing" >&2; exit 1; }
 
@@ -26,13 +30,19 @@ now_ms() { date +%s%3N; }
 # shellcheck disable=SC2086
 run_action() { $1 >/dev/null 2>&1 || echo "retroforge-powerbuttond: '$1' failed" >&2; }
 
-echo "retroforge-powerbuttond: $RETROFORGE_WAKE_KEY short -> '$RETROFORGE_POWER_SHORT_CMD', long (${RETROFORGE_WAKE_LONGPRESS_MS}ms) -> '$RETROFORGE_POWER_LONG_CMD'" >&2
+echo "retroforge-powerbuttond: $RETROFORGE_WAKE_KEY short -> '$RETROFORGE_POWER_SHORT_CMD', long (${RETROFORGE_WAKE_LONGPRESS_MS}ms) -> '$RETROFORGE_POWER_LONG_CMD', lid close -> '${RETROFORGE_LID_CLOSE_CMD:-ignored}'" >&2
 last=0; have_press=0; press_ms=0
 # Watch all seat0 devices (the power key is not on a fixed node) and time it pressed->released, deciding
 # short-vs-long on release; the action is dispatched in the BACKGROUND so a slow command never stalls
 # the read loop (and the hold timing). stdbuf -oL forces line-buffering (piped libinput block-buffers).
 stdbuf -oL libinput debug-events 2>/dev/null | while IFS= read -r line; do
   case "$line" in
+    *SWITCH_TOGGLE*"switch lid state 1"*)
+      [ -n "$RETROFORGE_LID_CLOSE_CMD" ] || continue
+      last=$(date +%s)
+      echo "retroforge-powerbuttond: lid closed -> '$RETROFORGE_LID_CLOSE_CMD'" >&2
+      ( run_action "$RETROFORGE_LID_CLOSE_CMD" ) &
+      ;;
     *"$RETROFORGE_WAKE_KEY"*pressed*)  press_ms=$(now_ms); have_press=1 ;;
     *"$RETROFORGE_WAKE_KEY"*released*)
       [ "$have_press" = 1 ] || continue
