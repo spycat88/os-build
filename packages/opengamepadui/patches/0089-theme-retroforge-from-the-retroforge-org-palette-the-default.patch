@@ -20,6 +20,10 @@ is unset (Dark Soul until now), as do the ChimeraOS and Manjaro
 platforms' defaults. Settings > General gets a RetroForge button first
 in the Theme row, where the focus starts; the other themes and the
 user://themes buttons stay, and a theme picked there is kept as before.
+Left and Right go through all of the row's buttons in order, across its
+lines (FocusGroup.flow_in_reading_order): the row wraps at three buttons
+on a handheld, and they only went round within a line, so the rest took
+Down.
 
 The theme defines every key the old ones did (Text from dracula.tres
 included) but OptionButton's and PopupMenu's, which keep Godot's own as
@@ -61,9 +65,10 @@ separator it barely showed. Labels are #eef3f6 too.
  assets/themes/card_ui-retroforge.tres              | 112 +++++++++++++++++++++
  core/platform/os/chimeraos.gd                      |   4 +-
  core/platform/os/manjaro.gd                        |   4 +-
+ core/systems/input/focus_group.gd                  |  31 ++++++
  core/ui/card_ui/card_ui.gd                         |   4 +-
  core/ui/card_ui/ootbe/network_select.tscn          |   2 +-
- .../ui/card_ui/settings/general_settings_menu.tscn |  15 ++-
+ .../ui/card_ui/settings/general_settings_menu.tscn |  16 ++-
  .../card_ui_overlay_mode/card_ui_overlay_mode.gd   |   4 +-
  .../card_ui_overlay_mode/card_ui_overlay_mode.tscn |   2 +-
  core/ui/common/osk/on_screen_keyboard.tscn         |   2 +-
@@ -71,7 +76,7 @@ separator it barely showed. Labels are #eef3f6 too.
  core/ui/components/notification_container.tscn     |   2 +-
  core/ui/components/poster.tscn                     |   2 +-
  core/ui/components/tab_label.tscn                  |   1 +
- 41 files changed, 409 insertions(+), 16 deletions(-)
+ 42 files changed, 441 insertions(+), 16 deletions(-)
 
 diff --git a/assets/styles/retroforge/background.tres b/assets/styles/retroforge/background.tres
 new file mode 100644
@@ -658,6 +663,55 @@ index 0e17d31..d3620a6 100644
  const SESSION_SELECT_PATH := "/usr/lib/os-session-select"
  
  var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
+diff --git a/core/systems/input/focus_group.gd b/core/systems/input/focus_group.gd
+index da8ab43..2639520 100644
+--- a/core/systems/input/focus_group.gd
++++ b/core/systems/input/focus_group.gd
+@@ -18,6 +18,9 @@ class_name FocusGroup
+ @export var back_action := "ogui_east"
+ ## Whether or not to wrap around focus chains
+ @export var wrap_focus: bool = true
++## In a flow container, Left and Right go through every child in order, on to the line before
++## or after at either end of a line, instead of wrapping within the line
++@export var flow_in_reading_order: bool = false
+ 
+ @export_category("Focus Group Neighbors")
+ @export var focus_neighbor_bottom: FocusGroup
+@@ -369,6 +372,34 @@ func _hflow_set_focus_tree(control_children: Array[Control]) -> void:
+ 		row.append(child)
+ 	
+ 	_grid_set_focus_tree(grid)
++	if flow_in_reading_order:
++		_flow_reading_order(control_children)
++
++
++# Left and Right through the children in order, across the lines of the flow container. Up and
++# Down stay the grid's.
++func _flow_reading_order(control_children: Array[Control]) -> void:
++	var count := control_children.size()
++	for i in range(count):
++		var child := control_children[i]
++		if i > 0:
++			child.focus_neighbor_left = control_children[i - 1].get_path()
++		elif focus_neighbor_left and focus_neighbor_left.neighbor_control.is_inside_tree():
++			child.focus_neighbor_left = focus_neighbor_left.neighbor_control.get_path()
++		elif wrap_focus:
++			child.focus_neighbor_left = control_children[count - 1].get_path()
++		else:
++			child.focus_neighbor_left = child.get_path()
++		if i < count - 1:
++			child.focus_neighbor_right = control_children[i + 1].get_path()
++		elif focus_neighbor_right and focus_neighbor_right.neighbor_control.is_inside_tree():
++			child.focus_neighbor_right = focus_neighbor_right.neighbor_control.get_path()
++		elif wrap_focus:
++			child.focus_neighbor_right = control_children[0].get_path()
++		else:
++			child.focus_neighbor_right = child.get_path()
++		child.focus_next = child.focus_neighbor_right
++		child.focus_previous = child.focus_neighbor_left
+ 
+ 
+ func _grid_set_focus_tree(control_children: Array[Array]) -> void:
 diff --git a/core/ui/card_ui/card_ui.gd b/core/ui/card_ui/card_ui.gd
 index 09a2a8a..384189f 100644
 --- a/core/ui/card_ui/card_ui.gd
@@ -687,7 +741,7 @@ index 595aa98..67a39c6 100644
  [ext_resource type="PackedScene" uid="uid://d1rjdfxxrdccf" path="res://core/ui/components/text_input.tscn" id="11_hldpx"]
  [ext_resource type="Resource" uid="uid://b5e8kjinft7rs" path="res://assets/state/state_machines/first_boot_network_state_machine.tres" id="16_ckd3v"]
 diff --git a/core/ui/card_ui/settings/general_settings_menu.tscn b/core/ui/card_ui/settings/general_settings_menu.tscn
-index 73ddb4f..475c90f 100644
+index 73ddb4f..fc41b6d 100644
 --- a/core/ui/card_ui/settings/general_settings_menu.tscn
 +++ b/core/ui/card_ui/settings/general_settings_menu.tscn
 @@ -1,4 +1,4 @@
@@ -704,13 +758,14 @@ index 73ddb4f..475c90f 100644
  
  [node name="GeneralSettings" type="ScrollContainer" groups=["menu", "settings_general_menu"]]
  anchors_preset = 15
-@@ -140,11 +141,21 @@ theme_override_constants/h_separation = 10
+@@ -140,11 +141,22 @@ theme_override_constants/h_separation = 10
  theme_override_constants/v_separation = 10
  
  [node name="FocusGroup" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
 -current_focus = NodePath("../ThemeDraculaButton")
 +current_focus = NodePath("../ThemeRetroForgeButton")
  wrap_focus = false
++flow_in_reading_order = true
  focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
  focus_neighbor_top = NodePath("../../VBoxContainer/FocusGroup")
  

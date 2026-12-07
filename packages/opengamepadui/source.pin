@@ -481,7 +481,8 @@
 #         default: card_ui and overlay mode load it while general/theme is unset, and it is first in
 #         Settings > General's Theme row. The four upstream themes stay selectable; the scenes that loaded
 #         dracula.tres directly load ours. User request 2026-12-05 (.claude/plans/retroforge-theme.plan.md);
-#         the other themes restored 2026-12-07 (user).
+#         the other themes restored 2026-12-07 (user). Left/Right go through the whole Theme row, across
+#         its lines (FocusGroup.flow_in_reading_order), not round each line (user, 2026-12-07).
 #   0090  ours, RetroForge-only: the theme's fonts, retroforge.org's: Plus Jakarta Sans Medium (default
 #         font), Space Grotesk Bold (section, title labels) and SemiBold (subsection labels, the tabs).
 #         The .ttf files come from google/fonts at a pinned commit (PKGBUILD sources, OFL licences
@@ -491,7 +492,8 @@
 #         Moonlight, TV Commander and PlayStation Remote Play "app" and lists them on its Apps tab. User
 #         request 2026-12-07: Installed and Apps, not All Games.
 #   0092  ours, RetroForge-only: a Retro City theme (card_ui-retro-city.tres + assets/styles/retro_city/), a
-#         neon city at dusk: night-purple panels, hot pink #ff4fa3 accent, neon cyan secondary text.
+#         neon city at sunset in the user's palette: deep violet, purple, magenta, coral pink (the accent),
+#         coral, orange, warm yellow (secondary text).
 #         RetroForge's theme recoloured; second in Settings > General's Theme row. User request 2026-12-07.
 #
 # 0020, 0028 and 0044 fixed the patch they follow and were folded into it (0017, 0026, 0019) on
