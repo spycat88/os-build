@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 21:00:00 +0000
+Subject: [PATCH] fix(FocusGroup): relink the children once their order has
+ changed
+
+FocusGroup relinks its children on child_entered_tree and
+child_exiting_tree. The second fires while the child is still in the
+tree, so that pass links it again: the row before it kept the leaving
+child as its neighbour. move_child() fires neither. A row moved away
+from Settings > General (the RetroForge plugin moves Animated Effects to
+Display, and puts its Time zone row after Language) left Down from the
+last row pointing at a node no longer there, and Godot's own guess took
+the focus to the nearest control below: the Theme row's third button,
+not the group's own entry (user, 2026-12-07).
+
+It relinks on child_order_changed too, emitted once a child has been
+added, removed or moved.
+---
+ core/systems/input/focus_group.gd | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/core/systems/input/focus_group.gd b/core/systems/input/focus_group.gd
+index c8f16bf..ec77b5c 100644
+--- a/core/systems/input/focus_group.gd
++++ b/core/systems/input/focus_group.gd
+@@ -50,6 +50,9 @@ func _ready():
+ 	# Listen for events that require recalculating the focus neighbors
+ 	parent.child_entered_tree.connect(_on_child_tree_changed)
+ 	parent.child_exiting_tree.connect(_on_child_tree_changed)
++	# child_exiting_tree fires while the child is still in the tree, so that pass links it again,
++	# and move_child() fires neither: relink once the order has really changed too.
++	parent.child_order_changed.connect(recalculate_focus)
+ 	if parent.has_signal("sort_children"):
+ 		parent.sort_children.connect(recalculate_focus)
+ 	recalculate_focus()
