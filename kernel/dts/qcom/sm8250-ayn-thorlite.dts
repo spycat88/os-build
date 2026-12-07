@@ -5,6 +5,7 @@
 
 /dts-v1/;
 
+#include <dt-bindings/input/gpio-keys.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
 #include <dt-bindings/sound/qcom,q6afe.h>
@@ -82,12 +83,13 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&hall_sensor_default>;
 
-		hall-sensor {
+		lid_switch: hall-sensor {
 			label = "Hall Sensor";
 			gpios = <&tlmm 123 GPIO_ACTIVE_LOW>;
 			linux,can-disable;
 			linux,code = <SW_LID>;
 			linux,input-type = <EV_SW>;
+			wakeup-event-action = <EV_ACT_DEASSERTED>;
 			wakeup-source;
 		};
 	};
@@ -1306,6 +1308,9 @@
 };
 
 &pon_pwrkey {
+	/* Ignore presses while suspended with the lid closed. */
+	lid-switch = <&lid_switch>;
+
 	status = "okay";
 };
 
