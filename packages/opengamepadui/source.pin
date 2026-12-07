@@ -481,7 +481,10 @@
 #         default: card_ui and overlay mode load it while general/theme is unset, and it is first in
 #         Settings > General's Theme row. The four upstream themes stay selectable; the scenes that loaded
 #         dracula.tres directly load ours. User request 2026-12-05 (.claude/plans/retroforge-theme.plan.md);
-#         the other themes restored 2026-12-07 (user).
+#         the other themes restored 2026-12-07 (user). Left/Right go through the whole Theme row, across
+#         its lines, and Up/Down leave the row from any button (FocusGroup.flow_in_reading_order), not
+#         round each line or into its second line, and FocusGroup relinks on child_order_changed so Down
+#         from Time zone lands on the row's entry (user, 2026-12-07).
 #   0090  ours, RetroForge-only: the theme's fonts, retroforge.org's: Plus Jakarta Sans Medium (default
 #         font), Space Grotesk Bold (section, title labels) and SemiBold (subsection labels, the tabs).
 #         The .ttf files come from google/fonts at a pinned commit (PKGBUILD sources, OFL licences
