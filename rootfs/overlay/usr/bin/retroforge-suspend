@@ -49,6 +49,11 @@ CONF=/etc/retroforge/rest.conf
 
 STATE=/run/retroforge/suspended
 FIFO=/run/retroforge/wake.fifo
+# Stamped at every resume, before the thaw. The shell's screensaver (the OGUI plugin's screensaver.gd)
+# watches it while it is up: the press that woke us was grabbed here and never reached the shell, so
+# without it a woken device showed the screensaver (or, with Power off, a black screen) until a
+# second press. World-readable, like the rest of /run/retroforge.
+: "${RETROFORGE_RESUMED_FILE:=/run/retroforge/resumed}"
 LOG=/var/log/retroforge-suspend.log
 # Log to a FILE, not the journal, on the suspend/resume path — habit from when the whole system froze;
 # harmless now that journald stays up (system.slice), and it keeps a durable trace on plain disk I/O.
@@ -324,6 +329,7 @@ do_resume() {
   # power_enter; restores exactly what was changed).
   log "restoring power"
   power_leave
+  date +%s%N > "$RETROFORGE_RESUMED_FILE" 2>/dev/null || log "could not stamp $RETROFORGE_RESUMED_FILE"
   log "resuming: thaw"
   freeze 0
   audio_unpark

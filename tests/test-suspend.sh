@@ -203,5 +203,16 @@ else
 fi
 
 echo
+CASE="resume-stamp"
+# The shell's screensaver closes on this stamp (screensaver.gd's resumed_file): the wake press is
+# grabbed here and never reaches the shell. It must be written in do_resume, before the thaw.
+if sed -n '/^do_resume() {/,/^}/p' "$SUSPEND" | awk '/RETROFORGE_RESUMED_FILE/{s=NR} /freeze 0/{f=NR} END{exit !(s && f && s < f)}' \
+  && grep -q 'RETROFORGE_RESUMED_FILE:=/run/retroforge/resumed' "$SUSPEND" \
+  && grep -q 'resumed_file := "/run/retroforge/resumed"' "$ROOT/apps/ogui-retroforge-plugin/plugin/screensaver.gd"; then
+  ok "do_resume stamps /run/retroforge/resumed before the thaw, the path screensaver.gd watches"
+else
+  bad "no resume stamp before the thaw, or the screensaver watches another path: a woken device keeps its screensaver"
+fi
+
 echo "test-suspend.sh: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -3611,6 +3611,21 @@ func run() -> void:
 	saver._on_input(action(true))
 	check("a button ends it, and the countdown starts over", [up.showing, saver._timer.time_left > 50], [false, true])
 	await wait(2.2)
+	# A wake from sleep: the power key that wakes the board is grabbed by retroforge-suspend, which
+	# stamps resumed_file instead; a new stamp ends it as a button does.
+	saver.resumed_file = OS.get_environment("FAKE_DIR").path_join("resumed")
+	FileAccess.open(saver.resumed_file, FileAccess.WRITE).store_string("100\n")
+	saver._on_idle()
+	var slept: Node = saver._screen
+	check("asleep: the resume stamp is watched while it is up", saver._wake_timer.is_stopped(), false)
+	saver._on_wake_poll()
+	check("asleep: an earlier stamp leaves it up", slept.showing, true)
+	FileAccess.open(saver.resumed_file, FileAccess.WRITE).store_string("200\n")
+	saver._on_wake_poll()
+	check("a wake from sleep ends it, and the countdown starts over", [slept.showing, saver._timer.time_left > 50], [false, true])
+	saver._on_wake_poll()
+	check("with nothing up the stamp is no longer watched", saver._wake_timer.is_stopped(), true)
+	await wait(2.2)
 
 	# Power off: black, then the panel off through gamescope; any input turns it back on.
 	check("Power off: the third style", [style_row.option_button.item_count, style_row.option_button.get_item_text(2)], [3, "Power off"])

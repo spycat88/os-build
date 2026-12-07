@@ -12,6 +12,10 @@ extends RefCounted
 ## Input is watched as PowerSaver watches it (0048): the root window's window_input, emitted before
 ## any node handles the event, and a stick resting below 0.2 is not activity; during a game also
 ## gamescope's input counters (keyboard, mouse and touch reach the game, not OGUI).
+## A wake from sleep counts as input too: PowerSaver suspends the board with the screensaver up, and
+## the power key press that wakes it is grabbed by retroforge-suspend, so OGUI never sees it. While
+## the screensaver is up or the panel is off, the stamp retroforge-suspend writes at each resume is
+## watched; when it changes the screensaver goes, as for a button.
 ## Stored in OGUI's settings, section "retroforge": screensaver_minutes (0 is off) and
 ## screensaver_style ("art", "logo" or "off"). Absent: 3 minutes of game art, or on an OLED panel
 ## (RETROFORGE_PANEL_OLED) Power off after 1 minute.
@@ -27,6 +31,7 @@ const STICK_ACTIVITY := 0.2
 const GAME_OFF_MINUTES := 10  # after PowerSaver's dim at 5
 const OFF_AFTER_SECS := 1.0  # Power off: the screen fades to black first
 const INPUT_POLL_SECS := 1.0
+const WAKE_POLL_SECS := 1.0
 
 var settings := load("res://core/global/settings_manager.tres") as SettingsManager
 var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
@@ -34,6 +39,8 @@ var gamescope := load("res://core/systems/gamescope/gamescope.tres") as Gamescop
 ## Turns the panel off and on (gamescope's drm_sleep_internal_screen; with it a dual-screen board's
 ## second panel, gamescope 0061). A seam for tests.
 var panel_tool := "gamescopectl"
+## Stamped by retroforge-suspend at every resume (RETROFORGE_RESUMED_FILE there). A seam for tests.
+var resumed_file := "/run/retroforge/resumed"
 var dropdown_scene := load("res://core/ui/components/dropdown.tscn") as PackedScene
 var logger := Log.get_logger("RetroForgeScreensaver", Log.LEVEL.INFO)
 var tree: SceneTree
@@ -43,6 +50,8 @@ var _timer: Timer
 var _game_timer: Timer  # Power off during a game
 var _poll_timer: Timer  # gamescope's input counters, while _game_timer runs
 var _counters := {}
+var _wake_timer: Timer  # resumed_file, while the screensaver is up or the panel is off
+var _resumed_seen := ""
 var _panel_off := false
 var _screen: Node  # screensaver_screen.gd, while it is up
 var _minutes_row: Control  # OGUI Dropdown
@@ -68,6 +77,11 @@ func setup(scene_tree: SceneTree, plugin_base: String) -> RefCounted:
 	_poll_timer.wait_time = INPUT_POLL_SECS
 	_poll_timer.timeout.connect(_on_poll)
 	tree.root.add_child(_poll_timer)
+	_wake_timer = Timer.new()
+	_wake_timer.name = "RetroForgeWakeTimer"
+	_wake_timer.wait_time = WAKE_POLL_SECS
+	_wake_timer.timeout.connect(_on_wake_poll)
+	tree.root.add_child(_wake_timer)
 	tree.root.window_input.connect(_on_input)
 	launch_manager.app_launched.connect(_on_app_launched)
 	launch_manager.all_apps_stopped.connect(_restart)
@@ -120,7 +134,7 @@ func detach() -> void:
 	if launch_manager.all_apps_stopped.is_connected(_restart):
 		launch_manager.all_apps_stopped.disconnect(_restart)
 	_set_panel_off(false)
-	for node in [_timer, _game_timer, _poll_timer, _screen, _minutes_row, _style_row]:
+	for node in [_timer, _game_timer, _poll_timer, _wake_timer, _screen, _minutes_row, _style_row]:
 		if is_instance_valid(node):
 			node.queue_free()
 
@@ -218,6 +232,7 @@ func _on_idle() -> void:
 	_screen.setup(style(), _logo_path)
 	tree.root.add_child(_screen)  # the last child: its _input sees every event first
 	logger.info("screensaver up (%s) after %d min without input" % [style(), minutes()])
+	_watch_wake()
 	if style() == "off":
 		tree.create_timer(OFF_AFTER_SECS).timeout.connect(_off_if_showing.bind(_screen))
 
@@ -255,6 +270,8 @@ func _set_panel_off(off: bool) -> void:
 	if off == _panel_off:
 		return
 	_panel_off = off
+	if off:
+		_watch_wake()
 	var out := []
 	if OS.execute(panel_tool, ["drm_sleep_internal_screen", "1" if off else "0"], out, true) != 0:
 		logger.warn("could not turn the panel %s: %s" % ["off" if off else "on", "".join(out).strip_edges()])
@@ -268,3 +285,30 @@ func _on_app_launched(_app: RunningApp) -> void:
 	if is_instance_valid(_screen) and _screen.showing:
 		_screen.dismiss()
 	_restart()
+
+
+## Start watching resumed_file, from the stamp it holds now: only a resume after this counts.
+func _watch_wake() -> void:
+	if _wake_timer.is_stopped():
+		_resumed_seen = _read_resumed()
+		_wake_timer.start()
+
+
+## The device woke from sleep (fake or kernel suspend): the screensaver goes and the panel comes on,
+## as for a button. The timer stops once neither is up.
+func _on_wake_poll() -> void:
+	if not (_panel_off or (is_instance_valid(_screen) and _screen.showing)):
+		_wake_timer.stop()
+		return
+	var stamp := _read_resumed()
+	if stamp == _resumed_seen:
+		return
+	_resumed_seen = stamp
+	logger.info("woke from sleep: screensaver closed")
+	_on_activity()
+
+
+func _read_resumed() -> String:
+	if not FileAccess.file_exists(resumed_file):
+		return ""
+	return FileAccess.get_file_as_string(resumed_file).strip_edges()
