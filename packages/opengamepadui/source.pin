@@ -492,7 +492,7 @@
 #         Moonlight, TV Commander and PlayStation Remote Play "app" and lists them on its Apps tab. User
 #         request 2026-12-07: Installed and Apps, not All Games.
 #   0092  ours, RetroForge-only: a Retro City theme (card_ui-retro-city.tres + assets/styles/retro_city/), a
-#         neon city at sunset in the user's palette only: deep violet, purple, magenta, coral pink (the
+#         neon city at sunset, all in the user's palette: deep violet (panels), purple, magenta, coral pink (the
 #         accent), coral, orange, warm yellow (secondary text, and the green status). Its backdrop is the
 #         user's image (retro-city-background.jpg, a local source the PKGBUILD copies in): card_ui's
 #         background panel is a "Backdrop" variation of LightPanel in every theme, and Retro City's

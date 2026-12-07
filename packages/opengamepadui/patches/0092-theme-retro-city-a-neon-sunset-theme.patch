@@ -5,14 +5,14 @@ Subject: [PATCH] feat(theme): Retro City, a neon sunset theme
 
 A sixth theme, Retro City: a neon city at sunset, in the user's palette
 only. Built on RetroForge's theme (same layout, keys and fonts) with its
-own styles in assets/styles/retro_city/: deep violet #3b146b (lines, the
-current line), purple #7b208f (disabled, gray), magenta #c9349b (pink),
-coral pink #f36a78 (the accent: focus outlines, slider fills, toggles
-on, progress, the selected tab), coral #f87572 (red), orange #ff9b55,
-warm yellow #ffb458 (secondary text, yellow, and green: the palette has
-none). Background and panels are darker shades of the deep violet, text
-warm white. The focused button's highlight runs from magenta #c9349b to
-purple #7b208f, under white text.
+own styles in assets/styles/retro_city/, every color from the user's
+palette: deep violet #3b146b (background, panels, bars), purple #7b208f
+(lines, disabled, the current line), magenta #c9349b (pink), coral pink
+#f36a78 (the accent: focus outlines, slider fills, toggles on, progress,
+the selected tab), coral #f87572 (red), orange #ff9b55, warm yellow
+#ffb458 (secondary text, yellow, and green: the palette has none). Only
+the text is not, a warm white #fff4ec. The focused button's highlight
+runs from magenta #c9349b to purple #7b208f, under that text.
 
 Its backdrop is an image, assets/images/retro_city/background.jpg (the
 package copies it in; a patch carries no binary), drawn by a
@@ -55,12 +55,12 @@ Settings > General's Theme row lists it second, after RetroForge.
  assets/themes/card_ui-darksoul.tres                |   1 +
  assets/themes/card_ui-dracula.tres                 |   1 +
  assets/themes/card_ui-mountain.tres                |   1 +
- assets/themes/card_ui-retro-city.tres              | 117 +++++++++++++++++++++
+ assets/themes/card_ui-retro-city.tres              | 118 +++++++++++++++++++++
  assets/themes/card_ui-retroforge.tres              |   1 +
  assets/themes/card_ui-water-vapor.tres             |   1 +
  core/ui/card_ui/card_ui.tscn                       |   2 +-
  .../ui/card_ui/settings/general_settings_menu.tscn |  13 ++-
- 37 files changed, 410 insertions(+), 2 deletions(-)
+ 37 files changed, 411 insertions(+), 2 deletions(-)
 
 diff --git a/assets/styles/retro_city/backdrop.tres b/assets/styles/retro_city/backdrop.tres
 new file mode 100644
@@ -76,24 +76,24 @@ index 0000000..d56ecb2
 +texture = ExtResource("1_rcbg")
 diff --git a/assets/styles/retro_city/background.tres b/assets/styles/retro_city/background.tres
 new file mode 100644
-index 0000000..4e0c472
+index 0000000..cb30f53
 --- /dev/null
 +++ b/assets/styles/retro_city/background.tres
 @@ -0,0 +1,4 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://dxmge30paz06x"]
 +
 +[resource]
-+bg_color = Color(0.101961, 0.027451, 0.188235, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 diff --git a/assets/styles/retro_city/button_menu_panel.tres b/assets/styles/retro_city/button_menu_panel.tres
 new file mode 100644
-index 0000000..00ae28b
+index 0000000..66baef0
 --- /dev/null
 +++ b/assets/styles/retro_city/button_menu_panel.tres
 @@ -0,0 +1,16 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://dvs0bd8ymkyux"]
 +
 +[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
@@ -102,37 +102,37 @@ index 0000000..00ae28b
 +border_width_top = 1
 +border_width_right = 1
 +border_width_bottom = 1
-+border_color = Color(0.231373, 0.078431, 0.419608, 1)
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 8
 +shadow_offset = Vector2(0, 4)
 diff --git a/assets/styles/retro_city/button_panel.tres b/assets/styles/retro_city/button_panel.tres
 new file mode 100644
-index 0000000..f1e67b9
+index 0000000..5b3ed58
 --- /dev/null
 +++ b/assets/styles/retro_city/button_panel.tres
 @@ -0,0 +1,11 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cfsxy67p2je34"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 10
 +corner_radius_top_right = 10
 +corner_radius_bottom_right = 10
 +corner_radius_bottom_left = 10
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 3
 +shadow_offset = Vector2(0, 2)
 diff --git a/assets/styles/retro_city/context_bar_menu_panel.tres b/assets/styles/retro_city/context_bar_menu_panel.tres
 new file mode 100644
-index 0000000..da75141
+index 0000000..195c69e
 --- /dev/null
 +++ b/assets/styles/retro_city/context_bar_menu_panel.tres
 @@ -0,0 +1,16 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://dx4h34rltupji"]
 +
 +[resource]
-+bg_color = Color(0.070588, 0.019608, 0.121569, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
@@ -141,17 +141,31 @@ index 0000000..da75141
 +border_width_top = 1
 +border_width_right = 1
 +border_width_bottom = 1
-+border_color = Color(0.231373, 0.078431, 0.419608, 1)
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 6
 +shadow_offset = Vector2(0, 3)
 diff --git a/assets/styles/retro_city/current.tres b/assets/styles/retro_city/current.tres
 new file mode 100644
-index 0000000..9fe87e9
+index 0000000..1beb09b
 --- /dev/null
 +++ b/assets/styles/retro_city/current.tres
 @@ -0,0 +1,8 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://bg5tj3fpio1qm"]
++
++[resource]
++bg_color = Color(0.482353, 0.12549, 0.560784, 1)
++corner_radius_top_left = 8
++corner_radius_top_right = 8
++corner_radius_bottom_right = 8
++corner_radius_bottom_left = 8
+diff --git a/assets/styles/retro_city/disabled.tres b/assets/styles/retro_city/disabled.tres
+new file mode 100644
+index 0000000..5a409fb
+--- /dev/null
++++ b/assets/styles/retro_city/disabled.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://c7j2qioz8sm3f"]
 +
 +[resource]
 +bg_color = Color(0.231373, 0.078431, 0.419608, 1)
@@ -159,44 +173,30 @@ index 0000000..9fe87e9
 +corner_radius_top_right = 8
 +corner_radius_bottom_right = 8
 +corner_radius_bottom_left = 8
-diff --git a/assets/styles/retro_city/disabled.tres b/assets/styles/retro_city/disabled.tres
-new file mode 100644
-index 0000000..2fb5f2c
---- /dev/null
-+++ b/assets/styles/retro_city/disabled.tres
-@@ -0,0 +1,8 @@
-+[gd_resource type="StyleBoxFlat" format=3 uid="uid://c7j2qioz8sm3f"]
-+
-+[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 1)
-+corner_radius_top_left = 8
-+corner_radius_top_right = 8
-+corner_radius_bottom_right = 8
-+corner_radius_bottom_left = 8
 diff --git a/assets/styles/retro_city/expandable_card_panel.tres b/assets/styles/retro_city/expandable_card_panel.tres
 new file mode 100644
-index 0000000..d429c6f
+index 0000000..a4bb0b6
 --- /dev/null
 +++ b/assets/styles/retro_city/expandable_card_panel.tres
 @@ -0,0 +1,8 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cemnxiqmtuy16"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
 +corner_radius_bottom_left = 12
 diff --git a/assets/styles/retro_city/game_launch_buttons_panel.tres b/assets/styles/retro_city/game_launch_buttons_panel.tres
 new file mode 100644
-index 0000000..6645ae7
+index 0000000..0121cea
 --- /dev/null
 +++ b/assets/styles/retro_city/game_launch_buttons_panel.tres
 @@ -0,0 +1,16 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://bcc6gmri4ikzq"]
 +
 +[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
@@ -205,8 +205,8 @@ index 0000000..6645ae7
 +border_width_top = 1
 +border_width_right = 1
 +border_width_bottom = 1
-+border_color = Color(0.231373, 0.078431, 0.419608, 1)
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 8
 +shadow_offset = Vector2(0, 4)
 diff --git a/assets/styles/retro_city/grabber.tres b/assets/styles/retro_city/grabber.tres
@@ -268,53 +268,53 @@ index 0000000..a179b9b
 +fill_to = Vector2(0.75, 0.75)
 diff --git a/assets/styles/retro_city/inside_panel.tres b/assets/styles/retro_city/inside_panel.tres
 new file mode 100644
-index 0000000..9318750
+index 0000000..3718f83
 --- /dev/null
 +++ b/assets/styles/retro_city/inside_panel.tres
 @@ -0,0 +1,8 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cl3acp14amy60"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 10
 +corner_radius_top_right = 10
 +corner_radius_bottom_right = 10
 +corner_radius_bottom_left = 10
 diff --git a/assets/styles/retro_city/light_panel.tres b/assets/styles/retro_city/light_panel.tres
 new file mode 100644
-index 0000000..eab7197
+index 0000000..89ddca0
 --- /dev/null
 +++ b/assets/styles/retro_city/light_panel.tres
 @@ -0,0 +1,4 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://bnhutl1t3dhlk"]
 +
 +[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 0.55)
++bg_color = Color(0.231373, 0.078431, 0.419608, 0.55)
 diff --git a/assets/styles/retro_city/main_menu_panel.tres b/assets/styles/retro_city/main_menu_panel.tres
 new file mode 100644
-index 0000000..4ceb3bc
+index 0000000..13d3cbf
 --- /dev/null
 +++ b/assets/styles/retro_city/main_menu_panel.tres
 @@ -0,0 +1,9 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cy0x5yy4m4x06"]
 +
 +[resource]
-+bg_color = Color(0.070588, 0.019608, 0.121569, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 8
 +shadow_offset = Vector2(2, 0)
 diff --git a/assets/styles/retro_city/notification_panel.tres b/assets/styles/retro_city/notification_panel.tres
 new file mode 100644
-index 0000000..ded7ba5
+index 0000000..0b34fa0
 --- /dev/null
 +++ b/assets/styles/retro_city/notification_panel.tres
 @@ -0,0 +1,16 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://daai56tkx7ps0"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
@@ -323,20 +323,20 @@ index 0000000..ded7ba5
 +border_width_top = 1
 +border_width_right = 1
 +border_width_bottom = 1
-+border_color = Color(0.231373, 0.078431, 0.419608, 1)
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 10
 +shadow_offset = Vector2(0, 4)
 diff --git a/assets/styles/retro_city/panel_focus.tres b/assets/styles/retro_city/panel_focus.tres
 new file mode 100644
-index 0000000..f847db3
+index 0000000..421e15a
 --- /dev/null
 +++ b/assets/styles/retro_city/panel_focus.tres
 @@ -0,0 +1,13 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cnppnqk2berw4"]
 +
 +[resource]
-+bg_color = Color(0.231373, 0.078431, 0.419608, 1)
++bg_color = Color(0.482353, 0.12549, 0.560784, 1)
 +corner_radius_top_left = 8
 +corner_radius_top_right = 8
 +corner_radius_bottom_right = 8
@@ -348,28 +348,28 @@ index 0000000..f847db3
 +border_color = Color(0.952941, 0.415686, 0.470588, 1)
 diff --git a/assets/styles/retro_city/plugin_store_card_panel.tres b/assets/styles/retro_city/plugin_store_card_panel.tres
 new file mode 100644
-index 0000000..9fbef1b
+index 0000000..b75eb52
 --- /dev/null
 +++ b/assets/styles/retro_city/plugin_store_card_panel.tres
 @@ -0,0 +1,8 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://c3igf76s521hp"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
 +corner_radius_bottom_left = 12
 diff --git a/assets/styles/retro_city/power_menu_panel.tres b/assets/styles/retro_city/power_menu_panel.tres
 new file mode 100644
-index 0000000..12fc3a7
+index 0000000..491b1fc
 --- /dev/null
 +++ b/assets/styles/retro_city/power_menu_panel.tres
 @@ -0,0 +1,16 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://dlkhbig77lcdv"]
 +
 +[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
@@ -378,8 +378,8 @@ index 0000000..12fc3a7
 +border_width_top = 1
 +border_width_right = 1
 +border_width_bottom = 1
-+border_color = Color(0.231373, 0.078431, 0.419608, 1)
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 10
 +shadow_offset = Vector2(0, 4)
 diff --git a/assets/styles/retro_city/progress_bar.tres b/assets/styles/retro_city/progress_bar.tres
@@ -398,51 +398,51 @@ index 0000000..0bb9f69
 +corner_radius_bottom_left = 10
 diff --git a/assets/styles/retro_city/quick_bar_panel.tres b/assets/styles/retro_city/quick_bar_panel.tres
 new file mode 100644
-index 0000000..c993c10
+index 0000000..ba69e7f
 --- /dev/null
 +++ b/assets/styles/retro_city/quick_bar_panel.tres
 @@ -0,0 +1,14 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://c7mdttqtcvbdm"]
 +
 +[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_bottom_left = 12
 +border_width_left = 1
 +border_width_top = 1
 +border_width_right = 1
 +border_width_bottom = 1
-+border_color = Color(0.231373, 0.078431, 0.419608, 1)
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 16
 +shadow_offset = Vector2(-6, 0)
 diff --git a/assets/styles/retro_city/rounded_panel.tres b/assets/styles/retro_city/rounded_panel.tres
 new file mode 100644
-index 0000000..d3c307d
+index 0000000..b88185e
 --- /dev/null
 +++ b/assets/styles/retro_city/rounded_panel.tres
 @@ -0,0 +1,11 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://brckea1mp1kgs"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 8
 +corner_radius_top_right = 8
 +corner_radius_bottom_right = 8
 +corner_radius_bottom_left = 8
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 4
 +shadow_offset = Vector2(1, 3)
 diff --git a/assets/styles/retro_city/search_bar_menu_panel.tres b/assets/styles/retro_city/search_bar_menu_panel.tres
 new file mode 100644
-index 0000000..3a5740d
+index 0000000..f7cea9e
 --- /dev/null
 +++ b/assets/styles/retro_city/search_bar_menu_panel.tres
 @@ -0,0 +1,16 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://dg2pnyccwvt5r"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 10
 +corner_radius_top_right = 10
 +corner_radius_bottom_right = 10
@@ -451,30 +451,30 @@ index 0000000..3a5740d
 +border_width_top = 1
 +border_width_right = 1
 +border_width_bottom = 1
-+border_color = Color(0.231373, 0.078431, 0.419608, 1)
-+shadow_color = Color(0.070588, 0.019608, 0.121569, 0.6)
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
++shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
 +shadow_size = 6
 +shadow_offset = Vector2(0, 3)
 diff --git a/assets/styles/retro_city/separator.tres b/assets/styles/retro_city/separator.tres
 new file mode 100644
-index 0000000..7a0052c
+index 0000000..1ff00e3
 --- /dev/null
 +++ b/assets/styles/retro_city/separator.tres
 @@ -0,0 +1,4 @@
 +[gd_resource type="StyleBoxLine" format=3 uid="uid://dd7upt0i2pql8"]
 +
 +[resource]
-+color = Color(0.231373, 0.078431, 0.419608, 1)
++color = Color(0.482353, 0.12549, 0.560784, 1)
 diff --git a/assets/styles/retro_city/settings_menu_panel.tres b/assets/styles/retro_city/settings_menu_panel.tres
 new file mode 100644
-index 0000000..a037306
+index 0000000..98c8159
 --- /dev/null
 +++ b/assets/styles/retro_city/settings_menu_panel.tres
 @@ -0,0 +1,8 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://b2sesx1kxab24"]
 +
 +[resource]
-+bg_color = Color(0.133333, 0.039216, 0.247059, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_left = 12
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
@@ -492,24 +492,24 @@ index 0000000..e529d7f
 +thickness = 3
 diff --git a/assets/styles/retro_city/text_panel.tres b/assets/styles/retro_city/text_panel.tres
 new file mode 100644
-index 0000000..6d084ef
+index 0000000..6a24a4b
 --- /dev/null
 +++ b/assets/styles/retro_city/text_panel.tres
 @@ -0,0 +1,4 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cu57x8yzjkugv"]
 +
 +[resource]
-+bg_color = Color(0.164706, 0.05098, 0.301961, 1)
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 diff --git a/assets/styles/retro_city/vseparator.tres b/assets/styles/retro_city/vseparator.tres
 new file mode 100644
-index 0000000..32128e3
+index 0000000..430fa62
 --- /dev/null
 +++ b/assets/styles/retro_city/vseparator.tres
 @@ -0,0 +1,5 @@
 +[gd_resource type="StyleBoxLine" format=3 uid="uid://dykjyek8hektp"]
 +
 +[resource]
-+color = Color(0.231373, 0.078431, 0.419608, 1)
++color = Color(0.482353, 0.12549, 0.560784, 1)
 +vertical = true
 diff --git a/assets/themes/card_ui-darksoul.tres b/assets/themes/card_ui-darksoul.tres
 index ef11ef4..87c1bff 100644
@@ -549,10 +549,10 @@ index 3005747..1acf20d 100644
  Button/colors/font_focus_color = Color(0.972549, 0.972549, 0.94902, 1)
 diff --git a/assets/themes/card_ui-retro-city.tres b/assets/themes/card_ui-retro-city.tres
 new file mode 100644
-index 0000000..13f0ee5
+index 0000000..2204b89
 --- /dev/null
 +++ b/assets/themes/card_ui-retro-city.tres
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,118 @@
 +[gd_resource type="Theme" format=3 uid="uid://bmcvs3ujeb7ns"]
 +
 +[ext_resource type="StyleBox" uid="uid://dxmge30paz06x" path="res://assets/styles/retro_city/background.tres" id="1_rc01"]
@@ -589,6 +589,7 @@ index 0000000..13f0ee5
 +[resource]
 +Backdrop/base_type = &"LightPanel"
 +Backdrop/styles/panel = ExtResource("bd_rc")
++Backdrop/base_type = &"LightPanel"
 +default_font = ExtResource("font_rc")
 +Button/colors/font_color = Color(1, 0.956863, 0.92549, 1)
 +Button/colors/font_disabled_color = Color(0.482353, 0.12549, 0.560784, 1)
@@ -609,10 +610,10 @@ index 0000000..13f0ee5
 +ExpandableCard/styles/panel = ExtResource("11_rc11")
 +GameLaunchButtons/base_type = &"PanelContainer"
 +GameLaunchButtons/styles/panel = ExtResource("12_rc12")
-+General/colors/background = Color(0.101961, 0.027451, 0.188235, 1)
++General/colors/background = Color(0.231373, 0.078431, 0.419608, 1)
 +General/colors/blue = Color(1, 0.705882, 0.345098, 1)
 +General/colors/comment = Color(1, 0.705882, 0.345098, 1)
-+General/colors/current_line = Color(0.231373, 0.078431, 0.419608, 1)
++General/colors/current_line = Color(0.482353, 0.12549, 0.560784, 1)
 +General/colors/cyan = Color(1, 0.705882, 0.345098, 1)
 +General/colors/foreground = Color(1, 0.956863, 0.92549, 1)
 +General/colors/green = Color(1, 0.705882, 0.345098, 1)
