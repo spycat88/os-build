@@ -21,6 +21,9 @@ variation for it, based on LightPanel in every theme so the others draw
 it as before; Retro City's LightPanel is 55% opaque so the image shows
 under the home screen's and the game page's panels.
 
+The main menu's panel matches the quick bar's, as in RetroForge's: a
+purple outline, rounded corners on its open side, the same shadow.
+
 Settings > General's Theme row lists it second, after RetroForge.
 ---
  assets/styles/retro_city/backdrop.tres             |   6 ++
@@ -38,7 +41,7 @@ Settings > General's Theme row lists it second, after RetroForge.
  assets/styles/retro_city/highlight.tres            |   9 ++
  assets/styles/retro_city/inside_panel.tres         |   8 ++
  assets/styles/retro_city/light_panel.tres          |   4 +
- assets/styles/retro_city/main_menu_panel.tres      |   9 ++
+ assets/styles/retro_city/main_menu_panel.tres      |  14 +++
  assets/styles/retro_city/notification_panel.tres   |  16 +++
  assets/styles/retro_city/panel_focus.tres          |  13 +++
  .../styles/retro_city/plugin_store_card_panel.tres |   8 ++
@@ -60,7 +63,7 @@ Settings > General's Theme row lists it second, after RetroForge.
  assets/themes/card_ui-water-vapor.tres             |   1 +
  core/ui/card_ui/card_ui.tscn                       |   2 +-
  .../ui/card_ui/settings/general_settings_menu.tscn |  13 ++-
- 37 files changed, 411 insertions(+), 2 deletions(-)
+ 37 files changed, 416 insertions(+), 2 deletions(-)
 
 diff --git a/assets/styles/retro_city/backdrop.tres b/assets/styles/retro_city/backdrop.tres
 new file mode 100644
@@ -292,19 +295,24 @@ index 0000000..89ddca0
 +bg_color = Color(0.231373, 0.078431, 0.419608, 0.55)
 diff --git a/assets/styles/retro_city/main_menu_panel.tres b/assets/styles/retro_city/main_menu_panel.tres
 new file mode 100644
-index 0000000..13d3cbf
+index 0000000..e5288ce
 --- /dev/null
 +++ b/assets/styles/retro_city/main_menu_panel.tres
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,14 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cy0x5yy4m4x06"]
 +
 +[resource]
 +bg_color = Color(0.231373, 0.078431, 0.419608, 1)
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.482353, 0.12549, 0.560784, 1)
 +shadow_color = Color(0.231373, 0.078431, 0.419608, 0.6)
-+shadow_size = 8
-+shadow_offset = Vector2(2, 0)
++shadow_size = 16
++shadow_offset = Vector2(6, 0)
 diff --git a/assets/styles/retro_city/notification_panel.tres b/assets/styles/retro_city/notification_panel.tres
 new file mode 100644
 index 0000000..0b34fa0

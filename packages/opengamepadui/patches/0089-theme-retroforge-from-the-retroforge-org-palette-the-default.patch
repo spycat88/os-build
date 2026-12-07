@@ -42,6 +42,9 @@ on-screen keyboard, network page, overlay mode) load it instead, as
 they did whatever theme was picked. The selected tab's underline gets a
 gold line of its own (TabSeparator): with the steel of every other
 separator it barely showed. Labels are #eef3f6 too.
+
+The main menu's panel matches the quick bar's: the panel color, a steel
+outline and rounded corners on its open side, and the same shadow.
 ---
  assets/styles/retroforge/background.tres           |   4 +
  assets/styles/retroforge/button_menu_panel.tres    |  16 +++
@@ -57,7 +60,7 @@ separator it barely showed. Labels are #eef3f6 too.
  assets/styles/retroforge/highlight.tres            |   9 ++
  assets/styles/retroforge/inside_panel.tres         |   8 ++
  assets/styles/retroforge/light_panel.tres          |   4 +
- assets/styles/retroforge/main_menu_panel.tres      |   9 ++
+ assets/styles/retroforge/main_menu_panel.tres      |  14 +++
  assets/styles/retroforge/notification_panel.tres   |  16 +++
  assets/styles/retroforge/panel_focus.tres          |  13 +++
  .../styles/retroforge/plugin_store_card_panel.tres |   8 ++
@@ -85,7 +88,7 @@ separator it barely showed. Labels are #eef3f6 too.
  core/ui/components/notification_container.tscn     |   2 +-
  core/ui/components/poster.tscn                     |   2 +-
  core/ui/components/tab_label.tscn                  |   1 +
- 42 files changed, 448 insertions(+), 16 deletions(-)
+ 42 files changed, 453 insertions(+), 16 deletions(-)
 
 diff --git a/assets/styles/retroforge/background.tres b/assets/styles/retroforge/background.tres
 new file mode 100644
@@ -305,19 +308,24 @@ index 0000000..d1c840d
 +bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
 diff --git a/assets/styles/retroforge/main_menu_panel.tres b/assets/styles/retroforge/main_menu_panel.tres
 new file mode 100644
-index 0000000..d9da90d
+index 0000000..0472864
 --- /dev/null
 +++ b/assets/styles/retroforge/main_menu_panel.tres
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,14 @@
 +[gd_resource type="StyleBoxFlat" format=3 uid="uid://cpi8ucb3u75er"]
 +
 +[resource]
-+bg_color = Color(0.0431373, 0.0627451, 0.0862745, 1)
++bg_color = Color(0.0784314, 0.109804, 0.145098, 1)
 +corner_radius_top_right = 12
 +corner_radius_bottom_right = 12
++border_width_left = 1
++border_width_top = 1
++border_width_right = 1
++border_width_bottom = 1
++border_color = Color(0.172549, 0.243137, 0.313725, 1)
 +shadow_color = Color(0.0431373, 0.0627451, 0.0862745, 0.6)
-+shadow_size = 8
-+shadow_offset = Vector2(2, 0)
++shadow_size = 16
++shadow_offset = Vector2(6, 0)
 diff --git a/assets/styles/retroforge/notification_panel.tres b/assets/styles/retroforge/notification_panel.tres
 new file mode 100644
 index 0000000..fc8952c
