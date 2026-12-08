@@ -1,0 +1,12 @@
+# Starts retroforge-insights.service when its switch is written (first boot's Finished page, Settings
+# > Developer > Usage data), so turning it on reports in this boot. The service's ExecCondition still
+# decides whether anything is sent.
+[Unit]
+Description=RetroForge device report on a change of its switch
+
+[Path]
+PathChanged=/home/player/.config/retroforge/insights.conf
+Unit=retroforge-insights.service
+
+[Install]
+WantedBy=paths.target

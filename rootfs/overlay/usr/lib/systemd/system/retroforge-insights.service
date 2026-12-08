@@ -1,0 +1,36 @@
+# Anonymous device report, at most once per boot (usr/bin/retroforge-insights; docs/insights.md).
+#
+# Started by retroforge-insights.timer two minutes after boot, and by retroforge-insights.path when
+# the switch is written, so turning it on reports in that boot. Up to three attempts, five minutes
+# apart; the retry loop lives in the program, so Restart=no.
+#
+# The ExecCondition asks the program whether it is on (insights.conf, Settings > Developer > Usage
+# data): unless it is, nothing runs. It waits until no game is running, runs at idle CPU and I/O
+# priority and is the first process killed under memory pressure. A report peaks at ~90 MiB the
+# first time (deriving the device ID), ~25 MiB after.
+[Unit]
+Description=RetroForge anonymous device report
+After=home.mount
+
+[Service]
+Type=exec
+ExecCondition=/usr/bin/retroforge-insights enabled
+# Not beside a game: it waits until none runs (/usr/lib/retroforge/wait-no-game).
+ExecStartPre=/usr/lib/retroforge/wait-no-game
+TimeoutStartSec=infinity
+ExecStart=/usr/bin/retroforge-insights run
+Restart=no
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+OOMScoreAdjust=1000
+MemoryMax=192M
+# Reads /sys, /proc and two config files, writes its state and ID files. Nothing else.
+StateDirectory=retroforge
+ProtectSystem=strict
+ReadWritePaths=/var/lib/retroforge
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

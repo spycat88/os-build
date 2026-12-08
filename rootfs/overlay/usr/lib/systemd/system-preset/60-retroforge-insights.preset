@@ -1,0 +1,4 @@
+# Anonymous device report: enabled everywhere. Whether it sends is the player's switch (the service's
+# ExecCondition), not the units' enablement.
+enable retroforge-insights.timer
+enable retroforge-insights.path

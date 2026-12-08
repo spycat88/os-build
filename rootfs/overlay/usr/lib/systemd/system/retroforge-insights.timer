@@ -1,0 +1,10 @@
+# Starts retroforge-insights.service two minutes after boot, when the shell is up and Wi-Fi has
+# usually joined. Whether it sends anything is the service's ExecCondition.
+[Unit]
+Description=RetroForge anonymous device report, two minutes after boot
+
+[Timer]
+OnBootSec=2min
+
+[Install]
+WantedBy=timers.target

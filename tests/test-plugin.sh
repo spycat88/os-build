@@ -3085,6 +3085,7 @@ func run() -> void:
 	load(P + "pause_on_menu.gd").new().setup(self).attach(games)
 	load(P + "fast_cores_setting.gd").new().setup(self).attach(games)
 	load(P + "crash_dumps_setting.gd").new().setup(self).attach(dev)
+	load(P + "insights_setting.gd").new().setup(self).attach(dev)
 	var line: Node = layout.arrange_display()
 	var saver = load(P + "screensaver.gd").new().setup(self, P)
 	check("the screensaver's rows go to Display", saver.attach(line.get_parent(), line.get_index() + 1), true)
@@ -3098,8 +3099,10 @@ func run() -> void:
 		"LoggingButton", "ProcessesButton"])
 	check("Games: While playing, with Pause game in menus and Fast cores only",
 		rows(games), ["While playing:", "|", "RetroForgePauseInMenus", "RetroForgeFastCores"])
-	check("Developer: Debugging, with Game crash dumps (Developer tools only on dev images)",
-		rows(dev), ["Debugging:", "|", "RetroForgeCrashDumps"])
+	check("Developer: Debugging, with Game crash dumps (Developer tools only on dev images), Usage data last",
+		rows(dev), ["Debugging:", "|", "RetroForgeCrashDumps", "RetroForgeInsights"])
+	check("Usage data is on with no answer saved (only INSIGHTS=off stops it)",
+		dev.get_node("RetroForgeInsights").button_pressed, true)
 	var box: Node = menu.find_child("DisplaySettings", true, false).get_node("VBoxContainer")
 	check("Display: Screen, Screensaver (with Pixel shift on OLED), Effects (Animated Effects, Blur)",
 		rows(box), ["Screen:", "|", "ScaleSlider", "RetroForgeGameResolution", "RetroForgeReducedUI",
@@ -3178,6 +3181,66 @@ func run() -> void:
 GD
     out="$(cd "$OGUI_PROJECT" && HOME="$T/layout/home" timeout 120 "$GODOT" --headless --path . --script res://retroforge_layout_test.gd 2>&1)"; rc=$?
     rm -f "$OGUI_PROJECT/retroforge_layout_test.gd"
+    printf '%s\n' "$out" | grep -E '^  (ok|FAIL) '
+    n_ok="$(printf '%s\n' "$out" | grep -c '^  ok ')"; n_bad="$(printf '%s\n' "$out" | grep -c '^  FAIL ')"
+    PASS=$((PASS + n_ok)); FAIL=$((FAIL + n_bad))
+    if [ "$rc" -ne 0 ] && [ "$n_bad" -eq 0 ]; then
+      bad "Godot failed (rc $rc): $(printf '%s\n' "$out" | grep -E 'ERROR' | head -3)"
+    fi
+    if printf '%s\n' "$out" | grep -q 'SCRIPT ERROR'; then
+      bad "a script did not compile: $(printf '%s\n' "$out" | grep 'SCRIPT ERROR' | head -3)"
+    fi
+
+    # ===============================================================================================
+    # First boot's Finished page (OGUI patch 0088) against the plugin's Settings row: its toggle, "Help
+    # improve RetroForge by sending anonymous usage data", is on by default, and Start playing saves it
+    # as what the row (and retroforge-insights) read: on as on, off as off. With no answer saved the
+    # row is on.
+    CASE="first-boot-insights"
+    mkdir -p "$T/fbi/home"
+    cat >"$OGUI_PROJECT/retroforge_fbi_test.gd" <<'GD'
+extends SceneTree
+
+const P := "res://plugins/retroforge/"
+var failed := 0
+
+func check(what: String, got, want) -> void:
+	if got == want:
+		print("  ok   first-boot-insights -- ", what)
+	else:
+		failed += 1
+		print("  FAIL first-boot-insights -- ", what, ": got ", got, ", want ", want)
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var row = load(P + "insights_setting.gd")
+	check("no answer saved: the Settings row is on", row.enabled(), true)
+	var menu: Node = load("res://core/ui/card_ui/ootbe/first_boot_menu.tscn").instantiate()
+	root.add_child(menu)
+	await process_frame
+	check("no page of its own any more", menu.find_child("InsightsSelect", true, false), null)
+	var finish: Node = menu.find_child("FinishMenu", true, false)
+	var toggle: Node = finish.get_node("%InsightsToggle")
+	check("Finished has the toggle", toggle.text, "Help improve RetroForge by sending anonymous usage data")
+	check("the toggle is on by default", toggle.button_pressed, true)
+	check("the toggle sits just above Start playing, a space either side", toggle.get_index() + 2, finish.get_node("%NextButton").get_index())
+	var sm := load("res://assets/state/state_machines/first_boot_state_machine.tres") as StateMachine
+	sm.push_state(load("res://assets/state/states/first_boot_finished.tres"))
+	await create_timer(1.5).timeout
+	check("Start playing has the focus when Finished shows", root.gui_get_focus_owner() == finish.get_node("%NextButton"), true)
+	finish.get_node("%NextButton").button_up.emit()
+	check("Start playing with it on writes INSIGHTS=on", FileAccess.get_file_as_string(row.conf_path()).contains("\nINSIGHTS=on\n"), true)
+	check("on: the Settings row reads on", row.enabled(), true)
+	toggle.button_pressed = false
+	finish.get_node("%NextButton").button_up.emit()
+	check("Start playing with it off writes INSIGHTS=off", FileAccess.get_file_as_string(row.conf_path()).contains("\nINSIGHTS=off\n"), true)
+	check("off: the Settings row reads off", row.enabled(), false)
+	quit(failed)
+GD
+    out="$(cd "$OGUI_PROJECT" && HOME="$T/fbi/home" XDG_CONFIG_HOME="$T/fbi/home/.config" timeout 120 "$GODOT" --headless --path . --script res://retroforge_fbi_test.gd 2>&1)"; rc=$?
+    rm -f "$OGUI_PROJECT/retroforge_fbi_test.gd"
     printf '%s\n' "$out" | grep -E '^  (ok|FAIL) '
     n_ok="$(printf '%s\n' "$out" | grep -c '^  ok ')"; n_bad="$(printf '%s\n' "$out" | grep -c '^  FAIL ')"
     PASS=$((PASS + n_ok)); FAIL=$((FAIL + n_bad))

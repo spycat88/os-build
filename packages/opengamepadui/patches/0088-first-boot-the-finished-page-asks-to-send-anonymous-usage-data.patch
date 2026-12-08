@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 19:50:00 +0000
+Subject: [PATCH] feat(first boot): the Finished page asks to send anonymous
+ usage data
+
+RetroForge's device report (retroforge-insights) is on unless the
+player turns it off. First boot's Finished page gets a toggle above
+"Start playing", "Help improve RetroForge by sending anonymous usage
+data", on by default. Start playing saves it as INSIGHTS=on or off in
+~/.config/retroforge/insights.conf, the file the report and its
+Settings > Developer row read, before first boot is marked done. A
+little space sets the toggle apart, and Start playing keeps the focus
+each time the page shows.
+---
+ core/ui/card_ui/ootbe/finished_menu.gd   | 43 ++++++++++++++++++++++++++++++++
+ core/ui/card_ui/ootbe/finished_menu.tscn | 21 ++++++++++++++--
+ 2 files changed, 62 insertions(+), 2 deletions(-)
+
+diff --git a/core/ui/card_ui/ootbe/finished_menu.gd b/core/ui/card_ui/ootbe/finished_menu.gd
+index ef5176b..55e247d 100644
+--- a/core/ui/card_ui/ootbe/finished_menu.gd
++++ b/core/ui/card_ui/ootbe/finished_menu.gd
+@@ -3,14 +3,57 @@ extends MarginContainer
+ signal finished
+ 
+ const SettingsManager := preload("res://core/global/settings_manager.tres")
++## RetroForge: the anonymous device report's switch, read by retroforge-insights and by its Settings >
++## Developer > Usage data row.
++const INSIGHTS_KEY := "INSIGHTS"
++
++var logger := Log.get_logger("FinishedMenu")
+ 
+ @onready var next_button := $%NextButton as CardButton
++@onready var insights_toggle := $%InsightsToggle as Toggle
++@onready var focus_group := $HBoxContainer/VBoxContainer2/FocusGroup as FocusGroup
+ 
+ 
+ # When the user presses finish, update the settings so first-boot doesn't run
+ # again.
+ func _ready() -> void:
++	# The sentence is longer than the column: wrap it instead of widening the page.
++	insights_toggle.label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	# Start playing has the focus each time the page shows. The FocusGroup's own pick, made while the
++	# page was hidden, is the first focusable row: the toggle above it.
++	focus_group.current_focus = next_button
++	visibility_changed.connect(_on_visibility_changed)
+ 	var on_finished := func():
++		_save_insights(insights_toggle.button_pressed)
+ 		SettingsManager.set_value("general", "first_boot", false)
+ 		finished.emit()
+ 	next_button.button_up.connect(on_finished)
++
++
++func _on_visibility_changed() -> void:
++	if not is_visible_in_tree():
++		return
++	focus_group.current_focus = next_button
++	next_button.grab_focus.call_deferred()
++
++
++## ~/.config/retroforge/insights.conf, or under $XDG_CONFIG_HOME when it is set.
++static func insights_conf_path() -> String:
++	var config := OS.get_environment("XDG_CONFIG_HOME")
++	if config == "":
++		config = OS.get_environment("HOME").path_join(".config")
++	return config.path_join("retroforge").path_join("insights.conf")
++
++
++## Saves the toggle as INSIGHTS=on|off. Nothing saved counts as on once first boot has finished, so
++## a failed save still sends; Settings > Developer can turn it off.
++func _save_insights(on: bool) -> void:
++	var path := insights_conf_path()
++	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
++	var file := FileAccess.open(path, FileAccess.WRITE)
++	if not file:
++		logger.warn("Could not save " + path + ": " + error_string(FileAccess.get_open_error()))
++		return
++	file.store_string("# First boot > Finished, changed in Settings > Developer. INSIGHTS=off stops the report.\n%s=%s\n" % [INSIGHTS_KEY, "on" if on else "off"])
++	file.close()
++	logger.info("Usage data: " + ("on" if on else "off"))
+diff --git a/core/ui/card_ui/ootbe/finished_menu.tscn b/core/ui/card_ui/ootbe/finished_menu.tscn
+index 3413499..a87d8f1 100644
+--- a/core/ui/card_ui/ootbe/finished_menu.tscn
++++ b/core/ui/card_ui/ootbe/finished_menu.tscn
+@@ -1,4 +1,4 @@
+-[gd_scene load_steps=16 format=3 uid="uid://lbf0ycha2pav"]
++[gd_scene load_steps=17 format=3 uid="uid://lbf0ycha2pav"]
+ 
+ [ext_resource type="Script" uid="uid://bemtjiv8tpg6b" path="res://core/ui/card_ui/ootbe/finished_menu.gd" id="1_ugtes"]
+ [ext_resource type="PackedScene" uid="uid://c6fg6uvng0ovi" path="res://core/systems/input/input_watcher.tscn" id="2_ffrvf"]
+@@ -14,6 +14,7 @@
+ [ext_resource type="PackedScene" uid="uid://b76dvfuouhlwd" path="res://core/systems/state/state_updater.tscn" id="11_gl4s4"]
+ [ext_resource type="Resource" uid="uid://bcr6c0281lb5b" path="res://assets/state/state_machines/menu_state_machine.tres" id="12_enml1"]
+ [ext_resource type="Resource" uid="uid://oaavalv0wcoa" path="res://assets/state/states/home.tres" id="13_8jjwv"]
++[ext_resource type="PackedScene" uid="uid://d1qb7euwlu7bh" path="res://core/ui/components/toggle.tscn" id="14_insig"]
+ 
+ [sub_resource type="LabelSettings" id="LabelSettings_qw5vb"]
+ font_size = 64
+@@ -53,7 +54,7 @@ theme_override_constants/separation = 80
+ alignment = 1
+ 
+ [node name="VBoxContainer2" type="VBoxContainer" parent="HBoxContainer"]
+-custom_minimum_size = Vector2(300, 0)
++custom_minimum_size = Vector2(640, 0)
+ layout_mode = 2
+ theme_override_constants/separation = 10
+ alignment = 1
+@@ -84,6 +85,22 @@ fade_speed = 5.0
+ on_signal = "visibility_changed"
+ on_signal = "visibility_changed"
+ 
++[node name="InsightsSpaceAbove" type="Control" parent="HBoxContainer/VBoxContainer2"]
++custom_minimum_size = Vector2(0, 24)
++layout_mode = 2
++
++[node name="InsightsToggle" parent="HBoxContainer/VBoxContainer2" instance=ExtResource("14_insig")]
++unique_name_in_owner = true
++layout_mode = 2
++text = "Help improve RetroForge by sending anonymous usage data"
++separator_visible = false
++description = "You can change this later in Settings > Developer."
++button_pressed = true
++
++[node name="InsightsSpaceBelow" type="Control" parent="HBoxContainer/VBoxContainer2"]
++custom_minimum_size = Vector2(0, 24)
++layout_mode = 2
++
+ [node name="NextButton" parent="HBoxContainer/VBoxContainer2" instance=ExtResource("9_e5vxk")]
+ unique_name_in_owner = true
+ layout_mode = 2

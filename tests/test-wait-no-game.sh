@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# Test for /usr/lib/retroforge/wait-no-game, and fstrim's wait on it.
+# Test for /usr/lib/retroforge/wait-no-game, and fstrim's and retroforge-insights' wait on it.
 #
 #   tests/test-wait-no-game.sh
 #
-# WHY THIS EXISTS. Each rule below fails as a stall in the middle of a game: fstrim (seconds of SD-card I/O)
-# waits while a game runs and starts once it ends (no start timeout), at idle CPU and I/O priority; a game is
-# a process named `reaper`, never gamescope's `gamescopereaper`. The check reads each process name with the
-# shell's own read: a cat per process cost 1.9 s of CPU a look on the MANGMI Air X.
+# WHY THIS EXISTS. Each rule below fails as a stall in the middle of a game: fstrim (seconds of SD-card I/O) and
+# the insights run wait while a game runs and start once it ends (no start timeout), at idle CPU and I/O
+# priority; a game is a process named `reaper`, never gamescope's `gamescopereaper`. The check reads each
+# process name with the shell's own read: a cat per process cost 1.9 s of CPU a look on the MANGMI Air X.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OV="$ROOT/rootfs/overlay"
 WAIT="$OV/usr/lib/retroforge/wait-no-game"
 FSTRIM="$OV/etc/systemd/system/fstrim.service.d/50-retroforge-after-games.conf"
-for f in "$WAIT" "$FSTRIM"; do
+INSIGHTS="$OV/usr/lib/systemd/system/retroforge-insights.service"
+for f in "$WAIT" "$FSTRIM" "$INSIGHTS"; do
   [ -f "$f" ] || { echo "missing: $f" >&2; exit 1; }
 done
 
@@ -55,6 +56,13 @@ CASE="what waits"
 grep -qx 'ExecStartPre=/usr/lib/retroforge/wait-no-game' "$FSTRIM" && grep -qx 'TimeoutStartSec=infinity' "$FSTRIM" \
   && grep -qx 'CPUSchedulingPolicy=idle' "$FSTRIM" && grep -qx 'IOSchedulingClass=idle' "$FSTRIM" && grep -qx '\[Service\]' "$FSTRIM" \
   && ok "fstrim: waits for no game, no start timeout, idle CPU and I/O" || bad "fstrim drop-in: $(cat "$FSTRIM")"
+pre="$(grep -n '^ExecStartPre=/usr/lib/retroforge/wait-no-game$' "$INSIGHTS" | cut -d: -f1)"
+cond="$(grep -n '^ExecCondition=' "$INSIGHTS" | cut -d: -f1)"
+run="$(grep -n '^ExecStart=' "$INSIGHTS" | cut -d: -f1)"
+[ -n "$pre" ] && [ -n "$cond" ] && [ -n "$run" ] && [ "$cond" -lt "$pre" ] && [ "$pre" -lt "$run" ] \
+  && grep -qx 'TimeoutStartSec=infinity' "$INSIGHTS" \
+  && ok "retroforge-insights: switched off it does not wait; on, it waits for no game before it runs" \
+  || bad "retroforge-insights: ExecCondition $cond, wait $pre, ExecStart $run"
 
 printf '%s: %d passed, %d failed, %d skipped\n' "${0##*/}" "$PASS" "$FAIL" "$SKIP"
 [ "$FAIL" -eq 0 ]

@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+# retroforge-insights — report this device's identity and a handful of system facts, once per boot.
+#
+#   retroforge-insights run        what the unit runs: up to 3 attempts, 5 minutes apart, then exit
+#   retroforge-insights show       print the exact JSON that would be sent, and send nothing
+#   retroforge-insights status     enabled or not, and why; the device ID; the last result
+#   retroforge-insights enabled    exit 0 unless it is turned off, or first boot has not finished (the unit's ExecCondition)
+#
+# exit 0 = reported, or insights is off (not a failure)
+# exit 1 = every attempt failed
+# exit 2 = usage
+#
+# WHAT IS SENT. One JSON object (see collect()): a device ID, OS name/version/build, SoC, device model,
+# kernel release, RAM, the size of the boot disk and whether it is internal (UFS/eMMC) or the SD card,
+# the OTA channel, the booted A/B slot, CPU count and uptime. No user files, hostnames, MAC addresses
+# or games. The server derives the country from the request and does not store the IP. `show` prints
+# the payload byte for byte.
+#
+# THE DEVICE ID. The same SoC always gives the same ID, across reflashes, new cards and factory resets:
+#     scrypt(serial, salt="retroforge-insights-device-id-v1", N=2^16, r=8, p=1) -> first 10 bytes, hex
+# where serial is /sys/devices/soc0/serial_number with NULs and surrounding whitespace removed. The
+# server stores only an HMAC of it with a secret of its own (insights-server, id_secret). A board with
+# no serial sends no report. The ID is kept in /var/lib/retroforge/insights-id.json (root only) and
+# derived again only when the device model, SoC or a 4-bit check on the serial changes.
+#
+# ON UNLESS TURNED OFF. First boot's Finished page (a toggle, on by default, OGUI patch 0088) and
+# Settings > Developer > Usage data (insights_setting.gd) write INSIGHTS=on|off to
+#   /home/player/.config/retroforge/insights.conf
+# INSIGHTS=on sends, any other value is off. With no answer saved it is on, but only once
+# OpenGamepadUI's first boot has finished ([general] first_boot=false in its settings.cfg). The unit's
+# ExecCondition runs `enabled` first. The file lives on /home, so the choice survives every OTA.
+#
+# RETRY POLICY. Attempt 1 when the unit starts (two minutes after boot, or when the switch is
+# written); on failure, up to two more attempts 5 minutes apart, then exit 1 until the next boot. A
+# boot that has already reported sends nothing more.
+import hashlib
+import json
+import os
+import platform
+import re
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+
+VERSION = 1  # payload schema version; the server accepts this and refuses what it does not know
+
+_env = os.environ.get
+
+SERIAL_FILE = _env("RETROFORGE_INSIGHTS_SERIAL", "/sys/devices/soc0/serial_number")
+SOCINFO_DIR = _env("RETROFORGE_INSIGHTS_SOCINFO", "/sys/devices/soc0")
+DT_MODEL = _env("RETROFORGE_INSIGHTS_DT_MODEL", "/sys/firmware/devicetree/base/model")
+OS_RELEASE = _env("RETROFORGE_INSIGHTS_OS_RELEASE", "/etc/os-release")
+RF_RELEASE = _env("RETROFORGE_INSIGHTS_RF_RELEASE", "/etc/retroforge-release")
+CMDLINE = _env("RETROFORGE_INSIGHTS_CMDLINE", "/proc/cmdline")
+MEMINFO = _env("RETROFORGE_INSIGHTS_MEMINFO", "/proc/meminfo")
+UPTIME = _env("RETROFORGE_INSIGHTS_UPTIME", "/proc/uptime")
+BOOTINFO = _env("RETROFORGE_INSIGHTS_BOOTINFO", "/run/retroforge/boot")
+SYSBLOCK = _env("RETROFORGE_INSIGHTS_SYSBLOCK", "/sys/class/block")
+DEVICE_ENV = _env("RETROFORGE_INSIGHTS_DEVICE_ENV", "/usr/lib/retroforge/device-env")
+USER_CONFIG_FILE = _env(
+    "RETROFORGE_INSIGHTS_USER_CONFIG", "/home/player/.config/retroforge/insights.conf"
+)
+# OpenGamepadUI's settings; first_boot=false there means its first boot has finished.
+SHELL_SETTINGS = _env(
+    "RETROFORGE_INSIGHTS_SHELL_SETTINGS", "/home/player/.local/share/opengamepadui/settings.cfg"
+)
+OTA_CONFIG = _env("RETROFORGE_OTA_CONFIG", "/etc/retroforge/ota.conf")
+OTA_USER_CONFIG = _env("RETROFORGE_OTA_USER_CONFIG", "/home/player/.config/retroforge/ota.conf")
+STATE_FILE = _env("RETROFORGE_INSIGHTS_STATE", "/var/lib/retroforge/insights.json")
+BOOT_ID = _env("RETROFORGE_INSIGHTS_BOOT_ID", "/proc/sys/kernel/random/boot_id")
+ID_CACHE = _env("RETROFORGE_INSIGHTS_ID_CACHE", "/var/lib/retroforge/insights-id.json")
+
+DEFAULT_URL = "https://insights.retroforge.org/"
+ATTEMPTS = int(_env("RETROFORGE_INSIGHTS_ATTEMPTS", "3"))
+INTERVAL = int(_env("RETROFORGE_INSIGHTS_INTERVAL", "300"))  # seconds between attempts
+TIMEOUT = 20
+
+ON_WORDS = {"1", "on", "yes", "true", "enabled"}
+
+
+def log(msg):
+    # stderr goes to the journal under this unit's name; no timestamps, journald adds them.
+    print(f"retroforge-insights: {msg}", file=sys.stderr, flush=True)
+
+
+def read(path, binary=False):
+    try:
+        with open(path, "rb" if binary else "r") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def read_env_file(path):
+    """KEY=value lines, shell-style quotes stripped. Missing file = {}."""
+    values = {}
+    text = read(path) or ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+# --- on / off --------------------------------------------------------------------------------------
+
+def first_boot_done():
+    """True once OpenGamepadUI's first boot has written [general] first_boot=false. Read as text (Godot's
+    ConfigFile format, not INI), as retroforge-update's setup_done() does. Unreadable = not done."""
+    section = None
+    for line in (read(SHELL_SETTINGS) or "").splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+        elif section == "general" and "=" in line:
+            key, value = line.split("=", 1)
+            if key.strip() == "first_boot":
+                return value.strip() == "false"
+    return False
+
+
+def enabled():
+    """(on?, reason). On unless first boot or Settings > Developer > Usage data wrote INSIGHTS=off.
+    With no answer saved, on once first boot has finished."""
+    value = (read_env_file(USER_CONFIG_FILE).get("INSIGHTS") or "").lower()
+    if value in ON_WORDS:
+        return True, f"turned on ({USER_CONFIG_FILE})"
+    if value:
+        return False, f"turned off ({USER_CONFIG_FILE})"
+    if first_boot_done():
+        return True, "on by default: no answer saved and first boot has finished"
+    return False, "not yet: first boot has not finished (its Finished page asks)"
+
+
+# --- collection ------------------------------------------------------------------------------------
+
+ID_SALT = b"retroforge-insights-device-id-v1"
+CHECK_SALT = b"retroforge-insights-id-cache-v1"
+
+
+def device_id():
+    raw = read(SERIAL_FILE, binary=True)
+    serial = raw.replace(b"\x00", b"").strip() if raw is not None else b""
+    if not serial:
+        return None
+    # What the kept ID is checked against: 4 bits of the serial, no more.
+    board = {"model": dt_model(), "soc": soc(), "check": hashlib.sha256(CHECK_SALT + serial).digest()[0] >> 4}
+    try:
+        cached = json.loads(read(ID_CACHE) or "null")
+    except ValueError:
+        cached = None
+    if (isinstance(cached, dict) and cached.get("board") == board
+            and re.fullmatch(r"[0-9a-f]{20}", str(cached.get("id")))):
+        return cached["id"]
+    # N=2^16, r=8 -> 64 MiB; maxmem allows it with headroom (the default 32 MiB would refuse).
+    key = hashlib.scrypt(serial, salt=ID_SALT, n=1 << 16, r=8, p=1, maxmem=128 * 1024 * 1024, dklen=10)
+    write_private(ID_CACHE, {"board": board, "id": key.hex()})
+    return key.hex()
+
+
+def write_private(path, data):
+    """JSON to `path`, mode 0600, replaced in one step. Best effort: `show` run as player cannot write it."""
+    tmp = path + ".tmp"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def dt_model():
+    raw = read(DT_MODEL, binary=True)
+    return raw.replace(b"\x00", b"").decode("utf-8", "replace").strip() if raw else None
+
+
+def soc():
+    """qcom socinfo's `machine` (e.g. SM8550); the device profile's SoC class when socinfo is silent."""
+    for name in ("machine", "soc_id"):
+        value = (read(os.path.join(SOCINFO_DIR, name)) or "").strip()
+        if value:
+            return value
+    return None
+
+
+def device_profile():
+    """RETROFORGE_DEVICE_ID / RETROFORGE_SOC_CLASS from device-env, best effort."""
+    import subprocess
+    try:
+        out = subprocess.run([DEVICE_ENV], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    values = {}
+    for line in out.splitlines():
+        m = re.match(r"^(RETROFORGE_DEVICE_ID|RETROFORGE_SOC_CLASS)=(.*)$", line)
+        if m:
+            values[m.group(1)] = m.group(2).strip("'\"")
+    return values
+
+
+def mem_mb():
+    m = re.search(r"^MemTotal:\s+(\d+)\s+kB", read(MEMINFO) or "", re.M)
+    return int(m.group(1)) // 1024 if m else None
+
+
+def uptime_s():
+    try:
+        return int(float((read(UPTIME) or "").split()[0]))
+    except (IndexError, ValueError):
+        return None
+
+
+def boot_disk():
+    """(target, size_gb) of the disk the running root lives on. target is ufs / sd / emmc / usb /
+    nvme / unknown. The initramfs writes the resolved root device to /run/retroforge/boot (the same
+    handoff on-boot-disk reads); its parent in /sys/class/block is the whole disk."""
+    m = re.search(r"^root=(\S+)", read(BOOTINFO) or "", re.M)
+    if not m:
+        return "unknown", None
+    part = os.path.basename(os.path.realpath(m.group(1)))
+    part_dir = os.path.join(SYSBLOCK, part)
+    if not os.path.exists(os.path.join(part_dir, "partition")):
+        return "unknown", None
+    disk_dir = os.path.realpath(os.path.join(part_dir, ".."))
+    disk = os.path.basename(disk_dir)
+    size_gb = None
+    try:
+        size_gb = round(int((read(os.path.join(disk_dir, "size")) or "0").strip()) * 512 / 1e9)
+    except ValueError:
+        pass
+    path = disk_dir  # the real sysfs path names the bus: .../ufshc/... , .../mmc_host/mmc0/...
+    if disk.startswith("mmcblk"):
+        # SD and eMMC are both mmcblk; the card's own `type` says which.
+        card_type = (read(os.path.join(disk_dir, "device", "type")) or "").strip()
+        target = "emmc" if card_type == "MMC" else "sd"
+    elif disk.startswith("nvme"):
+        target = "nvme"
+    elif "/usb" in path:
+        target = "usb"
+    elif disk.startswith("sd"):
+        target = "ufs"  # scsi disks on these boards are the UFS LUNs
+    else:
+        target = "unknown"
+    return target, size_gb
+
+
+def ota_channel():
+    for path in (OTA_CONFIG, OTA_USER_CONFIG):
+        value = read_env_file(path).get("OTA_CHANNEL")
+        if value:
+            return value
+    return "stable"
+
+
+def boot_slot():
+    m = re.search(r"(?:^|\s)rauc\.slot=(\S+)", read(CMDLINE) or "")
+    return m.group(1) if m else None
+
+
+def clip(value, n=128):
+    return value[:n] if isinstance(value, str) else value
+
+
+def collect():
+    osr = read_env_file(OS_RELEASE)
+    rfr = read_env_file(RF_RELEASE)
+    prof = device_profile()
+    target, size_gb = boot_disk()
+    payload = {
+        "schema": VERSION,
+        "device_id": device_id(),
+        "os_name": osr.get("NAME"),
+        "os_version_id": osr.get("VERSION_ID") or rfr.get("RETROFORGE_VERSION"),
+        "os_version": osr.get("VERSION"),
+        "os_build_id": osr.get("BUILD_ID") or rfr.get("RETROFORGE_BUILD"),
+        "os_variant": osr.get("VARIANT_ID") or rfr.get("RETROFORGE_VARIANT"),
+        "os_git": rfr.get("RETROFORGE_GIT"),
+        "build_mode": rfr.get("RETROFORGE_MODE"),
+        "soc": soc() or prof.get("RETROFORGE_SOC_CLASS"),
+        "device_model": dt_model(),
+        "device_profile": prof.get("RETROFORGE_DEVICE_ID"),
+        "kernel": platform.release(),
+        "arch": platform.machine(),
+        "cpu_count": os.cpu_count(),
+        "ram_mb": mem_mb(),
+        "storage_gb": size_gb,
+        "install_target": target,
+        "ota_channel": ota_channel(),
+        "boot_slot": boot_slot(),
+        "uptime_s": uptime_s(),
+    }
+    return {k: clip(v) for k, v in payload.items()}
+
+
+# --- sending ---------------------------------------------------------------------------------------
+
+def report_url():
+    # RETROFORGE_INSIGHTS_URL is a test seam (tests/test-insights.sh), not a setting: the unit sets no environment.
+    return _env("RETROFORGE_INSIGHTS_URL") or DEFAULT_URL
+
+
+def send(payload):
+    url = report_url()
+    body = json.dumps(payload).encode()
+    req = urllib.request.Request(
+        url, data=body, method="POST",
+        headers={"Content-Type": "application/json", "User-Agent": f"retroforge-insights/{VERSION}"},
+    )
+    ctx = ssl.create_default_context() if url.startswith("https:") else None
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx) as resp:
+            if 200 <= resp.status < 300:
+                return True, f"HTTP {resp.status}"
+            return False, f"HTTP {resp.status}"
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}"
+    except (urllib.error.URLError, OSError) as e:
+        return False, str(getattr(e, "reason", e))
+
+
+def save_state(result, detail):
+    try:
+        os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+        with open(STATE_FILE + ".tmp", "w") as f:
+            json.dump({"result": result, "detail": detail, "time": int(time.time()), "boot": this_boot()}, f)
+        os.replace(STATE_FILE + ".tmp", STATE_FILE)
+    except OSError:
+        pass
+
+
+def this_boot():
+    return (read(BOOT_ID) or "").strip()
+
+
+def reported_this_boot():
+    try:
+        last = json.loads(read(STATE_FILE) or "null")
+    except ValueError:
+        return False
+    return isinstance(last, dict) and last.get("result") == "ok" and bool(this_boot()) and last.get("boot") == this_boot()
+
+
+def run():
+    on, why = enabled()
+    if not on:
+        log(f"off ({why}); nothing sent")
+        return 0
+    if reported_this_boot():
+        log("already reported this boot; nothing sent")
+        return 0
+    payload = collect()
+    if not payload["device_id"]:
+        log(f"no SoC serial at {SERIAL_FILE}; nothing sent")
+        save_state("skipped", "no serial")
+        return 0
+    for attempt in range(1, ATTEMPTS + 1):
+        # Re-read the switch each round: a user who switches it off during the wait is obeyed.
+        if not enabled()[0]:
+            log("switched off while waiting; nothing sent")
+            return 0
+        payload["uptime_s"] = uptime_s()
+        ok, detail = send(payload)
+        if ok:
+            log(f"reported on attempt {attempt} ({detail})")
+            save_state("ok", detail)
+            return 0
+        log(f"attempt {attempt}/{ATTEMPTS} failed: {detail}")
+        if attempt < ATTEMPTS:
+            time.sleep(INTERVAL)
+    save_state("failed", detail)
+    log(f"giving up until next boot after {ATTEMPTS} attempts")
+    return 1
+
+
+def status():
+    on, why = enabled()
+    print(f"insights: {'on' if on else 'off'} ({why})")
+    print(f"device id: {device_id() or 'none (no SoC serial)'}")
+    print(f"server:    {report_url()}")
+    state = read(STATE_FILE)
+    if state:
+        try:
+            s = json.loads(state)
+            print(f"last run:  {s.get('result')} ({s.get('detail')}) at "
+                  f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(s.get('time', 0)))}")
+        except ValueError:
+            pass
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "run"
+    if cmd == "run":
+        return run()
+    if cmd == "show":
+        print(json.dumps(collect(), indent=2))
+        return 0
+    if cmd == "status":
+        return status()
+    if cmd == "enabled":
+        # The unit's ExecCondition: exit 0 = go, exit 1 = systemd skips the unit (not a failure).
+        on, why = enabled()
+        if not on:
+            log(f"off: {why}")
+        return 0 if on else 1
+    print("usage: retroforge-insights [run|show|status|enabled]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
