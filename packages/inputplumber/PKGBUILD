@@ -72,6 +72,16 @@ build() {
   # target/release/, not the Makefile's
   # target/<TARGET_ARCH>/release/; package() bridges that with TARGET_ARCH=. so upstream's
   # install target still owns the file list.
+  #
+  # Build speed. Upstream's [profile.release] is `lto = true` (fat) + `codegen-units = 1`, which
+  # turns the last step, the inputplumber crate plus whole-program LTO over every dependency, into
+  # ONE single-threaded rustc/LLVM job. On a native arm64 runner every dependency compiles in
+  # ~1.5 min and that one job then takes ~8.5 min (overlay.yml run 42532452090, 2026-11-08); under
+  # qemu on a dev box the same serial job is what takes over an hour. Thin LTO over 16 codegen
+  # units keeps cross-crate inlining but spreads the work over every core. These override the
+  # manifest's profile without patching Cargo.toml (cargo config, env included, wins over it).
+  export CARGO_PROFILE_RELEASE_LTO=thin
+  export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
   cargo build --frozen --release
 }
 
