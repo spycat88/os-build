@@ -18,6 +18,14 @@
 # is built as a static library into $srcdir/sdl2_gfx and found through PKG_CONFIG_PATH. Arch's
 # flags otherwise (no demos, tests, bench). Nothing of it is installed.
 #
+# THE GLOB CHECK: SDL2_gfx's CMakeLists has `file(GLOB ... CONFIGURE_DEPENDS ...)`, so ninja
+# starts every build of it with CMake's VERIFY_GLOBS edge ("Re-checking globbed directories...").
+# CMake puts that edge in ninja's console pool, and ninja learns a console job has ended only from
+# SIGCHLD waking its ppoll(); it has no pipe to watch. Under arm64 qemu-user on an x86 box that
+# wakeup can be lost, and the build sat on "[0/2] Re-checking globbed directories..." for good,
+# with cmake already exited. Nothing else in this build has a CONFIGURE_DEPENDS glob, so no
+# console job runs on a clean build once it is a plain glob (prepare()).
+#
 # CMAKE_BUILD_TYPE=None, as Arch builds, so makepkg's flags apply; ASAN and UBSAN are ON by default
 # outside Release and are turned off explicitly.
 #
@@ -59,8 +67,16 @@ sha256sums=('0b83f46a760eccad7e7eca71ac90b71f4acb439913b161b8969047989309e4b0'
             '1abf1472ee6c4d19797916e8cc3c2e4b628e0d81178ffac60bdb0d457e32c690'
             '1f67be2795d7f2d46a29aa7818210bc7fff58fbfd8c7a12e255a42071fd9ad15')
 
-# The cd is where build-overlay.sh applies our patches (none yet).
+# SDL2_gfx's one CONFIGURE_DEPENDS glob (test/data/*.bmp, for demos and tests we do not build) is
+# made a plain glob first; see THE GLOB CHECK above. The grep fails the build if a new SDL2_gfx
+# moves or adds one. The cd is where build-overlay.sh applies our patches (none yet).
 prepare() {
+  sed -i 's/ CONFIGURE_DEPENDS / /' "SDL2_gfx-${_sdl2gfx}/CMakeLists.txt"
+  if grep -rl CONFIGURE_DEPENDS --include=CMakeLists.txt --include='*.cmake' \
+       "SDL2_gfx-${_sdl2gfx}/CMakeLists.txt" "lunasvg-${_lunasvg}" "${pkgname}-${_commit}"; then
+    echo "a CONFIGURE_DEPENDS glob is still in the build (files above)" >&2
+    return 1
+  fi
   cd "${pkgname}-${_commit}"
 }
 
