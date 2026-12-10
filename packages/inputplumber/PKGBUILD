@@ -48,7 +48,11 @@ makedepends=(
 # bundled hid.c into GCC slim-LTO bytecode (.gnu.lto_* sections, no machine code). rustc links
 # through ld.lld, which cannot read GIMPLE — the final link dies with undefined hid_open_path /
 # hid_* although `nm` (GCC plugin) lists them in libhidapi.a. Same failure class as scx-scheds.
-options=(!lto)
+# !debug: makepkg's debug option adds `-C debuginfo=2` to RUSTFLAGS, and full debug info for
+# every crate through LTO is a large share of the final, slowest rustc step. Nothing installs
+# inputplumber-debug (the image and the developer tools pack never name it). tailscale and
+# upterm drop it the same way.
+options=(!lto !debug)
 source=("$pkgname-$_tag.tar.gz::$url/archive/refs/tags/$_tag.tar.gz")
 sha256sums=('aaee9b65b47a21756169eb1c49eb258ecdd1896fb8dd4996c2b50d11af049d21')
 
