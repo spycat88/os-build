@@ -6,7 +6,7 @@
     "system_requires: the folders ~/bios/switch/keys and ~/bios/switch/nand. Without prod.keys Eden opens a modal 'Decryption keys are missing' dialog before the game and waits on it, which on the device looks like nothing happening; the launcher stops a Switch game first while either folder is missing and the plugin names it. Firmware is installed once from Eden's own window (Open: Tools > Install Firmware).",
     "seed qt-config.ini: Eden's own file. The built-in pad ([Core] builtin_pad_manual, builtin_pad_identity guid:030000005e040000000b000001000000: the InputPlumber pad, SDL3's GUID with the name CRC cleared) drives player 1, so the player_0 keyboard bindings are Eden's defaults; ~/roms/switch is a game folder; CPU backend NCE. reset: qt-config.ini and the per-game files in ~/.config/eden/custom.",
     "gui_args: Eden's own window and game list (touch screen; Eden has no pad-driven UI).",
-    "gamepad_profile guide-hotkeys.yaml: hold Guide for R2 toggle turbo speed and Start Exit Eden -- Ctrl+Z and Ctrl+Q, Eden's own default shortcuts. Eden has no save states, so no L1/R1.",
+    "gamepad_profile guide-hotkeys.yaml: hold Guide for R2 toggle turbo speed and Start Exit Eden -- keyboard F3/F4, bound application-wide in the seeded qt-config.ini (Continue/Pause moved to F7). Eden's own Ctrl+Z/Ctrl+Q did nothing on the device (HW 2026-12-11). Eden has no save states, so no L1/R1.",
     "SDL_NO_SIGNAL_HANDLERS=1: Eden's SDL would otherwise catch SIGTERM and turn it into an SDL quit event Eden never reads (its loop is Qt's), so OpenGamepadUI's Exit would do nothing: the same fix as Azahar and RPCS3. SIGTERM then ends Eden at once, no dialog."
   ],
   "format": "appimage-sharun",

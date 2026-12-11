@@ -8,8 +8,12 @@
 #
 # Eden has no save states, so no L1/R1 rows. Hold Guide and the layer below overrides the base
 # mappings: R2 toggles turbo speed, Start quits. Released, everything is the plain pad again. The
-# layer emits Eden's own default shortcuts (the seeded qt-config.ini's [UI] Shortcuts): Ctrl+Z
-# Toggle Turbo Speed, Ctrl+Q Exit Eden. Nothing is rebound in Eden.
+# layer emits keyboard F3/F4 (the same keys as the other emulators' layers); the seeded
+# qt-config.ini's [UI] Shortcuts bind them to Toggle Turbo Speed and Exit Eden, application-wide
+# (Context 3), and move Continue/Pause off F4 to F7. Eden's defaults were Ctrl+Z and Ctrl+Q, which
+# did nothing on the device (HW 2026-12-11): Qt matches a shortcut on the key event's modifier
+# state, and Ctrl pressed in the same input frame as the letter may not be in it yet. Single keys
+# have no modifier to lose.
 #
 # GUIDE -> layer guide, with dbus ui_guide as its on_deactivation (only_when_unused). OGUI has no
 # intercept mode any more (patch 0024), so this profile is the only way it learns Guide was pressed
@@ -56,31 +60,28 @@ mapping:
 layers:
   - name: guide
     mapping:
-      - name: Guide+R2 (analog) -> Ctrl+Z (toggle turbo speed)
+      - name: Guide+R2 (analog) -> F3 (toggle turbo speed)
         source_event:
           gamepad:
             trigger:
               name: RightTrigger
               deadzone: 0.2
         target_events:
-          - keyboard: KeyLeftCtrl
-          - keyboard: KeyZ
+          - keyboard: KeyF3
 
-      - name: Guide+R2 (button) -> Ctrl+Z (toggle turbo speed)
+      - name: Guide+R2 (button) -> F3 (toggle turbo speed)
         source_event:
           gamepad:
             button: RightTrigger
         target_events:
-          - keyboard: KeyLeftCtrl
-          - keyboard: KeyZ
+          - keyboard: KeyF3
 
-      - name: Guide+Start -> Ctrl+Q (Exit Eden)
+      - name: Guide+Start -> F4 (Exit Eden)
         source_event:
           gamepad:
             button: Start
         target_events:
-          - keyboard: KeyLeftCtrl
-          - keyboard: KeyQ
+          - keyboard: KeyF4
 
       # OpenGamepadUI's own Guide combos, which its intercept used to catch: every gamepad_profile
       # carries them in the layer Guide holds (tests/test-launch.sh checks), so emulators keep A
