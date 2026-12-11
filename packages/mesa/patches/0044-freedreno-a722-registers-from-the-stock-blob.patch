@@ -7,6 +7,11 @@ The A722 borrowed the A730's magic registers. The Retroid Pocket Duo's
 stock driver writes the A720's values, with its own UCHE_CACHE_WAYS, SP
 chicken bits, SP_UNKNOWN_AB01 and RB_CCU_DBG_ECO_CNTL, and leaves
 EOLM/EOGM and the TP UBWC flag hint off. Give the A722 its own list.
+
+SP_CHICKEN_BITS_1 keeps bit 13 (0x2000) from the A730 value (armada
+c53edf5). Without it, GMEM binning drops geometry from some tiles when
+vertex buffers change between draws, which made Azahar flicker in Super
+Mario 3D Land.
 ---
  src/freedreno/common/freedreno_devices.py | 57 ++++++++++++++++++++++-
  1 file changed, 55 insertions(+), 2 deletions(-)
@@ -28,7 +33,7 @@ index 856047e74ba..eb9d6c359e7 100644
 +        [A6XXRegs.REG_A6XX_TPL1_DBG_ECO_CNTL1, 0x00000700],
 +
 +        [A6XXRegs.REG_A6XX_SP_CHICKEN_BITS, 0x00000400],
-+        [A6XXRegs.REG_A7XX_SP_CHICKEN_BITS_1, 0x01400400],
++        [A6XXRegs.REG_A7XX_SP_CHICKEN_BITS_1, 0x01402400],
 +        [A6XXRegs.REG_A7XX_SP_CHICKEN_BITS_2, 0x00000010],
 +        [A6XXRegs.REG_A7XX_SP_CHICKEN_BITS_3, 0x00000000],
 +
