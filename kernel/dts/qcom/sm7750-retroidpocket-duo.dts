@@ -546,9 +546,10 @@
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
+		/* UFS PHY VDDA: stock's 912 mV floor; qmp-ufs never sets a voltage. */
 		vreg_l6b: ldo6 {
 			regulator-name = "vreg_l6b";
-			regulator-min-microvolt = <866000>;
+			regulator-min-microvolt = <912000>;
 			regulator-max-microvolt = <958000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
@@ -633,10 +634,11 @@
 
 		vdd-l1-supply = <&vreg_s1b>;
 
+		/* UFS 2.2 VCCQ2 (1.70-1.95 V): 1.8 V as stock dtbo_a, from armada 63d20ab. */
 		vreg_l1d: ldo1 {
 			regulator-name = "vreg_l1d";
-			regulator-min-microvolt = <1200000>;
-			regulator-max-microvolt = <1200000>;
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 	};
@@ -1600,8 +1602,9 @@
 
 	vcc-supply = <&vreg_l12b>;
 	vcc-max-microamp = <1300000>;
-	vccq-supply = <&vreg_l1d>;
-	vccq-max-microamp = <1200000>;
+	/* SK hynix H9HQ15AFAMADAR, UFS 2.2: L1D is VCCQ2, as in stock dtbo_a. */
+	vccq2-supply = <&vreg_l1d>;
+	vccq2-max-microamp = <750000>;
 	/* The reference clock rail, Android's qcom,vddp-ref-clk-supply. */
 	vdd-hba-supply = <&vreg_l3g>;
 
