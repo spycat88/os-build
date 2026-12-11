@@ -2,31 +2,75 @@
 
 **A retro-emulation OS for Qualcomm Snapdragon handhelds.**
 
-Turn an AYANEO Pocket, AYN Odin, Retroid Pocket, KONKR or MANGMI handheld into a console-like
-emulation machine: boot straight into a gamepad UI, pick a system, pick a game, play.
+Turn an AYANEO Pocket, AYN Odin, Retroid Pocket, KONKR, MANGMI or Anbernic handheld into a
+console-like games machine: boot straight into a gamepad UI, pick a system, pick a game, play.
 
 ---
 
-## Status
+## What you get
 
-RetroForge is at **Phase 0**: the base system boots to a gamescope session on the supported SoCs, with
-a liveness placeholder (`vkcube`) where the shell will be. Not yet a usable product.
+RetroForge boots into [OpenGamepadUI](https://github.com/ShadowBlip/OpenGamepadUI), running under
+gamescope, with RetroForge's own plugin and patches on top. From there:
 
-| Phase | What lands |
-|---|---|
-| 0 | Base system: the Holo aarch64 root, unified kernel, A/B updates, boots to a gamescope session |
-| 1 | [OpenGamepadUI](https://github.com/ShadowBlip/OpenGamepadUI) as the shell |
-| 2 | Handheld features in the shell: power profiles, suspend, brightness, updates, first-boot Wi-Fi |
-| 3 | Emulators, downloaded on demand: RetroArch + cores for the older systems (with RetroAchievements), standalone emulators for the rest, on our Mesa/Turnip |
-| 4 | A ROM library in the shell |
-| 5 | Release infrastructure: signing CA, update server, release channel |
+- **Emulators, installed on demand.** Settings lists every emulator in the catalogue; each one is an
+  upstream AppImage that is downloaded, checked against its sha256 and kept in your home, so the OS
+  image stays small and an emulator can be updated or rolled back on its own.
 
-You need an **unlockable bootloader**, a spare **SD card**, and the device already running
-**[OpenABL](https://github.com/OpenHandheldCollective/OpenABL)** — the custom bootloader that can
+  | Emulator | Systems |
+  |---|---|
+  | RetroArch | Game Boy, Game Boy Color, Game Boy Advance, SNES, Mega Drive, Mega-CD, Nintendo 64 |
+  | DuckStation | PlayStation |
+  | ARMSX2 | PlayStation 2 |
+  | RPCS3 | PlayStation 3 |
+  | PPSSPP | PSP |
+  | Flycast | Dreamcast |
+  | Dolphin | GameCube, Wii |
+  | Cemu | Wii U |
+  | DSperate | Nintendo DS |
+  | Azahar | Nintendo 3DS |
+  | hakuX | Xbox |
+  | PortMaster | Ports |
+
+  The catalogue is [`rootfs/overlay/usr/share/retroforge/catalog.json`](rootfs/overlay/usr/share/retroforge/catalog.json).
+- **A ROM library** with box art, screenshots and logos scraped from ScreenScraper, and
+  **RetroAchievements** (with hardcore mode) for RetroArch and the standalone emulators that support it.
+- **PC games.** Valve's arm64 Steam client runs on the device, with Proton (arm64 builds of
+  Proton-CachyOS) for Windows games and Steam's FEX tool for x86 Linux games. GOG and Epic libraries
+  install and launch through the same Proton, with cloud saves, and Xbox Cloud Gaming streams in a
+  browser.
+- **Streaming.** Moonlight, PlayStation Remote Play (chiaki-ng), and **Play Together**: host your
+  session over Sunshine for friends who join with Moonlight, or join theirs.
+- **Handheld features.** Suspend and wake (on the lid where there is one), brightness, the fan curve,
+  charge LEDs, gamepad and panel calibration, themes, Wi-Fi and Bluetooth, Tailscale, a network share
+  of the SD card, and TV Commander, a two-pane file manager.
+- **Updates over the air** on the Stable, Beta or Nightly channel, installed to the inactive slot and
+  rolled back automatically if the new one does not boot.
+- **Install to internal storage**, alongside Android, from Settings > General > Internal storage
+  ([`docs/install-internal.md`](docs/install-internal.md)). Factory reset is in the same place.
+
+RetroForge sends one small anonymous usage report per boot (device, SoC, release and update
+channel) so the project knows what is in use. First boot asks, and Settings > Developer > Usage
+data turns it off. See [`docs/insights.md`](docs/insights.md).
+
+## Getting started
+
+You need an **unlockable bootloader**, an **SD card** of 16 GB or more (64 GB+ for a real ROM
+collection), and the device already running
+**[OpenABL](https://github.com/OpenHandheldCollective/OpenABL)**, the custom bootloader that can
 start a Linux system on these handhelds at all (the community continuation of the ROCKNIX ABL; if
-you already run ROCKNIX you have a compatible one). RetroForge does not ship one; on a stock Android
+you already run ROCKNIX you have a compatible one). RetroForge does not ship one: on a stock Android
 bootloader a card simply does nothing. RetroForge runs from the card and does not touch your Android
-install.
+install unless you choose to install it to internal storage.
+
+1. Download `retroforge-<version>.img.gz` and `sha256sums.txt` from the latest
+   [release](../../releases) (the `image/v*` tags).
+2. Write it to the card with balenaEtcher, Raspberry Pi Imager or `dd`.
+3. Put OpenABL in Linux mode and boot. One image serves every device: the running system identifies
+   the board and configures itself, and on first boot the home partition grows to fill the card.
+
+If the device has another Linux install on internal storage (ROCKNIX, say), it keeps winning the
+boot until you tell OpenABL to boot from the card. That and the rest of the flash, reach, update
+and recover path are in [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
 ## Supported devices
 
@@ -76,33 +120,56 @@ install.
 
 <!-- END AUTO-GENERATED -->
 
-No board has been validated on RetroForge itself yet. The kernel, device trees and per-board data are
-the ones the upstream project validated (see *Acknowledgements*), so the table is what the hardware
-layer supports, not a claim about RetroForge builds.
+The kernel, device trees and per-board data for most of these boards come from upstream work that was
+validated there (see *Acknowledgements*). RetroForge itself has been run on hardware across the
+SM8250, SM8550, SM8650, SM8750 and SM6115 generations; the boards each kernel bump is checked on are
+listed in [`kernel/README.md`](kernel/README.md). Not every row in the table has been booted on a
+RetroForge build.
 
 > **SM8250 boards have no sensor DSP.** The `slpi.mbn` firmware for that SoC is published in no
-> open source, so every Snapdragon 865 board is without its accelerometer — no auto-rotation.
+> open source, so every Snapdragon 865 board is without its accelerometer, and so without
+> auto-rotation.
 
-> **SM6115 (MANGMI Air X, Air Y) and the MANGMI Air Y Pro are ports in progress** — brought over from
-> ROCKNIX's trees on 2026-10-09 and not yet booted on RetroForge. Its Steam story is also different: Valve's arm64 client
-> builds after 2026-04-15 need ARMv8.1 LSE atomics, which the Air X's Cortex-A73/A53 cores lack.
+> **The Retroid Pocket Duo (SM7750) is the newest port** and is still being brought up. Its kernel
+> patches, panels, sound, Wi-Fi, Bluetooth, rumble and suspend are under active work, and it loads
+> its Wi-Fi firmware from its own Android partitions.
 
-> **SM4450 (Anbernic RG 55G1, Retroid Pocket Classic) is a port in progress** — brought over from
-> ROCKNIX's SM4450 device on 2026-10-26 and not yet booted on RetroForge.
+> **SM6115 (MANGMI Air X, Air Y) and the MANGMI Air Y Pro** came over from ROCKNIX's trees in
+> October 2026. Valve's arm64 Steam client needs ARMv8.1 LSE atomics, which the Air X's
+> Cortex-A73/A53 cores lack; the kernel emulates them ([`docs/steam-arm64.md`](docs/steam-arm64.md)).
 
-One image serves every device: the running system identifies the board and configures itself.
+> **SM4450 (Anbernic RG 55G1, Retroid Pocket Classic) is a port in progress**, brought over from
+> ROCKNIX's SM4450 device in October 2026 and not yet booted on RetroForge.
 
 ## For developers
 
 ### What it is
 
-An immutable, A/B-updatable aarch64 Linux distribution built on SteamOS 3 "Holo" packages, on
-Qualcomm mobile silicon (**SM4450 / SM6115 / SM8250 / SM8550 / SM8650 / SM8750**). The root is read-only, bootstrapped from
-packages into a sealed Btrfs image; updates are RAUC bundles installed to the inactive slot behind a
-custom `retroforge-bootctl` bootloader backend. No Steam client, no x86 emulation, no Android container.
+An immutable, A/B-updatable aarch64 Linux distribution on Qualcomm mobile silicon (**SM4450 /
+SM6115 / SM7750 / SM8250 / SM8550 / SM8650 / SM8750**), built on Valve's Steam Frame ("deckard")
+aarch64 Arch Linux port, pinned to a snapshot ([`docs/base-pin.md`](docs/base-pin.md)). The root is
+read-only, bootstrapped from a locked package closure into a sealed, zstd-compressed Btrfs image.
+`/etc` is an overlay on the per-slot `/var`, and `/home` is shared.
 
-The build is **unified** — one image for every supported SoC, one kernel carrying the union of
-drivers and DTBs. There is no `SOC` argument.
+The build is **unified**: one image for every supported SoC, one mainline-based kernel carrying the
+union of drivers and DTBs. There is no `SOC` argument.
+
+The boot chain is OpenABL, then a GRUB on the ESP that picks the slot from RAUC's state (three tries
+before it falls back to the other slot), then that slot's stage-2 GRUB config, which picks the board
+from OpenABL's Device model (or a menu, asked once) and boots the kernel in the slot's root
+([`boot/README.md`](boot/README.md)). Updates are signed RAUC bundles installed to the inactive slot
+and published to `https://ota.retroforge.org` ([`docs/ota.md`](docs/ota.md)).
+
+The card carries eight partitions, mirroring SteamOS's layout
+([`image/partition-table.txt`](image/partition-table.txt)):
+
+| # | Partition | Size | Holds |
+|---|---|---|---|
+| 1 | `esp` | 256M | The ESP GRUB and RAUC's boot state |
+| 2-3 | `efi-a`, `efi-b` | 128M each | Each slot's stage-2 GRUB config |
+| 4-5 | `rootfs-a`, `rootfs-b` | 2G each | The read-only Btrfs root |
+| 6-7 | `var-a`, `var-b` | 256M each | Per-slot `/var`, and `/etc`'s overlay |
+| 8 | `home` | the rest | The player's home: ROMs, BIOS, saves, emulators, Steam |
 
 ### Build
 
@@ -114,12 +181,15 @@ scripts by hand.**
 ```sh
 make help                       # every target and knob
 make sdcard                     # full image -> out/images/sdcard.img.gz
-make kernel                     # Image + dtbs + modules
+make kernel                     # vmlinuz.efi + dtbs + modules
+make overlay                    # the from-source packages in packages/ -> a local pacman repo
+make bundle                     # a RAUC update bundle (PKIDIR= to sign for real)
 make test                       # offline suites: no build, no container, no root, no device
+make verify-lock                # the lock's retroforge rows against packages/ (seconds, offline)
 ```
 
 Dev vs release is selected by **environment**, not by a make knob, and it must be sourced before
-*every* invocation — a bare `make` afterwards flips the mode and rebuilds the other one:
+*every* invocation; a bare `make` afterwards flips the mode and rebuilds the other one:
 
 ```sh
 set -a; . ./dev.env; set +a
@@ -127,6 +197,16 @@ set -a; . ./dev.env; set +a
 
 `RETROFORGE_DEV=1` is the developer path: Wi-Fi creds, an SSH key and the dev package set baked in. See
 `make help` and the header of the `Makefile` for every knob.
+
+Every download the build makes is pinned by hash and read first from
+[retroforge-linux/source-mirror](https://github.com/retroforge-linux/source-mirror)
+([`tools/source-mirror/README.md`](tools/source-mirror/README.md)), so one upstream host going down
+does not stop a build. Changing anything under `packages/<pkg>/` moves that package's row in
+`rootfs/manifest.lock`; run `bash packages/verify-lock-rows.sh` before committing.
+
+Releases are cut by CI: an `image/vX.Y.Z` tag publishes a card, an `ota/vX.Y.Z` tag publishes an
+update (a `-beta.N` suffix goes to the Beta channel), and `main` is published to Nightly every night.
+See [`docs/ci.md`](docs/ci.md) and [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
 ### Repository layout
 
@@ -136,27 +216,30 @@ device.
 | Path | Purpose |
 |---|---|
 | `rootfs/` | **What is inside a root.** The package closure (`manifest.lock` + its generator and materializer), the bootstrap that lays it down, and the seal/trim/guard trio that says what a release root must not be able to do |
-| `rootfs/overlay/` | The payload injected into every root with a single `cp -a` — one tree mirroring the device's own filesystem |
+| `rootfs/overlay/` | The payload injected into every root with a single `cp -a`, one tree mirroring the device's own filesystem: the `retroforge-*` services and tools, device profiles, the emulator catalogue, the Steam and store glue |
 | `rootfs/conf/` | The declarative inputs: `pacman.conf`, `os-release`, `trim.list`, `seal.list` |
-| `image/` | **Turning a root into partitions.** The A/B layout and its `sgdisk` emitter, the initramfs, the card assembler, and the verifier that reads the result back |
-| `ota/` | **Getting an image onto a device already in the field.** Signed RAUC bundles and the signing CA that mints their cert, the publishers, and the nginx/CI-user setup for the OTA host |
-| `installer/` | The internal installer, shipped in the root and started from Settings: the partition carve, the on-device UI, and the read-only board probe |
-| `packages/` | From-source overlay: PKGBUILDs + source pins for what we patch or version-bump, plus the builder that turns them into a local pacman repo |
-| `kernel/` | Unified kernel: config fragments, patches, all device trees, firmware embed list |
-| `firmware/` | Vendor firmware fetch/verify recipes + their pins |
-| `boot/` | UEFI boot: the ESP GRUB picks the slot from RAUC's state, the per-slot stage-2 config picks the board; GRUB from a pinned release |
-| `apps/retroforge-splash/` | The boot splash drawer |
+| `image/` | **Turning a root into partitions.** The A/B layout and its `sgdisk` emitter, the initramfs, the splash and art, the card assembler, and the verifier that reads the result back |
+| `boot/` | The UEFI boot chain: the ESP GRUB that picks the slot, the per-slot stage-2 config that picks the board, GRUB from a pinned release plus our patches |
+| `ota/` | **Getting an image onto a device already in the field.** Signed RAUC bundles, the signing CA and nightly cert, the update channels and the publisher to the R2 bucket |
+| `installer/` | The internal-storage installer, shipped in the root and started from Settings: target selection, the partition carve, the on-device UI and the read-only board probe |
+| `kernel/` | The unified kernel: source pin, config fragments, patches, all device trees, firmware embed list |
+| `firmware/` | Fetch-and-verify recipes for the open `linux-firmware` blobs and the device-proprietary vendor blobs, and their pins |
+| `packages/` | From-source overlay: PKGBUILDs, source pins and patches for what we patch or version-bump (OpenGamepadUI, gamescope, Mesa, InputPlumber, Sunshine, ...), plus the builder that turns them into a local pacman repo |
+| `apps/` | Our own programs: the OpenGamepadUI plugin (`ogui-retroforge-plugin`), the boot splash drawer (`retroforge-splash`) and PortMaster's gamepad interposer (`retroforge-gptk-interpose`) |
+| `insights-server/` | The PHP + SQLite server and stats page behind the anonymous usage report. Not part of the image |
+| `mirror/`, `tools/` | The source-mirror lock, and developer tools: the mirror's scripts, the LSE emulation shim, perf helpers, the hardware-path checker |
 | `tests/` | Every offline suite. `make test` runs the host ones; the signing and disk suites need a container |
 | `build/` | Where the build itself is pinned: the cross-compile `Dockerfile`, the builder digest and the repo snapshot |
+| `docs/` | Operational and design notes: the runbook, OTA, CI, remote access, internal install, the hardware map, calibration |
 
-Most of those directories carry their own `README.md` documenting them file-by-file.
+Most of those directories carry their own `README.md` documenting them file by file.
 
 ### Adding a board
 
 Three pieces of data, all discovered automatically: a DTS under `kernel/dts/qcom/`, a device
-profile under `rootfs/overlay/usr/lib/retroforge/devices/` plus its `model` case in `device-env`, and —
-if the gamepad is not already covered — an InputPlumber config. An unmatched board falls through
-to `defaults.conf` and still boots.
+profile under `rootfs/overlay/usr/lib/retroforge/devices/` plus its `model` case in `device-env`
+and its row in `boot/boards.map`, and, if the gamepad is not already covered, an InputPlumber
+config. An unmatched board falls through to `defaults.conf` and still boots.
 
 ## Acknowledgements
 
@@ -169,11 +252,14 @@ these handhelds ship an Android bootloader that will not load an ordinary Linux 
 solving that gates every other problem. Beyond that: the kernel enablement, the device trees, and
 the device-by-device bring-up this class of hardware depends on.
 
-**Armada** showed that a console-style handheld experience on this hardware was a real target, and
-the boot splash's design derives from its `armada-splash`.
+**Armada** showed that a console-style handheld experience on this hardware was a real target. The
+boot splash's design derives from its `armada-splash`, and the Retroid Pocket Duo's port leans on
+its work for that board.
 
-Thanks also to Valve and Collabora, whose aarch64 Arch port RetroForge builds on, and to the Mesa,
-gamescope, InputPlumber, OpenGamepadUI and RAUC projects.
+Thanks also to Valve and Collabora, whose aarch64 Arch port RetroForge builds on and whose arm64
+Steam client and FEX tool it runs; to the Mesa, gamescope, InputPlumber, OpenGamepadUI, RAUC, FEX,
+Proton-CachyOS, Sunshine, Moonlight and PortMaster projects; and to the authors of every emulator in
+the catalogue.
 
 ## License
 
