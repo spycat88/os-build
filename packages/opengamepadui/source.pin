@@ -505,7 +505,8 @@
 #         user's image (retro-city-background.jpg, a local source the PKGBUILD copies in): card_ui's
 #         background panel is a "Backdrop" variation of LightPanel in every theme, and Retro City's
 #         LightPanel is translucent so the image shows under home and the game page. Second in Settings >
-#         General's Theme row. User request 2026-12-07.
+#         General's Theme row. User request 2026-12-07. The main menu's entries take a MainMenuButton
+#         variation, which Retro City styles as the quick bar's cards (user, 2026-12-12).
 #
 # 0020, 0028 and 0044 fixed the patch they follow and were folded into it (0017, 0026, 0019) on
 # 2026-11-11; their numbers stay unused so the others keep theirs.
