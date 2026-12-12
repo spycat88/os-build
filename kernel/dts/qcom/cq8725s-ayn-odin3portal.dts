@@ -4,10 +4,12 @@
  * Copyright (c) 2026 Armada contributors.
  *
  * AYN Odin 3 Portal: the Odin 3 (cq8725s-ayn-odin3.dts) with the Portal's
- * Visionox VTDR6130 panel, its own firmware folder, memory map and sound card,
+ * Visionox VTDR6130 panel, its own firmware folder and memory map,
  * from armada-os/armada cq8725s-ayn-odin3portal.dts (#857, #862 and the o3p
  * fixes after them). The firmware comes from this unit's own partitions
- * through msm-firmware-loader, under qcom/sm8750/ayn/odin3portal/.
+ * through msm-firmware-loader, under qcom/sm8750/ayn/odin3portal/. The sound
+ * card keeps the Odin 3's name, SM8750-AYN, so it loads the same AudioReach
+ * topology (qcom/sm8750/SM8750-AYN-tplg.bin) and UCM profile.
  */
 
 /dts-v1/;
@@ -22,10 +24,6 @@
 
 	aliases {
 		mmc0 = &sdhc_2;
-	};
-
-	sound {
-		model = "SM8750-AYN-Portal";
 	};
 
 	reserved-memory {
