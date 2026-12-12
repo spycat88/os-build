@@ -1,0 +1,175 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] DRMBackend: rotate in the compositor while the panel powers on
+
+On the SM8750 DPU, a modeset that powers the panel on with a plane on
+the inline rotator hangs the display if the session before it ended
+rotating on the plane. The panel's DSI init commands time out (-110),
+then every kickoff, and the first commit faults at an old framebuffer
+of the previous session. The fault stalls the display's SMMU context
+until the next reboot. Every SM8750 board whose panel is rotated is
+affected. It was found on the AYN Odin 3 Portal (command-mode DSI, panel
+at 270 degrees). The installer and the settings reset hit it every time,
+because they stop this gamescope and start another. Sleep/wake and the
+boot splash's hand-off are not affected, and neither is SM8550 (Retroid
+Pocket 6).
+
+Device tests on the Odin 3 Portal, each from a fresh boot:
+  - rotated, stop, rotated: black
+  - rotated, stop, --force-composition-rotation: menu; then stop,
+    rotated: menu
+  - rotated, stop, boot splash (panel lit unrotated), then a rotated
+    session taking the lit panel over without a modeset: menu
+  - a system suspend between the two sessions: still black
+  - one frame with every plane off before exit: still black
+  - the framebuffers kept mapped in the kernel: no fault, still black
+
+So the commit that powers the panel on must not rotate on the plane.
+While the CRTC is off, and for a second after it is back on, rotate in
+the compositor as --force-composition-rotation does. With
+--composite-blit, the layers are blitted and scanned out unrotated. Then
+hand the rotation back to the plane while the display is running and
+repaint. Only a panel whose plane rotates is affected, and nothing
+changes when the session takes over a panel the boot splash lit.
+
+Tested on the Odin 3 Portal: a session stop and start, Reset settings
+and Install to internal storage all bring the display back.
+---
+diff --git a/src/Backends/DRMBackend.cpp b/src/Backends/DRMBackend.cpp
+index 4486167..a7a2b74 100644
+--- a/src/Backends/DRMBackend.cpp
++++ b/src/Backends/DRMBackend.cpp
+@@ -178,6 +178,9 @@ struct drm_t {
+ 
+ void drm_drop_fbid( struct drm_t *drm, uint32_t fbid );
+ bool drm_set_mode( struct drm_t *drm, const drmModeModeInfo *mode );
++static uint32_t s_uOutputRotationStep = 0;
++static bool s_bScanoutCanRotate = false;
++static void drm_apply_output_rotation();
+ 
+ 
+ using namespace std::literals;
+@@ -4379,6 +4382,8 @@ static void drm_unset_mode( struct drm_t *drm, bool force )
+ 	g_bRotated = false;
+ 	g_uOutputRotation = 0;
+ 	g_uPreRotation = 0;
++	s_uOutputRotationStep = 0;
++	s_bScanoutCanRotate = false;
+ }
+ 
+ // Bitmask of DRM_MODE_ROTATE_* the plane can do at scanout (just ROTATE_0 if it can't rotate).
+@@ -4483,19 +4488,76 @@ bool drm_set_mode( struct drm_t *drm, const drmModeModeInfo *mode )
+ 		}
+ 	}
+ 
++	s_uOutputRotationStep = uStep;
++	s_bScanoutCanRotate = uStep && drm->pPrimaryPlane && ( drm_plane_supported_rotations( drm, drm->pPrimaryPlane ) & ulNeeded );
++	drm_apply_output_rotation();
++
++	return true;
++}
++
++// HW-FOUND (SM8750 DPU, every board whose panel is rotated; found on the AYN Odin 3 Portal,
++// command-mode DSI, panel at 270): a modeset that powers the panel on with a plane on the
++// DPU's inline rotator hangs the display when the session before ended rotating on the plane:
++// the panel's DSI init commands time out (-110), then every kickoff, and the first commit
++// faults at the old session's framebuffer + 0x7a7280. That is what the installer and the
++// settings reset do, stopping this gamescope and starting another. SM8550 (Retroid Pocket 6)
++// is not affected. Device tests, each from a fresh boot:
++//   - rotated, stop, rotated: black.
++//   - rotated, stop, --force-composition-rotation: menu; then stop, rotated: menu.
++//   - rotated, stop, boot splash (panel lit unrotated), then a rotated session that takes the
++//     lit panel over without a modeset: menu. The plane starts rotating on a running display.
++//   - sleep/wake within a session: fine. A system suspend between the sessions: still black.
++//   - an empty frame before exit: still black.
++// So only the frame that powers the panel on must not rotate on the plane. While the CRTC is
++// off, and for a moment after it is back on, rotate in the compositor as
++// --force-composition-rotation does (with --composite-blit the layers are blitted and scanned
++// out unrotated), then hand the rotation back to the plane on a display that is running.
++static constexpr uint64_t k_ulPowerOnRotationNanos = 1'000'000'000ul;
++static bool s_bPowerOnCompositionRotation = false;
++static uint64_t s_ulCRTCActiveSince = 0;
++
++static void drm_apply_output_rotation()
++{
+ 	// Rotate in the compositor when the scanout plane can't do the panel's orientation.
+ 	g_uOutputRotation = 0;
+-	if ( uStep )
+-	{
+-		const bool bScanoutCanRotate = drm->pPrimaryPlane && ( drm_plane_supported_rotations( drm, drm->pPrimaryPlane ) & ulNeeded );
+-		if ( g_bForceCompositionRotation || !bScanoutCanRotate )
+-			g_uOutputRotation = uStep;
+-	}
++	if ( s_uOutputRotationStep &&
++	     ( g_bForceCompositionRotation || !s_bScanoutCanRotate || s_bPowerOnCompositionRotation ) )
++		g_uOutputRotation = s_uOutputRotationStep;
+ 
+ 	// A pre-rotated layer scans out unrotated on any pipe. That backs up a plane that rotates
+ 	// on only a few pipes or not every frame, and a blit can stand in for a plane that can't.
+-	g_uPreRotation = ( !g_uOutputRotation || g_bCompositeBlit ) ? uStep : 0;
++	g_uPreRotation = ( !g_uOutputRotation || g_bCompositeBlit ) ? s_uOutputRotationStep : 0;
++}
++
++// Called by steamcompmgr before it picks the output size and rotation of a frame. Returns true
++// when the rotation changed, so the caller repaints.
++bool drm_update_power_on_rotation()
++{
++	if ( !s_uOutputRotationStep || !s_bScanoutCanRotate || g_bForceCompositionRotation || !g_DRM.pCRTC )
++		return false;
++
++	const bool bCRTCOff = g_DRM.pCRTC->GetProperties().ACTIVE->GetCurrentValue() == 0;
++	const uint64_t ulNow = get_time_in_nanos();
++
++	bool bWant;
++	if ( bCRTCOff )
++	{
++		s_ulCRTCActiveSince = 0;
++		bWant = true;
++	}
++	else
++	{
++		if ( !s_ulCRTCActiveSince )
++			s_ulCRTCActiveSince = ulNow;
++		bWant = ulNow - s_ulCRTCActiveSince < k_ulPowerOnRotationNanos;
++	}
++
++	if ( bWant == s_bPowerOnCompositionRotation )
++		return false;
+ 
++	s_bPowerOnCompositionRotation = bWant;
++	drm_apply_output_rotation();
++	drm_log.infof( "power-on: rotating %s", bWant ? "in the compositor until the panel is on" : "on the plane again" );
+ 	return true;
+ }
+ 
+diff --git a/src/main.hpp b/src/main.hpp
+index 8bc4ff9..82a8580 100644
+--- a/src/main.hpp
++++ b/src/main.hpp
+@@ -30,6 +30,10 @@ extern bool g_bForceInternal;
+ extern bool g_bForceCompositionRotation;
+ extern uint32_t g_uOutputRotation;
+ extern uint32_t g_uPreRotation;
++
++#if HAVE_DRM
++bool drm_update_power_on_rotation();
++#endif
+ extern uint32_t g_nRotatedOutputMaxHeight;
+ extern bool g_bCompositeGraphics;
+ extern bool g_bCompositeBlit;
+diff --git a/src/steamcompmgr.cpp b/src/steamcompmgr.cpp
+index 6e4f2a1..18c627e 100644
+--- a/src/steamcompmgr.cpp
++++ b/src/steamcompmgr.cpp
+@@ -11397,6 +11397,12 @@ steamcompmgr_main(int argc, char **argv)
+ 			g_bOutputHDREnabled = bOutputHDRActive;
+ 		}
+ 
++#if HAVE_DRM
++		// The frame that powers the panel on rotates in the compositor (see DRMBackend.cpp).
++		if ( drm_update_power_on_rotation() )
++			g_bForceRepaint = true;
++#endif
++
+ 		// Pick our width/height for this potential frame, regardless of how it might change later
+ 		// At some point we might even add proper locking so we get real updates atomically instead
+ 		// of whatever jumble of races the below might cause over a couple of frames

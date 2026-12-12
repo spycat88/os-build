@@ -748,6 +748,25 @@ a second (all 9 earlier ones still held), every one still mapped by Xwayland `:1
 Upstream master (2026-12-02) still queues them; no issue or PR. The commit is now released, and its
 presentation feedback and timing discarded, when the surface has the cursor role.
 
+`0064` — **rotate in the compositor while the panel powers on** (ours, 2026-12-12). Every SM8750 board
+whose panel is rotated: a modeset that powers the panel on with a plane on the DPU's inline rotator
+hangs the display if the session before ended rotating on the plane. The DSI init commands time out
+(-110), then every kickoff, and the first commit faults at an old framebuffer + 0x7a7280/0x7ad280.
+That fault stalls the display's SMMU context until a reboot. Found on the AYN Odin 3 Portal
+(command-mode DSI, panel at 270), where Install to internal storage and Reset settings stop this
+gamescope, start another, and left the panel black. SM8550 (Retroid Pocket 6) is not affected.
+Device tests, each from a fresh boot: rotated, stop, rotated: black. Rotated, stop,
+`--force-composition-rotation`: menu, then stop, rotated: menu. Rotated, stop, boot splash, then a
+session taking the lit panel over without a modeset: menu. Black even with any of these: a system
+suspend between the sessions, an empty frame before exit, the old framebuffers kept mapped in the
+kernel (no fault, same hang), or a CTL cleanup at disable (ROCKNIX `0010`). So only the commit that
+powers the panel on must not use the plane's rotation. `drm_update_power_on_rotation()`, called by
+steamcompmgr before it picks a frame's output rotation, sets `g_uOutputRotation` as
+`--force-composition-rotation` would while the CRTC is off and for 1 s after it is back on. It then
+hands the rotation back to the plane and repaints. Only a panel whose plane rotates is affected, and
+nothing changes when the session takes over a panel the boot splash lit. Odin 3 Portal 2026-12-12: a
+session stop and start, Reset settings and Install to internal storage all bring the display back.
+
 Drop the patch files here with those exact names (or rename and update `source.pin`'s
 `patches:` line). **Until a declared patch is present, `make overlay` / `make base` fail fast**
 with a clear "missing patch" message from `build-overlay.sh`.
