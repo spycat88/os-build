@@ -8,7 +8,8 @@
 # No record: written, nothing cleared. Same SoC and GPU (another model or not): nothing cleared. Another
 # GPU: Mesa's caches, armN64's program binaries and Chromium's GPU caches go. Another SoC: FEX's code
 # caches (every Steam library, the stores, ~/.cache/fex-emu) and RPCS3's LLVM objects go. Steam's own
-# per-game caches, emulator caches, the shell's Godot cache, saves and settings always stay.
+# per-game caches, emulator caches, the shell's Godot cache, saves and settings always stay. Another model
+# (any SoC/GPU): WirePlumber's saved sound state (~/.local/state/wireplumber) is reset.
 #
 # Runs on the host with no root, no device and no build (Linux: GNU find, du).
 set -uo pipefail
@@ -206,6 +207,24 @@ CASE="nothing to clear"
 rm -rf "$H"; mkdir -p "$H"; mkdir -p "${RECORD%/*}"; record "${RP5[@]}"; board "${FIT[@]}"; run
 [ "$RC" = 0 ] && [ "$(field SOC)" = SM8750 ] && grep -q "freed 0 KiB" <<<"$ERR" && ! grep -q "warning" <<<"$ERR" \
   && ok "a fresh home on another board: the record moves, nothing else" || bad "empty home: $ERR"
+
+# =================================================================================================
+CASE="WirePlumber's sound state"
+WP="$H/.local/state/wireplumber"
+wp() { mkdir -p "$WP"; printf '[default-profile]\nalsa_card.platform-sound=HiFi\n' >"$WP/default-profile"; }
+DUO=(SM7750 0x5143:0x07030001 "Retroid Pocket Duo")
+PORTAL=(SM8750 0x5143:0x44050001 "AYN Odin 3 Portal")
+rm -rf "$H"; mkdir -p "$H"; wp; board "${DUO[@]}"; run
+[ "$RC" = 0 ] && [ -e "$WP/default-profile" ] && ok "no record: kept" || bad "no record: $ERR"
+run; [ -e "$WP/default-profile" ] && ok "the same model again: kept" || bad "same model: $ERR"
+board "${PORTAL[@]}"; run
+[ "$RC" = 0 ] && [ ! -e "$WP" ] && grep -q "moved from Retroid Pocket Duo to AYN Odin 3 Portal: reset WirePlumber's saved sound state" <<<"$ERR" \
+  && ok "Duo -> Odin 3 Portal: reset, and logged" || bad "Duo -> Portal: $ERR"
+wp; board "${POCKETMAX[@]}"; mkdir -p "${RECORD%/*}"; record "${RP5[@]}"; run
+[ "$RC" = 0 ] && [ ! -e "$WP" ] && ! grep -q "clearing" <<<"$ERR" \
+  && ok "another model with the same SoC and GPU: reset too, caches kept" || bad "same SoC: $ERR"
+wp; board "${RP5[@]}"; record "${RP5[@]}"; run
+[ -e "$WP/default-profile" ] && ok "the same model with a record: kept" || bad "same model with record: $ERR"
 
 # =================================================================================================
 CASE="the unit"

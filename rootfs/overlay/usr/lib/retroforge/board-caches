@@ -41,14 +41,21 @@
 # PPSSPP, Azahar, Cemu, hakuX, Flycast) and OpenGamepadUI's Godot shader_cache: shader lists and
 # SPIR-V that any GPU compiles from (they let a game precompile on the new board), beside Vulkan
 # pipeline caches the driver checks and rewrites in place. Saves, settings and anything else that is
-# not a cache are never touched.
+# not a cache are never touched, but for the sound state below.
+#
+# ON ANY MODEL CHANGE, even with the same SoC and GPU: WirePlumber's saved sound state,
+#   ~/.local/state/wireplumber. It keys the card profile, routes, route volumes and default sink by the
+#   card's device.name, which is alsa_card.platform-sound on every board (the DT node is /sound), so
+#   the old model's state was restored onto the new card: a card moved from a Retroid Pocket Duo to an
+#   AYN Odin 3 Portal came up with no output device and no sound. The new model starts from
+#   WirePlumber's defaults. This runs before player's user manager, so WirePlumber is not running.
 #
 # The journal says what was removed and how big it was. A removal that fails is a warning, and the
 # record still moves to the new board: trying again at every boot would also take the new board's own
 # Mesa cache each time, for a folder that would most likely fail the same way.
 #
 # TEST SEAMS (tests/test-board-caches.sh): RETROFORGE_DEVICE_ENV, HOME, XDG_CACHE_HOME, XDG_DATA_HOME,
-# XDG_CONFIG_HOME, RETROFORGE_STEAM_ROOT.
+# XDG_CONFIG_HOME, XDG_STATE_HOME, RETROFORGE_STEAM_ROOT.
 set -uo pipefail
 
 log() { printf 'retroforge-board-caches: %s\n' "$*" >&2; }
@@ -57,6 +64,7 @@ DEVICE_ENV=${RETROFORGE_DEVICE_ENV:-/usr/lib/retroforge/device-env}
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}
 STEAM_ROOT=${RETROFORGE_STEAM_ROOT:-$DATA/Steam}
 STORES=$DATA/retroforge/stores
 RECORD=$CACHE/retroforge/cache-board
@@ -94,6 +102,15 @@ write_record() {
 if [ -z "$had_record" ]; then
     write_record && log "recorded this board ($name: ${soc:-no SoC class}, GPU ${gpu:-unknown}); no caches cleared"
     exit 0
+fi
+
+# Another model: its sound state is not this one's (see ON ANY MODEL CHANGE above).
+if [ -n "$old_name" ] && [ "$old_name" != "$name" ] && [ -e "$STATE/wireplumber" ]; then
+    if rm -rf -- "$STATE/wireplumber" 2>/dev/null && [ ! -e "$STATE/wireplumber" ]; then
+        log "moved from $old_name to $name: reset WirePlumber's saved sound state"
+    else
+        log "warning: could not remove ~/.local/state/wireplumber"
+    fi
 fi
 
 gpu_changed="" cpu_changed=""
