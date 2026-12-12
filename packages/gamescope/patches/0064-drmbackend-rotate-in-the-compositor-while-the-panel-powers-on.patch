@@ -24,31 +24,45 @@ Device tests on the Odin 3 Portal, each from a fresh boot:
   - the framebuffers kept mapped in the kernel: no fault, still black
 
 So the commit that powers the panel on must not rotate on the plane.
-While the CRTC is off, and for a second after it is back on, rotate in
-the compositor as --force-composition-rotation does. With
---composite-blit, the layers are blitted and scanned out unrotated. Then
-hand the rotation back to the plane while the display is running and
-repaint. Only a panel whose plane rotates is affected, and nothing
+While the CRTC is off, and until the flip of the commit that powers it
+on has completed, rotate in the compositor as
+--force-composition-rotation does. With --composite-blit, the layers are
+blitted and scanned out unrotated. Then hand the rotation back to the
+plane while the display is running and repaint. ACTIVE reads 1 as soon
+as that non-blocking commit is submitted, while the panel's init
+sequence in it runs for a few hundred ms more, so the flip event is what
+says the display is up. Only a panel whose plane rotates is affected, and nothing
 changes when the session takes over a panel the boot splash lit.
 
-Tested on the Odin 3 Portal: a session stop and start, Reset settings
-and Install to internal storage all bring the display back.
+Tested on the Odin 3 Portal with a fixed 1 s in place of the flip
+event: a session stop and start, Reset settings and Install to internal
+storage all bring the display back.
 ---
 diff --git a/src/Backends/DRMBackend.cpp b/src/Backends/DRMBackend.cpp
-index 4486167..a7a2b74 100644
+index 4486167..efcef24 100644
 --- a/src/Backends/DRMBackend.cpp
 +++ b/src/Backends/DRMBackend.cpp
-@@ -178,6 +178,9 @@ struct drm_t {
+@@ -178,6 +178,10 @@ struct drm_t {
  
  void drm_drop_fbid( struct drm_t *drm, uint32_t fbid );
  bool drm_set_mode( struct drm_t *drm, const drmModeModeInfo *mode );
 +static uint32_t s_uOutputRotationStep = 0;
 +static bool s_bScanoutCanRotate = false;
 +static void drm_apply_output_rotation();
++static std::atomic<uint32_t> s_uFlipsSincePowerOn{ 0 };
  
  
  using namespace std::literals;
-@@ -4379,6 +4382,8 @@ static void drm_unset_mode( struct drm_t *drm, bool force )
+@@ -1345,6 +1349,8 @@ static void page_flip_handler(int fd, unsigned int frame, unsigned int sec, unsi
+ 		g_DRM.m_QueuedFbIds.clear();
+ 	}
+ 
++	s_uFlipsSincePowerOn++;
++
+ 	g_DRM.uPendingFlipCount--;
+ 	g_DRM.uPendingFlipCount.notify_all();
+ 
+@@ -4379,6 +4385,8 @@ static void drm_unset_mode( struct drm_t *drm, bool force )
  	g_bRotated = false;
  	g_uOutputRotation = 0;
  	g_uPreRotation = 0;
@@ -57,7 +71,7 @@ index 4486167..a7a2b74 100644
  }
  
  // Bitmask of DRM_MODE_ROTATE_* the plane can do at scanout (just ROTATE_0 if it can't rotate).
-@@ -4483,19 +4488,76 @@ bool drm_set_mode( struct drm_t *drm, const drmModeModeInfo *mode )
+@@ -4483,19 +4491,70 @@ bool drm_set_mode( struct drm_t *drm, const drmModeModeInfo *mode )
  		}
  	}
  
@@ -82,12 +96,13 @@ index 4486167..a7a2b74 100644
 +//   - sleep/wake within a session: fine. A system suspend between the sessions: still black.
 +//   - an empty frame before exit: still black.
 +// So only the frame that powers the panel on must not rotate on the plane. While the CRTC is
-+// off, and for a moment after it is back on, rotate in the compositor as
-+// --force-composition-rotation does (with --composite-blit the layers are blitted and scanned
-+// out unrotated), then hand the rotation back to the plane on a display that is running.
-+static constexpr uint64_t k_ulPowerOnRotationNanos = 1'000'000'000ul;
++// off, and until the flip of the commit that powers it on has completed, rotate in the
++// compositor as --force-composition-rotation does (with --composite-blit the layers are blitted
++// and scanned out unrotated), then hand the rotation back to the plane on a display that is
++// running. ACTIVE reads 1 as soon as that non-blocking commit is submitted, while the panel's
++// init sequence in it runs for a few hundred ms more, so its flip event is what says the
++// display is up.
 +static bool s_bPowerOnCompositionRotation = false;
-+static uint64_t s_ulCRTCActiveSince = 0;
 +
 +static void drm_apply_output_rotation()
 +{
@@ -117,20 +132,13 @@ index 4486167..a7a2b74 100644
 +		return false;
 +
 +	const bool bCRTCOff = g_DRM.pCRTC->GetProperties().ACTIVE->GetCurrentValue() == 0;
-+	const uint64_t ulNow = get_time_in_nanos();
 +
-+	bool bWant;
++	// No flip is in flight while the CRTC is off, so the count starts again from the commit
++	// that powers it on.
 +	if ( bCRTCOff )
-+	{
-+		s_ulCRTCActiveSince = 0;
-+		bWant = true;
-+	}
-+	else
-+	{
-+		if ( !s_ulCRTCActiveSince )
-+			s_ulCRTCActiveSince = ulNow;
-+		bWant = ulNow - s_ulCRTCActiveSince < k_ulPowerOnRotationNanos;
-+	}
++		s_uFlipsSincePowerOn = 0;
++
++	const bool bWant = bCRTCOff || ( s_bPowerOnCompositionRotation && s_uFlipsSincePowerOn == 0 );
 +
 +	if ( bWant == s_bPowerOnCompositionRotation )
 +		return false;
