@@ -24,9 +24,18 @@ under the home screen's and the game page's panels.
 The main menu's panel matches the quick bar's, as in RetroForge's: a
 purple outline, rounded corners on its open side, the same shadow.
 
+The main menu's entries (Home, Library, Settings, Power, and those a
+plugin adds) look like the quick bar's cards: main_menu.gd gives each
+CardButton in it a MainMenuButton type variation, and CardButton takes
+its label's look from the theme's <variation>Label type and an
+"uppercase" constant where the theme has them. Retro City defines them:
+the cards' panel (12px corners, 16px padding with the button's own),
+Space Grotesk SemiBold at 20, not uppercase, as the cards' titles. A
+theme without them draws the entries as before.
+
 Settings > General's Theme row lists it second, after RetroForge.
 ---
- assets/styles/retro_city/backdrop.tres             |   6 ++
+ assets/styles/retro_city/backdrop.tres             |   6 +
  assets/styles/retro_city/background.tres           |   4 +
  assets/styles/retro_city/button_menu_panel.tres    |  16 +++
  assets/styles/retro_city/button_panel.tres         |  11 ++
@@ -41,6 +50,7 @@ Settings > General's Theme row lists it second, after RetroForge.
  assets/styles/retro_city/highlight.tres            |   9 ++
  assets/styles/retro_city/inside_panel.tres         |   8 ++
  assets/styles/retro_city/light_panel.tres          |   4 +
+ assets/styles/retro_city/main_menu_button.tres     |  12 ++
  assets/styles/retro_city/main_menu_panel.tres      |  14 +++
  assets/styles/retro_city/notification_panel.tres   |  16 +++
  assets/styles/retro_city/panel_focus.tres          |  13 +++
@@ -58,12 +68,14 @@ Settings > General's Theme row lists it second, after RetroForge.
  assets/themes/card_ui-darksoul.tres                |   1 +
  assets/themes/card_ui-dracula.tres                 |   1 +
  assets/themes/card_ui-mountain.tres                |   1 +
- assets/themes/card_ui-retro-city.tres              | 118 +++++++++++++++++++++
+ assets/themes/card_ui-retro-city.tres              | 126 +++++++++++++++++++++
  assets/themes/card_ui-retroforge.tres              |   1 +
  assets/themes/card_ui-water-vapor.tres             |   1 +
  core/ui/card_ui/card_ui.tscn                       |   2 +-
+ core/ui/card_ui/main-menu/main_menu.gd             |  12 ++
  .../ui/card_ui/settings/general_settings_menu.tscn |  13 ++-
- 37 files changed, 416 insertions(+), 2 deletions(-)
+ core/ui/components/card_button.gd                  |   6 +
+ 40 files changed, 454 insertions(+), 2 deletions(-)
 
 diff --git a/assets/styles/retro_city/backdrop.tres b/assets/styles/retro_city/backdrop.tres
 new file mode 100644
@@ -293,6 +305,24 @@ index 0000000..89ddca0
 +
 +[resource]
 +bg_color = Color(0.231373, 0.078431, 0.419608, 0.55)
+diff --git a/assets/styles/retro_city/main_menu_button.tres b/assets/styles/retro_city/main_menu_button.tres
+new file mode 100644
+index 0000000..164dfdf
+--- /dev/null
++++ b/assets/styles/retro_city/main_menu_button.tres
+@@ -0,0 +1,12 @@
++[gd_resource type="StyleBoxFlat" format=3 uid="uid://b3rcmmbtn0rc1"]
++
++[resource]
++content_margin_left = 8.0
++content_margin_top = 12.0
++content_margin_right = 8.0
++content_margin_bottom = 12.0
++bg_color = Color(0.231373, 0.078431, 0.419608, 1)
++corner_radius_top_left = 12
++corner_radius_top_right = 12
++corner_radius_bottom_right = 12
++corner_radius_bottom_left = 12
 diff --git a/assets/styles/retro_city/main_menu_panel.tres b/assets/styles/retro_city/main_menu_panel.tres
 new file mode 100644
 index 0000000..e5288ce
@@ -557,10 +587,10 @@ index 3005747..1acf20d 100644
  Button/colors/font_focus_color = Color(0.972549, 0.972549, 0.94902, 1)
 diff --git a/assets/themes/card_ui-retro-city.tres b/assets/themes/card_ui-retro-city.tres
 new file mode 100644
-index 0000000..2204b89
+index 0000000..c841b57
 --- /dev/null
 +++ b/assets/themes/card_ui-retro-city.tres
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,126 @@
 +[gd_resource type="Theme" format=3 uid="uid://bmcvs3ujeb7ns"]
 +
 +[ext_resource type="StyleBox" uid="uid://dxmge30paz06x" path="res://assets/styles/retro_city/background.tres" id="1_rc01"]
@@ -590,6 +620,8 @@ index 0000000..2204b89
 +[ext_resource type="StyleBox" uid="uid://dd7upt0i2pql8" path="res://assets/styles/retro_city/separator.tres" id="25_rc25"]
 +[ext_resource type="StyleBox" uid="uid://dykjyek8hektp" path="res://assets/styles/retro_city/vseparator.tres" id="26_rc26"]
 +[ext_resource type="StyleBox" uid="uid://d0x1i53g35xin" path="res://assets/styles/retro_city/tab_separator.tres" id="27_rc27"]
++[ext_resource type="StyleBox" uid="uid://b3rcmmbtn0rc1" path="res://assets/styles/retro_city/main_menu_button.tres" id="mmb_rc"]
++[ext_resource type="FontVariation" uid="uid://cqq5rp5e00fxh" path="res://assets/fonts/space_grotesk_semibold.tres" id="sgsb_rc"]
 +[ext_resource type="StyleBox" uid="uid://cq4rdy7bkc1m2" path="res://assets/styles/retro_city/backdrop.tres" id="bd_rc"]
 +[ext_resource type="Texture2D" uid="uid://d5serc1drjldc" path="res://assets/styles/retro_city/highlight.tres" id="hl_rc"]
 +[ext_resource type="FontVariation" uid="uid://b56y373th0yqf" path="res://assets/fonts/plus_jakarta_sans_medium.tres" id="font_rc"]
@@ -638,6 +670,12 @@ index 0000000..2204b89
 +LightPanel/styles/panel = ExtResource("2_rc02")
 +MainMenu/base_type = &"PanelContainer"
 +MainMenu/styles/panel = ExtResource("5_rc05")
++MainMenuButton/base_type = &"CardButton"
++MainMenuButton/constants/uppercase = 0
++MainMenuButton/styles/panel = ExtResource("mmb_rc")
++MainMenuButtonLabel/base_type = &"Label"
++MainMenuButtonLabel/font_sizes/font_size = 20
++MainMenuButtonLabel/fonts/font = ExtResource("sgsb_rc")
 +Notification/base_type = &"PanelContainer"
 +Notification/styles/panel = ExtResource("13_rc13")
 +Panel/styles/panel = ExtResource("1_rc01")
@@ -716,6 +754,36 @@ index e42a477..31b7e35 100644
  
  [node name="MenuContent" type="MarginContainer" parent="."]
  unique_name_in_owner = true
+diff --git a/core/ui/card_ui/main-menu/main_menu.gd b/core/ui/card_ui/main-menu/main_menu.gd
+index b2e5240..d016569 100644
+--- a/core/ui/card_ui/main-menu/main_menu.gd
++++ b/core/ui/card_ui/main-menu/main_menu.gd
+@@ -15,6 +15,11 @@ var menu_focus := preload("res://core/ui/card_ui/main-menu/main_menu_focus.tres"
+ 
+ # Called when the node enters the scene tree for the first time.
+ func _ready() -> void:
++	# The entries, ours and those added later (a plugin's), take the MainMenuButton look
++	for child in button_container.get_children():
++		_style_entry(child)
++	button_container.child_entered_tree.connect(_style_entry)
++
+ 	main_menu_state.state_entered.connect(_on_state_entered)
+ 	main_menu_state.state_exited.connect(_on_state_exited)
+ 	launch_manager.app_launched.connect(_on_app_launched)
+@@ -25,6 +30,13 @@ func _ready() -> void:
+ 	in_game_menu_state.state_entered.connect(on_in_game_menu)
+ 
+ 
++## A theme that defines MainMenuButton (Retro City) gives the entries the quick bar cards' look;
++## any other falls back to CardButton's.
++func _style_entry(node: Node) -> void:
++	if node is CardButton:
++		(node as CardButton).theme_type_variation = &"MainMenuButton"
++
++
+ func _on_state_entered(_from: State) -> void:
+ 	if state_machine.current_state() != main_menu_state:
+ 		return
 diff --git a/core/ui/card_ui/settings/general_settings_menu.tscn b/core/ui/card_ui/settings/general_settings_menu.tscn
 index fc41b6d..9e984be 100644
 --- a/core/ui/card_ui/settings/general_settings_menu.tscn
@@ -751,3 +819,20 @@ index fc41b6d..9e984be 100644
  [node name="ThemeDraculaButton" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" instance=ExtResource("7_qenel")]
  custom_minimum_size = Vector2(158, 0)
  layout_mode = 2
+diff --git a/core/ui/components/card_button.gd b/core/ui/components/card_button.gd
+index 032facd..caef150 100644
+--- a/core/ui/components/card_button.gd
++++ b/core/ui/components/card_button.gd
+@@ -94,6 +94,12 @@ func _on_theme_changed() -> void:
+ 	var highlight_texture := get_theme_icon("highlight", "CardButton")
+ 	if highlight_texture:
+ 		highlight.texture = highlight_texture
++	# A variation can restyle the label too: the theme's <variation>Label type, and its
++	# "uppercase" constant
++	var label_type := StringName(String(theme_type_variation) + "Label")
++	var styled := theme_type_variation != &"CardButton" and has_theme_font("font", label_type)
++	label.theme_type_variation = label_type if styled else &""
++	label.uppercase = uppercase and (get_theme_constant("uppercase") != 0 if has_theme_constant("uppercase") else true)
+ 
+ 
+ func _on_focus() -> void:
