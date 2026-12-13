@@ -1,0 +1,37 @@
+# fftest — linuxconsoletools' force-feedback tester, and nothing else from it. DEV IMAGES ONLY.
+#
+# WHY IT IS HERE: fftest uploads and plays force-feedback effects (rumble, periodic, constant, ...)
+# on an evdev node directly, so a handheld's rumble motor can be checked with nothing in between:
+# no Steam, no game, no inputplumber virtual device. It is the evtest of force feedback.
+#
+# WHY LOCAL AND NOT FETCHED: Arch packages it as `linuxconsole`, which the holo snapshot and the
+# upstream aarch64 base do not carry.
+#
+# WHY ONLY fftest, when upstream builds about a dozen programs: inputattach (serial input devices,
+# plus a service and conf.d upstream's Arch package adds), jstest/jscal (the legacy /dev/input/js*
+# joystick API), ffmvforce (needs SDL), ffset and ffcfstress were not asked for. fftest is one C
+# file that needs only <linux/input.h> and libc, and the utils Makefile names each program as its
+# own target, so `make fftest` builds it without patching anything.
+
+pkgname=fftest
+pkgver=1.8.1
+pkgrel=1
+pkgdesc='Force-feedback effect tester from linuxconsoletools (fftest only)'
+arch=('aarch64')
+url='https://sourceforge.net/projects/linuxconsole/'
+license=('GPL-2.0-or-later')
+depends=('glibc')
+# Same /usr/bin/fftest as Arch's package, should the snapshot ever gain it.
+conflicts=('linuxconsole')
+source=("https://downloads.sourceforge.net/project/linuxconsole/linuxconsoletools-${pkgver}.tar.bz2")
+sha256sums=('4da29745c782b7db18f5f37c49e77bf163121dd3761e2fc7636fa0cbf35c2456')
+
+build() {
+  make -C "linuxconsoletools-${pkgver}/utils" fftest
+}
+
+package() {
+  cd "linuxconsoletools-${pkgver}"
+  install -Dm755 utils/fftest "${pkgdir}/usr/bin/fftest"
+  install -Dm644 docs/fftest.1 "${pkgdir}/usr/share/man/man1/fftest.1"
+}

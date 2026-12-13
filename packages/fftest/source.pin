@@ -1,0 +1,19 @@
+# fftest — built FROM SOURCE via a retroforge-owned PKGBUILD (packages/fftest/PKGBUILD). DEV IMAGES
+# ONLY: it is in DEV_PKGS (rootfs/customize-base.sh), not PKGS, so it has no rootfs/manifest.lock
+# row and a release base never installs it. The overlay repo carries it, and a dev base's by-name
+# `pacman -S` finds it there.
+#
+# Why local: Arch ships fftest in `linuxconsole`, but that package is in neither the holo snapshot
+# nor the upstream aarch64 base, so DEV_PKGS cannot name it (`target not found`). See the PKGBUILD
+# header for why only fftest is built out of linuxconsoletools' dozen programs.
+#
+# Fields (see packages/README.md):
+#   name           pkgname (must match the PKGBUILD); also the work/ build-dir + repo entry
+#   pkgbuild_local path (relative to this dir) to the checked-in PKGBUILD to build
+#   pkgrel_suffix  numeric suffix appended to the PKGBUILD's pkgrel so pacman prefers our build
+#
+# To bump: edit pkgver + sha256sums in packages/fftest/PKGBUILD, then refresh its
+# mirror/sources.lock row (python3 tools/source-mirror/lock.py, keep only that row).
+name: fftest
+pkgbuild_local: PKGBUILD
+pkgrel_suffix: 1

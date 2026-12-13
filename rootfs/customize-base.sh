@@ -263,7 +263,10 @@ PKGS=(wpa_supplicant wireless-regdb openssh vulkan-icd-loader vulkan-freedreno v
 # routing is per-board UCM; not being able to inspect it is a permanent tax.
 # nano: a terminal editor for SSH / console sessions, so a config file can be edited on the
 # device. 2.9 MB installed; ncurses, file and glibc are already in the release closure.
-DEV_PKGS=(evtest usbutils xorg-xprop xorg-xwininfo alsa-utils nano)
+# fftest: fires force-feedback (rumble) effects at an evdev node directly, so a rumble motor can
+# be checked without Steam or a game in the way. Overlay (packages/fftest): Arch's `linuxconsole`,
+# which carries it, is not in the holo snapshot. glibc only.
+DEV_PKGS=(evtest usbutils xorg-xprop xorg-xwininfo alsa-utils nano fftest)
 
 # The developer tools pack, dev builds only. It doesn't fit in the root slot (the Air X's dev root
 # had 316 MB free on 2026-11-29; gdb is 154 MB with guile and boost, valgrind 132 MB with perl,
