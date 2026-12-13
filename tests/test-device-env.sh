@@ -164,6 +164,7 @@ done
 for m in "Anbernic RG 55G1" "AYANEO Pocket ACE" "AYANEO Pocket S 1K" "AYANEO Pocket S 2K" "AYANEO Pocket S Mini" "AYANEO Pocket S2" \
          "AYN Odin 2" "AYN Odin 2 Mini" "KONKR Pocket FIT" "KONKR Pocket FIT Elite" "MANGMI Air X MQ65" \
          "MANGMI Air X MQ66" "MANGMI Air X MQ66B" "MANGMI Air Y" "MANGMI Air Y Pro" "AYANEO Pocket MICRO 2" \
+         "Retroid Pocket Duo Lite Plus" \
          "some board nobody knows"; do
   [ "$(value "$m" RETROFORGE_PANEL_OLED)" = 0 ] && ok "$m: not OLED" || bad "$m: RETROFORGE_PANEL_OLED is '$(value "$m" RETROFORGE_PANEL_OLED)'"
 done

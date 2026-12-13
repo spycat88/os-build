@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/ShadowBlip/InputPlumber/main/rootfs/usr/share/inputplumber/schema/composite_device_v1.json
 #
-# Retroid Pocket Duo, from armada 1b91794, matched on the DT model like our other boards.
+# Retroid Pocket Duo, from armada 1b91794, matched on the DT model like our other boards. The Duo
+# Lite Plus has its own file (digital triggers), 50-retroid_pocket_duo_lite_plus.yaml.
 version: 1
 kind: CompositeDevice
 name: Retroid Pocket Duo

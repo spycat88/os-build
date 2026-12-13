@@ -86,6 +86,8 @@ PANELS = {
     "ayaneo,ar18-panel": "borrows",         # 0595
     "mangmi,gh7005": "borrows",             # 0585
     "focaltech,ft7131m": "borrows",         # 0590
+    "retroidpocket,duolite-plus-hx83112a": "borrows",  # 0563
+    "retroidpocket,duolite-plus-gh7005": "borrows",    # 0564
     "boe,xm91080g": "none",                 # 0525 (the Mini's backlight is ayn,odin2miniled)
 }
 

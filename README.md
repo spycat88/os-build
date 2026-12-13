@@ -92,6 +92,7 @@ and recover path are in [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 | AYN Thor | SM8550 | `ayn-thor` |
 | Retroid Pocket Nova | SM8550 | `retroid-pocket-nova` |
 | Retroid Pocket Duo | SM7750 | `retroid-pocket-duo` |
+| Retroid Pocket Duo Lite Plus | SM7750 | `retroid-pocket-duo-lite-plus` |
 | AYN Thor Lite | SM8250 | `ayn-thor-lite` |
 | MANGMI Pocket Max | SM8250 | `mangmi-pocket-max` |
 | Retroid Pocket 5 | SM8250 | `retroid-pocket-5` |
@@ -137,6 +138,7 @@ RetroForge build.
 > **The Retroid Pocket Duo (SM7750) is the newest port** and is still being brought up. Its kernel
 > patches, panels, sound, Wi-Fi, Bluetooth, rumble and suspend are under active work, and it loads
 > its Wi-Fi firmware from its own Android partitions.
+> The Duo Lite Plus, the same board with two LCDs, has its own DTB and panel drivers.
 
 > **SM6115 (MANGMI Air X, Air Y) and the MANGMI Air Y Pro** came over from ROCKNIX's trees in
 > October 2026. Valve's arm64 Steam client needs ARMv8.1 LSE atomics, which the Air X's

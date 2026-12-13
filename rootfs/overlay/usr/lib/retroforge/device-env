@@ -60,6 +60,7 @@ case "$model" in
     "Retroid Pocket Classic 6")  profile=retroid-pocket-classic-6 ;;
     "Retroid Pocket Classic 6 Rev Q") profile=retroid-pocket-classic-6-revq ;;
     "Retroid Pocket Duo")        profile=retroid-pocket-duo ;;
+    "Retroid Pocket Duo Lite Plus") profile=retroid-pocket-duo-lite-plus ;;
     "Retroid Pocket Flip2")      profile=retroid-pocket-flip2 ;;
     "Retroid Pocket Flip2 Visionox") profile=retroid-pocket-flip2-visionox ;;
     "Retroid Pocket Mini")       profile=retroid-pocket-mini ;;

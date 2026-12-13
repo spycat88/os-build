@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ShadowBlip/InputPlumber/main/rootfs/usr/share/inputplumber/schema/composite_device_v1.json
+#
+# Retroid Pocket Duo Lite Plus: the Duo's pad (still "Retroid Pocket Duo Gamepad") and vibrator, as
+# 50-retroid_pocket_duo.yaml, but its L2/R2 are buttons, reported as BTN_TL2/BTN_TR2
+# (digital-triggers in its DTS), which capability_maps.d/sm7750-rp_duo_lite_plus_mcu.yaml claims as
+# triggers.
+version: 1
+kind: CompositeDevice
+name: Retroid Pocket Duo Lite Plus
+
+maximum_sources: 0
+
+options:
+  auto_manage: true
+
+matches:
+  - udev:
+      sys_path: /sys/firmware/devicetree/base
+      attributes:
+        - name: model
+          value: Retroid Pocket Duo Lite Plus
+
+# The rsinput pad and the AW86927 vibrator, so the pad's rumble drives the vibrator as on Android.
+source_devices:
+  - group: gamepad
+    capability_map_id: sm7750_rp_duo_lite_plus_mcu
+    evdev:
+      name: Retroid Pocket Duo Gamepad
+      phys_path: rsinput-gamepad/input0
+      vendor_id: "2022"
+      product_id: "3001"
+      handler: event*
+  - group: gamepad
+    evdev:
+      name: aw86927-haptics
+      handler: event*
+
+target_devices:
+  - xbox-elite
