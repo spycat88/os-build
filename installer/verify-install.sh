@@ -96,6 +96,29 @@ echo "[retroforge] verifying the install on $DISK"
 # --- 1. the eight are there, and addressable by PARTUUID -----------------------------------------
 # The index is discovered by NAME and never by arithmetic: on an internal install the eight are
 # neither row order nor contiguous, which is the whole reason parts.env exists further down.
+#
+# WAIT FOR THE LINKS BEFORE JUDGING THEM. The UI starts this the instant the spine exits, and the
+# spine's last act is closing a disk it has just written. udev answers that close by re-reading the
+# partition table, which REMOVES every partition node and its by-partuuid link and then adds them
+# back, asynchronously. A check that looks in that window finds all eight "not a block device" on a
+# perfectly good install. Seen on an eMMC board (2026-12): the first check failed on every
+# partition and a second run, moments later, passed everything; UFS re-adds fast enough that it had
+# never shown. Same remedy, same bound, as the spine's wait_for_dev after the carve.
+settle_udev() {
+  command -v udevadm >/dev/null 2>&1 && udevadm settle --timeout=10 >/dev/null 2>&1
+  return 0
+}
+wait_for_dev() {  # <path> -> 0 once it is a block device, non-zero after ~10s
+  local i
+  for i in $(seq 1 50); do
+    [ -b "$1" ] && return 0
+    [ "$i" = 1 ] && { settle_udev; continue; }
+    sleep 0.2
+  done
+  return 1
+}
+settle_udev
+
 declare -A IDX DEV
 rows="$(gpt_rows "$DISK")" || die "cannot read the partition table of $DISK"
 for name in "${OUR_NAMES[@]}"; do
@@ -103,7 +126,7 @@ for name in "${OUR_NAMES[@]}"; do
   if [ -z "$i" ]; then bad "$name is missing from the table"; continue; fi
   IDX["$name"]="$i"
   d="$(part_dev "$DISK" "$i")" || { bad "$name (p$i) has no partuuid path"; continue; }
-  if [ -b "$d" ]; then DEV["$name"]="$d"; ok "$name = p$i, addressable by partuuid"
+  if wait_for_dev "$d"; then DEV["$name"]="$d"; ok "$name = p$i, addressable by partuuid"
   else bad "$name (p$i) resolves to $d, which is not a block device"; fi
 done
 [ "${#DEV[@]}" = 8 ] || { printf '\nverify-install: %d of 8 partitions unusable -- stopping\n' \
