@@ -82,7 +82,7 @@ else cp -a "$BASE"/. "$stage"/; fi
 # STAGE kernel-boot — retroforge kernel + dtbs + initramfs under /boot. These are what the slot's boot
 # entry boots, once its writer has copied them onto the slot's boot partition as
 # /vmlinuz-<kver> and /initramfs-<kver>.img (OpenABL reads only FAT, and an entry's paths are on
-# the filesystem it sits on). The kernel is Image.gz, which OpenABL inflates (kernel/README.md).
+# the filesystem it sits on). The kernel is an EFI zboot image, which OpenABL and systemd-boot start as an EFI program (kernel/README.md).
 install -Dm0644 "$OUT/vmlinuz" "$stage/boot/vmlinuz"
 install -Dm0644 "$OUT/initramfs.cpio.zst" "$stage/boot/initramfs-retroforge.img"
 for dtb in "$OUT"/dtbs/*.dtb; do install -Dm0644 "$dtb" "$stage/boot/dtbs/$(basename "$dtb")"; done

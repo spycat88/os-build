@@ -8,12 +8,13 @@ our own. Mainline/Linaro `sm8x50` base with vendor cherry-picks as needed.
 The build is **unified**: one `Image` for every supported SoC/board, built from the
 union of all fragments, patches and device trees. There is no SoC argument.
 
-The kernel is staged as **`vmlinuz`**: `Image.gz`, the `Image` gzip-compressed (no EFI zboot
-wrapper). OpenABL boots the copy the slot's Boot Loader Specification entry names
-(`/vmlinuz-<kernel version>` on the slot's boot partition), inflating it itself before it starts
-the kernel's EFI stub. Reading is what costs: the loader gets ~7 MB/s off the card through the
+The kernel is staged as **`vmlinuz`**: `vmlinuz.efi`, an EFI zboot image (the `Image`,
+gzip-compressed, behind a PE stub that decompresses it). OpenABL boots the copy the slot's Boot
+Loader Specification entry names (`/vmlinuz-<kernel version>` on the slot's boot partition), and so
+does systemd-boot, the ESP's fallback loader, which has no decompressor of its own: to both it is an
+ordinary EFI program. Reading is what costs: the loader gets ~7 MB/s off the card through the
 firmware, so the 58M uncompressed `Image` was 8.1 s of the boot on the Air X. `build.sh` deletes
-any stale `out/Image` or `out/Image.gz` — nothing reads them.
+any stale `out/Image`, `out/Image.gz` or `out/vmlinuz.efi` — nothing reads them.
 
 | Path | Purpose |
 |---|---|
@@ -25,7 +26,7 @@ any stale `out/Image` or `out/Image.gz` — nothing reads them.
 | `patches/` | Out-of-tree patches applied before build (lexical order) |
 | `dts/qcom/` | Device trees injected into the kernel source before build; boards are **discovered** from the top-level `.dts` files |
 | `embed.list` | `/lib/firmware`-relative paths baked into the Image (`CONFIG_EXTRA_FIRMWARE`), the union of every SoC's early-boot blobs |
-| `build.sh` | Fetch pinned source → patch → inject DTs → merge configs → build `Image.gz` (staged as `vmlinuz`) + all dtbs + modules; stage to `out/` |
+| `build.sh` | Fetch pinned source → patch → inject DTs → merge configs → build `vmlinuz.efi` (staged as `vmlinuz`) + all dtbs + modules; stage to `out/` |
 
 ## Key decision: cut platform gates, not drivers
 The base `defconfig` is deliberately "boots every arm64 board", so it enables every top-level
