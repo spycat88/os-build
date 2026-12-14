@@ -1,13 +1,22 @@
 From: spycat88 <spycat88@users.noreply.github.com>
-Subject: [PATCH] soc: qcom: add the QCS6125 and SM8750P SoC-IDs (dt-bindings + socinfo)
+Subject: [PATCH] soc: qcom: add the SoC-IDs of the handheld SKUs (dt-bindings + socinfo)
 
 SoC ids the boards RetroForge supports report, missing from socinfo. On an
 id socinfo does not know, /sys/devices/soc0/machine falls back to the
-devicetree's root model, so a KONKR Pocket FIT Elite (639) reported its
-SoC as "KONKR Pocket FIT Elite".
+devicetree's root model, so Insights listed a KONKR Pocket FIT Elite (639),
+a KONKR Pocket FIT (682) and an Anbernic RG 47G1 (654) under their own
+names as their SoC.
 
-  467 QCS6125  Dragonwing QCS6125 (SM6115 class)
-  639 SM8750P  Snapdragon 8 Elite (KONKR Pocket FIT Elite)
+  467 QCS6125   Dragonwing QCS6125 (SM6115 class)
+  601 G3x Gen 2 Snapdragon G3x Gen 2 (SM8550 class)
+  634 G2 Gen 1  Snapdragon G2 Gen 1 (SM6450 class)
+  639 SM8750P   Snapdragon 8 Elite (KONKR Pocket FIT Elite)
+  654 G1 Gen 2  Snapdragon G1 Gen 2 (SM4450 class: RG 47G1)
+  682 G3 Gen 3  Snapdragon G3 Gen 3 (SM8650 class: KONKR Pocket FIT)
+  700 G2 Gen 2  Snapdragon G2 Gen 2
+
+Qualcomm's part numbers for the G-series SKUs are not public, so those
+are named after the product (qcom_board_id_named()).
 
 diff --git a/include/dt-bindings/arm/qcom,ids.h b/include/dt-bindings/arm/qcom,ids.h
 --- a/include/dt-bindings/arm/qcom,ids.h
@@ -20,14 +29,35 @@ diff --git a/include/dt-bindings/arm/qcom,ids.h b/include/dt-bindings/arm/qcom,i
  #define QCOM_ID_QCM4290			469
  #define QCOM_ID_QCS4290			470
  #define QCOM_ID_SM7325			475
-@@ -285,6 +286,7 @@
+@@ -280,15 +281,19 @@
+ #define QCOM_ID_IPQ5322			593
+ #define QCOM_ID_IPQ5312			594
+ #define QCOM_ID_IPQ5302			595
++#define QCOM_ID_G3X_GEN2		601
+ #define QCOM_ID_QCS8550			603
+ #define QCOM_ID_QCM8550			604
  #define QCOM_ID_SM8750			618
  #define QCOM_ID_IPQ5300			624
  #define QCOM_ID_SM7635			636
++#define QCOM_ID_G2_GEN1			634
 +#define QCOM_ID_SM8750P			639
  #define QCOM_ID_SM6650			640
  #define QCOM_ID_SM6650P			641
  #define QCOM_ID_IPQ5321			650
+ #define QCOM_ID_IPQ5424			651
++#define QCOM_ID_G1_GEN2			654
+ #define QCOM_ID_QCM6690			657
+ #define QCOM_ID_QCS6690			658
+ #define QCOM_ID_SM7750			659
+@@ -300,6 +305,8 @@
+ #define QCOM_ID_QCS8275			675
+ #define QCOM_ID_QCS9075			676
+ #define QCOM_ID_QCS615			680
++#define QCOM_ID_G3_GEN3			682
++#define QCOM_ID_G2_GEN2			700
+ #define QCOM_ID_SA8797P			690
+ #define QCOM_ID_CQ7790M			731
+ #define QCOM_ID_CQ7790S			732
 diff --git a/drivers/soc/qcom/socinfo.c b/drivers/soc/qcom/socinfo.c
 --- a/drivers/soc/qcom/socinfo.c
 +++ b/drivers/soc/qcom/socinfo.c
@@ -39,11 +69,32 @@ diff --git a/drivers/soc/qcom/socinfo.c b/drivers/soc/qcom/socinfo.c
  	{ qcom_board_id(QCM4290) },
  	{ qcom_board_id(QCS4290) },
  	{ qcom_board_id(SM7325) },
-@@ -526,6 +527,7 @@
+@@ -521,15 +522,19 @@
+ 	{ qcom_board_id(IPQ5322) },
+ 	{ qcom_board_id(IPQ5312) },
+ 	{ qcom_board_id(IPQ5302) },
++	{ qcom_board_id_named(G3X_GEN2, "G3x Gen 2") },
+ 	{ qcom_board_id(QCS8550) },
+ 	{ qcom_board_id(QCM8550) },
  	{ qcom_board_id(SM8750)  },
  	{ qcom_board_id(IPQ5300) },
  	{ qcom_board_id(SM7635) },
++	{ qcom_board_id_named(G2_GEN1, "G2 Gen 1") },
 +	{ qcom_board_id(SM8750P) },
  	{ qcom_board_id(SM6650) },
  	{ qcom_board_id(SM6650P) },
  	{ qcom_board_id(IPQ5321) },
+ 	{ qcom_board_id(IPQ5424) },
++	{ qcom_board_id_named(G1_GEN2, "G1 Gen 2") },
+ 	{ qcom_board_id(QCM6690) },
+ 	{ qcom_board_id(QCS6690) },
+ 	{ qcom_board_id(SM7750) },
+@@ -541,6 +546,8 @@
+ 	{ qcom_board_id(QCS8275) },
+ 	{ qcom_board_id(QCS9075) },
+ 	{ qcom_board_id(QCS615) },
++	{ qcom_board_id_named(G3_GEN3, "G3 Gen 3") },
++	{ qcom_board_id_named(G2_GEN2, "G2 Gen 2") },
+ 	{ qcom_board_id(SA8797P) },
+ 	{ qcom_board_id(CQ7790M) },
+ 	{ qcom_board_id(CQ7790S) },
