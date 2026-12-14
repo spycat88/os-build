@@ -1,0 +1,58 @@
+# retroforge systemd-boot — systemd-bootaa64.efi alone, built FROM SOURCE from the systemd release the
+# base ships, with the patches source.pin lists. It is installed as /usr/lib/retroforge/boot/
+# systemd-bootaa64.efi, beside the rest of the root's boot data, and the writers in
+# rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh copy it to the ESP as \EFI\BOOT\BOOTAA64.EFI.
+# The base's systemd package (and its own unpatched systemd-bootaa64.efi under /usr/lib/systemd/boot)
+# is not touched: nothing here replaces it.
+#
+# Why a whole systemd tree for one binary: systemd-boot's sources are only buildable through
+# systemd's meson project. Everything but the boot loader is configured off (-Dauto_features=disabled)
+# and only the one target is built, so the build takes a minute and needs no systemd library.
+#
+# To bump: set pkgver to the base's systemd version and _commit to that tag's commit (git ls-remote
+# https://github.com/systemd/systemd refs/tags/v<pkgver>^{}), then check that the patches still apply
+# with --fuzz=0.
+
+pkgname=systemd-boot
+pkgver=261.2
+pkgrel=1
+# The commit tag v261.2 names. A commit, not the tag, so makepkg checks out exactly what was reviewed.
+_commit=4925d9f07fc697efccd98a93046ff535b8832445
+pkgdesc='systemd-boot UEFI boot manager for the ESP, patched for RetroForge A/B boot partitions'
+arch=('aarch64')
+url='https://systemd.io/BOOT/'
+license=('LGPL-2.1-or-later')
+makedepends=('git' 'meson' 'ninja' 'gperf' 'python-jinja' 'python-pyelftools' 'libcap' 'util-linux')
+# Strip and the debug split both expect ELF files; this package's one file is a PE image.
+options=('!strip' '!debug' '!lto')
+source=("git+https://github.com/systemd/systemd.git#commit=${_commit}")
+sha256sums=('SKIP')
+
+prepare() {
+  cd systemd
+  # build-overlay.sh injects `patch -p1 < "$srcdir/<patch>"` for each source.pin `patches:` entry
+  # right here, after the first `cd`. Keep this `cd` as the first one in prepare().
+}
+
+build() {
+  # SBAT names the distribution the binary was built for; it matters only to shim, which this chain
+  # does not use, but a fixed value keeps the binary independent of the builder's os-release.
+  meson setup build systemd \
+    -Dauto_features=disabled \
+    -Dbootloader=enabled \
+    -Dmode=release \
+    -Dtests=false \
+    -Dman=disabled \
+    -Dhtml=disabled \
+    -Dsbat-distro=retroforge \
+    -Dsbat-distro-summary=RetroForge \
+    -Dsbat-distro-pkgname="${pkgname}" \
+    -Dsbat-distro-version="${pkgver}-${pkgrel}" \
+    -Dsbat-distro-url=https://retroforge.org
+  ninja -C build src/boot/systemd-bootaa64.efi
+}
+
+package() {
+  install -Dm644 build/src/boot/systemd-bootaa64.efi "${pkgdir}/usr/lib/retroforge/boot/systemd-bootaa64.efi"
+  install -Dm644 systemd/LICENSE.LGPL2.1 "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.LGPL2.1"
+}

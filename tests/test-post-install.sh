@@ -82,6 +82,7 @@ sandbox() {
     printf 'acme-two\tACME Two\tqcs8550-acme-two\tACME Handheld Two\t\n' >>"$b/boards.tsv"
     printf 'quiet root-%s-cmdline\n' "$s" >"$b/cmdline"
     printf 'version=2.0-%s\nkernel=6.18.4\n' "${s,,}" >"$b/release"
+    printf 'ROOT-%s systemd-boot\n' "$s" >"$b/systemd-bootaa64.efi"
     # Stale state on the target /var, so a missing reformat is visible rather than invisible.
     printf 'stale\n' >"$SB/fs/retroforge-var-$s/lib/retroforge/leftover-from-the-last-install"
     # What the ESP carries for each slot from the build before.
@@ -544,11 +545,23 @@ expect_absent "$SB/bootfs/b/initramfs-6.1.0.img"
 [ -z "$(find "$SB/bootfs/b" -name '*.new')" ] && ok "no temporary file left on boot-b" || bad "$(find "$SB/bootfs/b" -name '*.new')"
 done_
 
-t "the-esp-gets-nothing-but-the-default"
+t "the-esp-gets-the-default-and-the-new-root-s-systemd-boot"
 run
 expect_rc 0
-[ "$(ls -A "$SB/esp")" = loader ] && [ "$(ls -A "$SB/esp/loader")" = loader.conf ] \
-  && ok "the ESP holds loader.conf alone" || bad "the ESP holds $(cd "$SB/esp" && find . -mindepth 1 | tr '\n' ' ')"
+[ "$(cd "$SB/esp" && find . -mindepth 1 | sort | tr '\n' ' ')" = "./EFI ./EFI/BOOT ./EFI/BOOT/BOOTAA64.EFI ./loader ./loader/loader.conf " ] \
+  && ok "the ESP holds loader.conf and systemd-boot alone" || bad "the ESP holds $(cd "$SB/esp" && find . -mindepth 1 | tr '\n' ' ')"
+expect_esp EFI/BOOT/BOOTAA64.EFI 'ROOT-B systemd-boot'
+done_
+
+t "a-root-without-systemd-boot-leaves-the-esp-s-alone"
+# An older build's root carries no systemd-boot: the update still installs, and whatever default
+# file the ESP had stays.
+rm -f "$SB/fs/retroforge-root-B/usr/lib/retroforge/boot/systemd-bootaa64.efi"
+mkdir -p "$SB/esp/EFI/BOOT"; printf 'EARLIER systemd-boot\n' >"$SB/esp/EFI/BOOT/BOOTAA64.EFI"
+run
+expect_rc 0
+expect_esp EFI/BOOT/BOOTAA64.EFI 'EARLIER systemd-boot'
+expect_entries 'retroforge-a+3.conf retroforge-b+3.conf'
 done_
 
 t "the-entry-is-written-for-this-board-from-the-new-root"

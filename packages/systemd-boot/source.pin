@@ -1,0 +1,19 @@
+# systemd-boot — the ESP's \EFI\BOOT\BOOTAA64.EFI, built FROM SOURCE via the local PKGBUILD from the
+# systemd release the base ships (rootfs/manifest.lock: systemd 261.2). Only the EFI binary is built;
+# the base's own systemd package stays as it is. See boot/README.md, "systemd-boot on the ESP".
+#
+# Stock systemd-boot cannot boot this disk as laid out, so two patches, both ours:
+#   0001  entries off every partition of the boot disk, not just the ESP and the first XBOOTLDR: each
+#         slot's entries, kernel and initramfs are on boot-a/boot-b (basic data, no XBOOTLDR type),
+#         ranked as one list, as OpenABL ranks them. loader.conf is still the ESP's.
+#   0002  an entry with no devicetree key gets the DTB from its own partition's \dtbs whose model (else
+#         first compatible) is the firmware tree's, as OpenABL installs its Device model's from there.
+# The kernel needs no patch: vmlinuz is an EFI zboot image (kernel/kernel.config), an EFI program that
+# inflates itself, which stock systemd-boot starts as it is.
+#
+# After adding or bumping this: the package's manifest.lock row is `packages/inputhash.sh
+# packages/systemd-boot` (CLAUDE.md), and it is listed in PKGS in rootfs/customize-base.sh.
+name: systemd-boot
+pkgbuild_local: PKGBUILD
+patches: 0001-boot-read-the-entries-of-every-partition-on-the-boot.patch 0002-boot-pick-an-entry-s-devicetree-by-the-firmware-s-mo.patch
+pkgrel_suffix: 1

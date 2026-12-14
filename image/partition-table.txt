@@ -9,7 +9,8 @@
 # and the DTBs OpenABL picks its Device model's from, copied out of the slot's root. OpenABL ranks
 # the entries of every FAT filesystem on the boot drive as one list, so a slot with no tries left
 # falls behind the other slot's entry whichever partition is scanned first. The shared ESP keeps
-# only what is per-disk rather than per-slot: loader.conf (the primary slot). A slot's tree is ~30M; these are 128M for a
+# only what is per-disk rather than per-slot: loader.conf (the primary slot), and systemd-boot as
+# \EFI\BOOT\BOOTAA64.EFI for a loader that reads no entries (boot/README.md). A slot's tree is ~30M; these are 128M for a
 # filesystem reason, not a capacity one -- see the FAT block near the rows.
 #
 # All 8 partitions mirror the SteamOS layout exactly (esp, boot-A/B, rootfs-A/B, var-A/B, home).
@@ -106,7 +107,7 @@
 # Both are the same defect. The fix is the filesystem TYPE, not the partition size: growing the ESP
 # to 512M also worked, and was reverted, because it wasted space to buy what FAT16 gives for free.
 #
-# The ESP is 128M too: it holds only loader.conf now (each slot's DTBs are on its boot partition),
+# The ESP is 128M too: it holds only loader.conf and systemd-boot now (each slot's DTBs are on its boot partition),
 # and 128M is the smallest size this table already proves at both sector sizes.
 #
 # boot-a/boot-b ARE 128M rather than 64M, and that IS about size: at 64M/4Kn even FAT16 lands 7

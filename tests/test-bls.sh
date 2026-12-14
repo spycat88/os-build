@@ -320,6 +320,19 @@ bls_slot_files_present "$FB" && ok "the slot's files are seen" || bad "bls_slot_
 rm "$R/boot/vmlinuz"
 ( bls_install_slot_files "$FA" "$R" ) >/dev/null 2>&1 && bad "installed from a root with no kernel" || ok "a root with no kernel is fatal"
 
+CASE="bls_install_sdboot"
+# systemd-boot onto the ESP as the UEFI default file, out of the root being installed.
+E="$T/sdboot-esp"; rm -rf "$E" "$R"; mkdir -p "$E" "$R/usr/lib/retroforge/boot"
+( bls_install_sdboot "$E" "$R" ) >/dev/null 2>&1 && ok "a root with no systemd-boot is not fatal" || bad "a root with no systemd-boot failed the install"
+[ ! -e "$E/EFI" ] && ok "and leaves the ESP's default file as it is" || bad "$(find "$E" | tr '\n' ' ')"
+printf 'SDBOOT-1' >"$R/usr/lib/retroforge/boot/systemd-bootaa64.efi"
+( bls_install_sdboot "$E" "$R" ) && ok "installs" || bad "failed"
+[ "$(cat "$E/EFI/BOOT/BOOTAA64.EFI" 2>/dev/null)" = SDBOOT-1 ] && ok "as \\EFI\\BOOT\\BOOTAA64.EFI" || bad "$(find "$E" -type f | tr '\n' ' ')"
+printf 'SDBOOT-2' >"$R/usr/lib/retroforge/boot/systemd-bootaa64.efi"
+( bls_install_sdboot "$E" "$R" ) && [ "$(cat "$E/EFI/BOOT/BOOTAA64.EFI")" = SDBOOT-2 ] \
+  && ok "a newer root's replaces it" || bad "the ESP's copy is $(cat "$E/EFI/BOOT/BOOTAA64.EFI" 2>&1)"
+[ -z "$(find "$E" -name '*.new')" ] && ok "no temporary file left behind" || bad "$(find "$E" -name '*.new')"
+
 # --- 7. the shipped config hands the state to this backend ---------------------------------------
 CASE="rauc + systemd"
 SYSCONF="$ROOT/rootfs/overlay/etc/rauc/system.conf"

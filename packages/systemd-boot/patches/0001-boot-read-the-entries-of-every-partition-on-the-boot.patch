@@ -1,0 +1,128 @@
+From 2fd285336f9d16f22df6401500567dcac71eaff5 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:34:03 +0000
+Subject: [PATCH 1/2] boot: read the entries of every partition on the boot
+ disk
+
+systemd-boot reads Type #1 and #2 entries off its own partition and
+off the first XBOOTLDR partition of the disk. RetroForge keeps each A/B
+slot's entries, kernel and initrd on a FAT partition of its own (boot-a
+and boot-b, typed basic data), so neither rule finds them.
+
+Read every other filesystem on the disk systemd-boot was started from
+instead. An entry's paths still resolve on the partition it sits on, as
+an XBOOTLDR entry's do, and the entries of all of them are sorted as one
+list, so a slot with no tries left falls behind the other slot's entry
+whichever partition the firmware lists first. An XBOOTLDR partition is
+one of the partitions read. loader.conf is still read off the ESP only.
+---
+ src/boot/boot.c | 75 +++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 67 insertions(+), 8 deletions(-)
+
+diff --git a/src/boot/boot.c b/src/boot/boot.c
+index 2281246..5bbb6c0 100644
+--- a/src/boot/boot.c
++++ b/src/boot/boot.c
+@@ -2568,23 +2568,82 @@ static void config_load_type2_entries(
+         }
+ }
+ 
+-static void config_load_xbootldr(
++/* The disk part of a partition's device path: its size in bytes up to the (last) hard drive node, or 0
++ * when the path names no partition. */
++static size_t device_path_disk_prefix_size(const EFI_DEVICE_PATH *dp) {
++        size_t size = 0, prefix = 0;
++
++        assert(dp);
++
++        for (const EFI_DEVICE_PATH *node = dp; !device_path_is_end(node); node = device_path_next_node(node)) {
++                if (node->Type == MEDIA_DEVICE_PATH && node->SubType == MEDIA_HARDDRIVE_DP)
++                        prefix = size;
++                size += node->Length;
++        }
++
++        return prefix;
++}
++
++/* Every other partition of the disk we were started from, not just the first XBOOTLDR one. RetroForge
++ * keeps each A/B slot's entries, kernel and initrd on a FAT partition of its own (boot-a, boot-b, typed
++ * basic data), and an entry's paths resolve on the partition it sits on, as for an XBOOTLDR entry. One
++ * list of the entries of all of them is what lets a slot with no tries left fall behind the other
++ * slot's entry, whichever partition the firmware lists first. An XBOOTLDR partition is one of them. */
++static void config_load_disk_partitions(
+                 Config *config,
+                 EFI_HANDLE *device) {
+ 
+-        _cleanup_file_close_ EFI_FILE *root_dir = NULL;
+-        EFI_HANDLE new_device = NULL;  /* avoid false maybe-uninitialized warning */
++        _cleanup_free_ EFI_HANDLE *handles = NULL;
++        EFI_DEVICE_PATH *own_path;
++        size_t n_handles = 0, prefix;
+         EFI_STATUS err;
+ 
+         assert(config);
+         assert(device);
+ 
+-        err = partition_open(MAKE_GUID_PTR(XBOOTLDR), device, &new_device, &root_dir);
++        err = BS->HandleProtocol(device, MAKE_GUID_PTR(EFI_DEVICE_PATH_PROTOCOL), (void **) &own_path);
++        if (err != EFI_SUCCESS)
++                return;
++
++        prefix = device_path_disk_prefix_size(own_path);
++        if (prefix == 0)
++                return;
++
++        /* The drivers for other partitions on this drive may not be connected on fastboot firmware, so
++         * ask the firmware to connect them, as partition_open() does for XBOOTLDR. */
++        _cleanup_free_ EFI_DEVICE_PATH *disk_path = xmalloc(prefix + sizeof(EFI_DEVICE_PATH));
++        memcpy(disk_path, own_path, prefix);
++        *(EFI_DEVICE_PATH *) ((uint8_t *) disk_path + prefix) = DEVICE_PATH_END_NODE;
++        EFI_DEVICE_PATH *dp = disk_path;
++        EFI_HANDLE disk_handle;
++        if (BS->LocateDevicePath(MAKE_GUID_PTR(EFI_BLOCK_IO_PROTOCOL), &dp, &disk_handle) == EFI_SUCCESS)
++                (void) BS->ConnectController(disk_handle, NULL, NULL, true);
++
++        err = BS->LocateHandleBuffer(
++                        ByProtocol, MAKE_GUID_PTR(EFI_SIMPLE_FILE_SYSTEM_PROTOCOL), NULL, &n_handles, &handles);
+         if (err != EFI_SUCCESS)
+                 return;
+ 
+-        config_load_type2_entries(config, new_device, root_dir);
+-        config_load_type1_entries(config, new_device, root_dir, NULL);
++        FOREACH_ARRAY(h, handles, n_handles) {
++                _cleanup_file_close_ EFI_FILE *root_dir = NULL;
++                EFI_DEVICE_PATH *path;
++
++                if (*h == device)
++                        continue;
++
++                err = BS->HandleProtocol(*h, MAKE_GUID_PTR(EFI_DEVICE_PATH_PROTOCOL), (void **) &path);
++                if (err != EFI_SUCCESS)
++                        continue;
++
++                if (device_path_disk_prefix_size(path) != prefix || memcmp(path, own_path, prefix) != 0)
++                        continue;
++
++                if (open_volume(*h, &root_dir) != EFI_SUCCESS)
++                        continue;
++
++                config_load_type2_entries(config, *h, root_dir);
++                config_load_type1_entries(config, *h, root_dir, NULL);
++        }
+ }
+ 
+ static EFI_STATUS initrd_prepare(
+@@ -3355,8 +3414,8 @@ static void config_load_all_entries(
+         /* Scan /loader/entries/\*.conf files */
+         config_load_type1_entries(config, loaded_image->DeviceHandle, root_dir, loaded_image_path);
+ 
+-        /* Similar, but on any XBOOTLDR partition */
+-        config_load_xbootldr(config, loaded_image->DeviceHandle);
++        /* Similar, but on every other partition of the disk, XBOOTLDR or not */
++        config_load_disk_partitions(config, loaded_image->DeviceHandle);
+ 
+         /* Pick up entries defined via SMBIOS Type #11 */
+         config_load_smbios_entries(config, loaded_image->DeviceHandle, root_dir, loaded_image_path);
+-- 
+2.43.0
+

@@ -244,7 +244,12 @@ BOOTSTRAP_PKGS=(base)
 #                       listed by OGUI as an app from its .desktop file, as Moonlight is. Overlay
 #                       (packages/tv-commander): in no repo, built from upstream main, with SDL2_gfx
 #                       (not in the snapshot) linked in statically. Its other libraries are here.
-PKGS=(wpa_supplicant wireless-regdb openssh vulkan-icd-loader vulkan-freedreno vulkan-mesa-layers vulkan-tools retroforge-gpu-priority mesa gamescope seatd mangohud bluez bluez-utils networkmanager alsa-ucm-conf pipewire wireplumber pipewire-pulse pipewire-alsa rtkit e2fsprogs xorg-xwayland noto-fonts noto-fonts-emoji python python-gobject scx-scheds rauc btrfs-progs rsync gptfdisk dosfstools exfatprogs mtools parted earlyoom zram-generator udisks2 f3 upower libinput-tools brightnessctl opengamepadui powerstation inputplumber which fuse3 ksmbd-tools avahi sdl2_ttf sdl2_image sdl2_mixer squashfuse mesa-utils unzip openal libtheora rmtfs msm-firmware-loader hexagonrpcd xxhash fuse-overlayfs gtk2 libibus lsof tailscale zlib-ng-compat upterm qcom-va-driver sunshine ffmpeg moonlight-qt tv-commander)
+#   systemd-boot        systemd-bootaa64.efi alone, from the base's own systemd release with our patches
+#                       (packages/systemd-boot): installed as /usr/lib/retroforge/boot/
+#                       systemd-bootaa64.efi, which the boot writers copy onto the ESP as
+#                       \EFI\BOOT\BOOTAA64.EFI for a loader that does not read the entries itself. The
+#                       base's systemd keeps its own unpatched copy under /usr/lib/systemd/boot.
+PKGS=(wpa_supplicant wireless-regdb openssh vulkan-icd-loader vulkan-freedreno vulkan-mesa-layers vulkan-tools retroforge-gpu-priority mesa gamescope seatd mangohud bluez bluez-utils networkmanager alsa-ucm-conf pipewire wireplumber pipewire-pulse pipewire-alsa rtkit e2fsprogs xorg-xwayland noto-fonts noto-fonts-emoji python python-gobject scx-scheds rauc btrfs-progs rsync gptfdisk dosfstools exfatprogs mtools parted earlyoom zram-generator udisks2 f3 upower libinput-tools brightnessctl opengamepadui powerstation inputplumber which fuse3 ksmbd-tools avahi sdl2_ttf sdl2_image sdl2_mixer squashfuse mesa-utils unzip openal libtheora rmtfs msm-firmware-loader hexagonrpcd xxhash fuse-overlayfs gtk2 libibus lsof tailscale zlib-ng-compat upterm qcom-va-driver sunshine ffmpeg moonlight-qt tv-commander systemd-boot)
 
 # Dev-only packages — installed ONLY under RETROFORGE_DEV=1, NEVER in a release base.
 # On-device bring-up tools: evtest reads raw /dev/input events; usbutils provides lsusb.

@@ -8,7 +8,8 @@ ABL (OpenABL)  →  kernel + initramfs + DTB of one Boot Loader Specification en
                   picked by the ESP's loader.conf default and the entry's boot counter
 ```
 
-There is no second-stage loader. OpenABL reads Boot Loader Specification Type #1 entries
+With OpenABL there is no second-stage loader; systemd-boot sits on the ESP only for a loader that
+does not read the entries itself (see [systemd-boot on the ESP](#systemd-boot-on-the-esp)). OpenABL reads Boot Loader Specification Type #1 entries
 (`\loader\entries\*.conf`) and starts the kernel an entry names, with that entry's `initrd`,
 `devicetree` and `options`. Each slot has its own FAT partition for what boots it, and an entry's
 paths resolve on the partition the entry sits on:
@@ -20,6 +21,7 @@ boot-a  \loader\entries\retroforge-a+3.conf      slot A's entry, three tries lef
         \dtbs\<board>.dtb
 boot-b  the same for B
 ESP     \loader\loader.conf                    default retroforge-<primary>.conf
+        \EFI\BOOT\BOOTAA64.EFI                 systemd-boot, for a loader that reads no entries
 ```
 
 A slot entry looks like this:
@@ -52,6 +54,7 @@ by automount).
 | `gen-bls.sh <out>` | Generate `boards.tsv` (id⇥name⇥dtb⇥model⇥bootargs, one row per bootable board) and `cmdline` (the args every entry carries). No toolchain — `tests/test-bls.sh` runs it directly. Both are installed in the root under `/usr/lib/retroforge/boot/`. |
 | `boards.map` | Build-time board catalog: `id⇥name⇥dtb⇥bootargs`. Cross-checked against the runtime device profiles by `tests/test-bls.sh`. |
 | `splash-dtbs.sh <out> <dtb>...` | The DTBs with a splash region added where a tree has none: each boot partition's `dtbs\` (see below). |
+| `../packages/systemd-boot/` | systemd-boot for the ESP's `\EFI\BOOT\BOOTAA64.EFI` (see [systemd-boot on the ESP](#systemd-boot-on-the-esp)). |
 
 The entries themselves are written on the device, or into the card image, by one set of functions
 in `rootfs/overlay/usr/lib/retroforge/install/lib-bls.sh`, because what goes in them is per disk
@@ -117,6 +120,40 @@ The boot partitions' `\dtbs` are also what OpenABL lists its Device models from 
 panel rotation). They are the real DTBs plus a `/reserved-memory/splash_region` where a tree has
 none, because OpenABL 1.2 powers the display down at the hand-over when the tree it installed has no
 splash region.
+
+## systemd-boot on the ESP
+
+A loader that does not read Boot Loader Specification entries (an ABL or other UEFI firmware that
+starts `\EFI\BOOT\BOOTAA64.EFI` by content) gets systemd-boot there. OpenABL tries a disk's
+default files only after all of that disk's entries, so with OpenABL it is reached only when no entry
+boots, or when it is picked from OpenABL's menu.
+
+It is `packages/systemd-boot`: `systemd-bootaa64.efi` built from the base's own systemd release
+(261.2), installed in the root as `/usr/lib/retroforge/boot/systemd-bootaa64.efi`, with two patches:
+
+| Patch | Why |
+|---|---|
+| `0001` entries off every partition of the boot disk | Stock systemd-boot reads the ESP and the first XBOOTLDR partition. Ours are on boot-a/boot-b (basic data), so it reads every filesystem on the disk it was started from, ranks their entries as one list as OpenABL does, and resolves each entry's paths on its own partition. `loader.conf` is still the ESP's. |
+| `0002` the DTB by the firmware's model | An entry names no devicetree. When the firmware installed one, systemd-boot takes the DTB in the entry's own `\dtbs` whose root `model` (else first `compatible`) is the firmware tree's, so the kernel boots with the DTB of its own build. No firmware tree or no match: the firmware's tree stays. |
+
+The kernel needs no patch: `vmlinuz` is an EFI zboot image (`kernel/kernel.config`), which
+systemd-boot, like OpenABL, starts as an ordinary EFI program.
+
+The slot state is the same under either loader. systemd-boot implements the Automatic Boot
+Assessment that OpenABL copies: it renames `retroforge-a+3.conf` to `+2-1` before the boot, skips the
+`loader.conf` default when that entry has no tries left, and sorts it last, so `mark-good` and RAUC
+work unchanged. `loader.conf` sets no timeout, so it boots the default without a menu.
+
+**Who writes it** (`bls_install_sdboot` in `lib-bls.sh`): a card gets it from `image/make-sdcard.sh`
+(out of `out/boot`, where `rootfs/lib-assemble-boot.sh` leaves the root's copy); an update's
+`post-install.sh` copies it out of the root it just wrote, after the slot's files; the internal
+installer copies it last, after the entry, because an ABL that tries internal storage first takes a
+disk on `\EFI\BOOT\BOOTAA64.EFI` alone. A root from before it carries none, and then the ESP's copy
+is left as it is.
+
+**What it does not do.** OpenABL installs its Device model's DTB from the partition of what it starts,
+and for systemd-boot that is the ESP, which carries no `\dtbs`: under OpenABL, systemd-boot sees
+whatever tree the firmware had, and keeps it when that tree is no board it knows.
 
 ## The kernel command line
 

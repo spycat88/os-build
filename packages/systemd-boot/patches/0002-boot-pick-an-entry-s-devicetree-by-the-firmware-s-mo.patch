@@ -1,0 +1,180 @@
+From 0c42a3755229e2b94b08cc4d93d4fcd1843f5c05 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:36:35 +0000
+Subject: [PATCH 2/2] boot: pick an entry's devicetree by the firmware's model
+
+A Type #1 entry with no devicetree key boots with whatever tree the
+firmware installed. RetroForge's entries name none, because one image
+serves every board: OpenABL installs the DTB of its Device model setting
+from the \dtbs folder of the entry's own partition, and so the kernel
+and the tree it boots with come from one build.
+
+Do the same for systemd-boot. When a linux entry names no devicetree and
+the firmware installed one, look in \dtbs on the entry's partition for
+the DTB whose root model is the firmware tree's, else the first whose
+first compatible is, and install that through the DT fixup protocol as a
+named devicetree would be. With no firmware tree, no such folder or no
+match, the firmware's tree is left alone. Skipped under secure boot, like
+a named devicetree.
+---
+ src/boot/boot.c       |  6 +++
+ src/boot/devicetree.c | 88 +++++++++++++++++++++++++++++++++++++++++--
+ src/boot/devicetree.h |  2 +
+ 3 files changed, 93 insertions(+), 3 deletions(-)
+
+diff --git a/src/boot/boot.c b/src/boot/boot.c
+index 5bbb6c0..a918252 100644
+--- a/src/boot/boot.c
++++ b/src/boot/boot.c
+@@ -3092,6 +3092,12 @@ static EFI_STATUS call_image_start(
+                         err = devicetree_install(&dtstate, image_root, entry->devicetree);
+                         if (err != EFI_SUCCESS)
+                                 return log_error_status(err, "Error loading %ls: %m", entry->devicetree);
++                } else if (entry->type == LOADER_LINUX && !secure_boot_enabled()) {
++                        /* No devicetree named: the board the firmware's tree describes, from the \dtbs
++                         * folder beside the entry's kernel, if there is one. */
++                        err = devicetree_install_matching(&dtstate, image_root, u"\\dtbs");
++                        if (err != EFI_SUCCESS && err != EFI_NOT_FOUND)
++                                return log_error_status(err, "Error loading the devicetree from \\dtbs: %m");
+                 }
+ 
+                 switch (entry->type) {
+diff --git a/src/boot/devicetree.c b/src/boot/devicetree.c
+index a9dccd2..014d787 100644
+--- a/src/boot/devicetree.c
++++ b/src/boot/devicetree.c
+@@ -1,7 +1,9 @@
+ /* SPDX-License-Identifier: LGPL-2.1-or-later */
+ 
+ #include "devicetree.h"
++#include "efi-log.h"
+ #include "proto/dt-fixup.h"
++#include "string-util.h"
+ #include "util.h"
+ 
+ #define FDT_V1_SIZE (7*4)
+@@ -106,7 +108,9 @@ EFI_STATUS devicetree_install(struct devicetree_state *state, EFI_FILE *root_dir
+                         MAKE_GUID_PTR(EFI_DTB_TABLE), PHYSICAL_ADDRESS_TO_POINTER(state->addr));
+ }
+ 
+-static const char* devicetree_get_compatible(const void *dtb) {
++/* The value of a string property of the root node, or NULL. The walk ends at the first subnode: a
++ * devicetree lists a node's properties before its subnodes. */
++static const char* devicetree_get_root_property(const void *dtb, const char *name) {
+         if ((uintptr_t) dtb % alignof(FdtHeader) != 0)
+                 return NULL;
+ 
+@@ -157,8 +161,8 @@ static const char* devicetree_get_compatible(const void *dtb) {
+                         name_off = be32toh(cursor[++i]);
+                         len_words = DIV_ROUND_UP(len, sizeof(uint32_t));
+ 
+-                        if (ADD_SAFE(&s, name_off, STRLEN("compatible")) &&
+-                            s < strings_size && streq8(strings_block + name_off, "compatible")) {
++                        if (ADD_SAFE(&s, name_off, strlen8(name)) &&
++                            s < strings_size && streq8(strings_block + name_off, name)) {
+                                 const char *c = (const char *) &cursor[++i];
+                                 if (len == 0 || i + len_words > size_words || c[len - 1] != '\0')
+                                         c = NULL;
+@@ -175,6 +179,10 @@ static const char* devicetree_get_compatible(const void *dtb) {
+         return NULL;
+ }
+ 
++static const char* devicetree_get_compatible(const void *dtb) {
++        return devicetree_get_root_property(dtb, "compatible");
++}
++
+ bool firmware_devicetree_exists(void) {
+         return !!find_configuration_table(MAKE_GUID_PTR(EFI_DTB_TABLE));
+ }
+@@ -271,3 +279,77 @@ void devicetree_cleanup(struct devicetree_state *state) {
+         BS->FreePages(state->addr, state->pages);
+         state->pages = 0;
+ }
++
++/* For an entry that names no devicetree: the DTB in <dir_path> on the entry's own partition that is
++ * the board the firmware's devicetree describes. That is the one whose root "model" is the firmware
++ * tree's, else the first whose first "compatible" is. So a loader that hands over its own tree for the
++ * board (OpenABL's Device model, or the ABL's) boots with the copy the entry's partition carries, which
++ * is the one built with the kernel next to it. EFI_NOT_FOUND when there is no firmware devicetree, no
++ * such directory or no match, and the firmware's tree is then left as it is. */
++EFI_STATUS devicetree_install_matching(
++                struct devicetree_state *state, EFI_FILE *root_dir, const char16_t *dir_path) {
++
++        _cleanup_file_close_ EFI_FILE *dir = NULL;
++        _cleanup_free_ EFI_FILE_INFO *dirent = NULL;
++        _cleanup_free_ char16_t *compat_match = NULL;
++        size_t dirent_size = 0;
++        EFI_STATUS err;
++
++        assert(state);
++        assert(root_dir);
++        assert(dir_path);
++
++        const void *fw_dtb = find_configuration_table(MAKE_GUID_PTR(EFI_DTB_TABLE));
++        if (!fw_dtb)
++                return EFI_NOT_FOUND;
++
++        const char *fw_model = devicetree_get_root_property(fw_dtb, "model");
++        const char *fw_compat = devicetree_get_compatible(fw_dtb);
++        if (!fw_model && !fw_compat)
++                return EFI_NOT_FOUND;
++
++        err = open_directory(root_dir, dir_path, &dir);
++        if (err != EFI_SUCCESS)
++                return EFI_NOT_FOUND;
++
++        for (;;) {
++                _cleanup_free_ char *content = NULL;
++                size_t content_size = 0;
++
++                err = readdir(dir, &dirent, &dirent_size);
++                if (err != EFI_SUCCESS || !dirent)
++                        break;
++
++                if (FLAGS_SET(dirent->Attribute, EFI_FILE_DIRECTORY))
++                        continue;
++                if (!endswith_no_case(dirent->FileName, u".dtb"))
++                        continue;
++
++                err = file_read(dir, dirent->FileName, /* offset= */ 0, /* size= */ 0, &content, &content_size);
++                if (err != EFI_SUCCESS || content_size < FDT_V1_SIZE ||
++                    content_size < be32toh(((const FdtHeader *) content)->total_size))
++                        continue;
++
++                const char *model = devicetree_get_root_property(content, "model");
++                if (fw_model && model && streq8(model, fw_model)) {
++                        log_debug("Devicetree %ls matches the firmware's model '%s'.", dirent->FileName, fw_model);
++                        return devicetree_install_from_memory(state, content, content_size);
++                }
++
++                if (!compat_match && fw_compat &&
++                    devicetree_match_by_compatible(content, content_size, fw_compat) == EFI_SUCCESS)
++                        compat_match = xstrdup16(dirent->FileName);
++        }
++
++        if (!compat_match)
++                return EFI_NOT_FOUND;
++
++        _cleanup_free_ char *content = NULL;
++        size_t content_size = 0;
++        err = file_read(dir, compat_match, /* offset= */ 0, /* size= */ 0, &content, &content_size);
++        if (err != EFI_SUCCESS)
++                return err;
++
++        log_debug("Devicetree %ls matches the firmware's compatible '%s'.", compat_match, fw_compat);
++        return devicetree_install_from_memory(state, content, content_size);
++}
+diff --git a/src/boot/devicetree.h b/src/boot/devicetree.h
+index 5f6720f..70b6b4a 100644
+--- a/src/boot/devicetree.h
++++ b/src/boot/devicetree.h
+@@ -36,4 +36,6 @@ EFI_STATUS devicetree_match_by_compatible(const void *uki_dtb, size_t uki_dtb_le
+ EFI_STATUS devicetree_install(struct devicetree_state *state, EFI_FILE *root_dir, char16_t *name);
+ EFI_STATUS devicetree_install_from_memory(
+                 struct devicetree_state *state, const void *dtb_buffer, size_t dtb_length);
++EFI_STATUS devicetree_install_matching(
++                struct devicetree_state *state, EFI_FILE *root_dir, const char16_t *dir_path);
+ void devicetree_cleanup(struct devicetree_state *state);
+-- 
+2.43.0
+

@@ -27,9 +27,9 @@ kernel (`kernel/build.sh`), fetched firmware (`firmware/fetch-qcom-fw.sh` +
 
 | File | Purpose |
 |---|---|
-| `make-sdcard.sh` | Lay the **full** GPT from the table and populate slot A, leaving B empty for the first update (Phase 5): the ESP carries `loader/loader.conf`; boot-a carries slot A's kernel, initramfs, DTBs and its Boot Loader Specification entry (three tries); boot-b carries an empty `/loader/entries` (the same as slot A's when built with `RETROFORGE_SLOT_B=1`); root-A/B + var-A/B + home. `/home` is pre-seeded with the native arm64 Steam client. → `out/images/sdcard.img.gz` (pigz -6). Unprivileged (mtools + sgdisk + `dd`, no loop). |
+| `make-sdcard.sh` | Lay the **full** GPT from the table and populate slot A, leaving B empty for the first update (Phase 5): the ESP carries `loader/loader.conf` and systemd-boot (`EFI/BOOT/BOOTAA64.EFI`); boot-a carries slot A's kernel, initramfs, DTBs and its Boot Loader Specification entry (three tries); boot-b carries an empty `/loader/entries` (the same as slot A's when built with `RETROFORGE_SLOT_B=1`); root-A/B + var-A/B + home. `/home` is pre-seeded with the native arm64 Steam client. → `out/images/sdcard.img.gz` (pigz -6). Unprivileged (mtools + sgdisk + `dd`, no loop). |
 | `lib-homestage.sh` | Sourced, never executed. The player user's `/home`, built once and used by two writers — `make-sdcard.sh` at build time and `installer/retroforge-install` on the device — because the two must produce the same tree. The parts that drift silently are the `~/.steam` compat symlinks: a missing sdk64 does not stop Steam starting, it makes an x86 title's `SteamAPI_Init()` fail at launch, on that medium only. |
-| `verify-card.sh` | Read the built card back and assert what actually landed: the GPT against the table, the ESP's loader.conf, each slot's entries and slot files. `make verify-card`. |
+| `verify-card.sh` | Read the built card back and assert what actually landed: the GPT against the table, the ESP's loader.conf and systemd-boot, each slot's entries and slot files. `make verify-card`. |
 | `card-meta.sh` | Emit the card's own metadata (version, git, mode, sizes) for the release workflows. |
 
 ## End-to-end

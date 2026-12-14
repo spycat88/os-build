@@ -191,6 +191,11 @@ mountpoint -q "$TFS" || die "slot $target's boot partition is not mounted at $TF
 bls_install_slot_files "$TFS" "$MNT"
 log "kernel, initramfs and DTBs of slot $target installed in $TFS"
 
+# systemd-boot, the ESP's default file for a loader that reads no entries, from the same root. Shared
+# by both slots, so it is the newest root's whichever slot boots next; it reads the old slot's entry as
+# well as it reads this one's.
+bls_install_sdboot "$ESP" "$MNT"
+
 umount "$MNT"; trap - EXIT
 
 # --- 4. re-arm ----------------------------------------------------------------------------------

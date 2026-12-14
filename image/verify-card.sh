@@ -28,7 +28,7 @@ TABLE="$ROOT/image/partition-table.txt"
 INITRAMFS="$ROOT/out/initramfs.cpio.zst"
 
 [ -f "$IMG" ] || { echo "no card image: $IMG (run make sdcard)" >&2; exit 1; }
-for t in sgdisk blkid debugfs mdir mtype mlabel cpio cmp zstd; do
+for t in sgdisk blkid debugfs mdir mtype mcopy mlabel cpio cmp zstd; do
   command -v "$t" >/dev/null 2>&1 || { echo "$t not found — run inside retroforge-build" >&2; exit 1; }
 done
 
@@ -138,9 +138,16 @@ esp_fslabel=$(mlabel -i "$IMG@@$espoff" -s :: 2>/dev/null \
   && ok "ESP FAT label '$esp_fslabel' (<= 11 chars)" \
   || bad "ESP FAT label is empty or over the 11-char FAT limit: '$esp_fslabel'"
 
-# Nothing of the GRUB chain or the ones before it: OpenABL would boot \EFI\BOOT\BOOTAA64.EFI only when
-# no entry ran, and an old loader there would be a boot path nothing maintains.
-for f in ::/EFI/BOOT/bootaa64.efi ::/EFI/steamos ::/KERNEL ::/SteamOS; do
+# \EFI\BOOT\BOOTAA64.EFI is systemd-boot, the root's own build of it (out/boot), for a loader that does
+# not read the entries; OpenABL tries it only after every entry. Nothing of the GRUB chain or the ones
+# before it: an old loader would be a boot path nothing maintains.
+mcopy -n -i "$IMG@@$espoff" ::/EFI/BOOT/BOOTAA64.EFI "$T/sdboot" >/dev/null 2>&1 || true
+if [ -s "$T/sdboot" ] && cmp -s "$T/sdboot" "$ROOT/out/boot/systemd-bootaa64.efi"; then
+  ok "\\EFI\\BOOT\\BOOTAA64.EFI is this build's systemd-boot"
+else
+  bad "\\EFI\\BOOT\\BOOTAA64.EFI is missing or is not out/boot/systemd-bootaa64.efi"
+fi
+for f in ::/EFI/steamos ::/EFI/retroforge ::/KERNEL ::/SteamOS; do
   mdir -i "$IMG@@$espoff" "$f" >/dev/null 2>&1 && bad "${f#::} present on the card" || ok "no ${f#::}"
 done
 

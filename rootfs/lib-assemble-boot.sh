@@ -28,6 +28,9 @@
 #      release      the build version and kernel version an entry names
 #      dtbs/        the DTBs with a splash region (boot/splash-dtbs.sh), which the writers copy onto
 #                   the slot's boot partition as \dtbs, where OpenABL installs its Device model's
+#      systemd-bootaa64.efi
+#                   systemd-boot (packages/systemd-boot), which the writers copy onto the ESP as
+#                   \EFI\BOOT\BOOTAA64.EFI, for a loader that does not read the entries itself
 #
 #    The kernel and initramfs the entry names are this root's /boot, copied onto the slot's boot
 #    partition the same way.
@@ -52,6 +55,12 @@ bls_version="$(sed -n 's/^RETROFORGE_VERSION=//p' "$stage/etc/retroforge-release
 [ -n "$bls_kver" ] && [ -n "$bls_version" ] || { echo "cannot name the kernel or build version for the boot entries" >&2; exit 1; }
 printf 'version=%s\nkernel=%s\n' "$bls_version" "$bls_kver" >"$BOOTDIR_SRC/release"
 install -D -m0444 "$BOOTDIR_SRC/release"          "$stage/usr/lib/retroforge/boot/release"
+# systemd-boot (packages/systemd-boot, in PKGS), which every writer copies onto the ESP as
+# \EFI\BOOT\BOOTAA64.EFI for a loader that reads no entries. The package puts it here; it is also
+# left in out/boot for image/make-sdcard.sh, as `release` is.
+[ -s "$stage/usr/lib/retroforge/boot/systemd-bootaa64.efi" ] \
+  || { echo "the root has no /usr/lib/retroforge/boot/systemd-bootaa64.efi (packages/systemd-boot)" >&2; exit 1; }
+install -m0644 "$stage/usr/lib/retroforge/boot/systemd-bootaa64.efi" "$BOOTDIR_SRC/systemd-bootaa64.efi"
 # OpenABL's Device model list and the slots' own DTBs (boot/splash-dtbs.sh says why these are not
 # simply /boot/dtbs).
 "$ROOT/boot/splash-dtbs.sh" "$stage/usr/lib/retroforge/boot/dtbs" "$OUT"/dtbs/*.dtb
@@ -90,5 +99,5 @@ done <"$ROOT/installer/shipped-files"
 # $CONFIRM is a fixed path the spine reads. The UI already owns the panel and the pad when the spine
 # asks, so it is the shim that hands the request to the UI, never a second SDL client.
 ln -sf confirm-ui "$stage/usr/lib/retroforge/install/confirm"
-echo "  RAUC: keyring.pem + boot data (board table, cmdline, DTBs) installed"
+echo "  RAUC: keyring.pem + boot data (board table, cmdline, DTBs, systemd-boot) installed"
 

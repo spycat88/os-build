@@ -193,7 +193,7 @@ else
 fi
 
 # --- 4. the ESP and boot-a (boot entries) ---------------------------------------------------------
-# The ESP carries loader.conf (the primary slot) and nothing else. Slot A's Boot Loader
+# The ESP carries loader.conf (the primary slot) and systemd-boot, nothing else. Slot A's Boot Loader
 # Specification entries live on boot-a, with the kernel, initramfs and DTBs beside them.
 echo "  3. ESP"
 if use_fs "${DEV[RETROFORGE]}" "$T/esp"; then
@@ -204,7 +204,13 @@ if use_fs "${DEV[RETROFORGE]}" "$T/esp"; then
                      || ok "no /dtbs on the ESP"
   [ -e "$esp/loader/entries" ] && [ -n "$(ls -A "$esp/loader/entries" 2>/dev/null)" ] \
     && bad "the ESP carries entries -- they belong on the slots' boot partitions" || ok "no entries on the ESP"
-  for junk in /KERNEL /RETROFORGE /SteamOS /retroforge /EFI/BOOT/bootaa64.efi /EFI/steamos; do
+  # systemd-boot, from the root the installer wrote, for a loader that reads no entries.
+  if [ -s "$esp/EFI/BOOT/BOOTAA64.EFI" ]; then
+    ok "\\EFI\\BOOT\\BOOTAA64.EFI (systemd-boot) present"
+  else
+    bad "no \\EFI\\BOOT\\BOOTAA64.EFI (systemd-boot) on the ESP"
+  fi
+  for junk in /KERNEL /RETROFORGE /SteamOS /retroforge /EFI/retroforge /EFI/steamos; do
     [ -e "$esp$junk" ] && bad "$junk present on the ESP" || ok "no $junk"
   done
   release_fs

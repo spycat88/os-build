@@ -821,6 +821,8 @@ seed_home() {
 #   boot-a         slot A's kernel, initramfs and DTBs
 #   entry         boot-a's \loader\entries\retroforge-a+3.conf -- the file that flips the bootloader
 #                 from the card to this disk.
+#   ESP           \EFI\BOOT\BOOTAA64.EFI, systemd-boot, for a loader that reads no entries: last,
+#                 because such a loader takes the disk on that file alone.
 ROOTMNT=""
 mount_new_root() {
   ROOTMNT="$RUNDIR/root-a"
@@ -852,6 +854,14 @@ arm_esp() {
   bls_write_entry "$boota" A "$entry"$'\n'
   sync
   unmount_at "$boota"
+
+  # systemd-boot last, after the entry: an ABL that tries internal storage first takes a disk whose
+  # ESP carries \EFI\BOOT\BOOTAA64.EFI, so written any earlier, an install cut short would leave
+  # the device starting a loader with no entry to boot instead of falling through to the card.
+  mount_at "${DEV[RETROFORGE]}" "$esp"
+  bls_install_sdboot "$esp" "$ROOTMNT"
+  sync
+  unmount_at "$esp"
   unmount_at "$ROOTMNT"
   record "boot: entry $(bls_entry_name A "$BLS_TRIES") for '$(bls_running_model)', root PARTUUID $u_root"
   record "esp: slot A's boot entry written; the device now boots internally"

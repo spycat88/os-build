@@ -403,7 +403,7 @@ for f in usr/bin/rauc etc/rauc/keyring.pem etc/rauc/system.conf \
          usr/lib/systemd/system/retroforge-boot-good.service \
          usr/lib/systemd/system/retroforge-boot-bad.service \
          usr/lib/retroforge/boot/boards.tsv usr/lib/retroforge/boot/cmdline \
-         usr/lib/retroforge/boot/release \
+         usr/lib/retroforge/boot/release usr/lib/retroforge/boot/systemd-bootaa64.efi \
          boot/vmlinuz boot/initramfs-retroforge.img \
          usr/lib/rauc/post-install.sh \
          usr/lib/retroforge/install/lib-slotwrite.sh \

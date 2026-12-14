@@ -52,6 +52,7 @@ d790ced752b5bfc06b6988baadef6eb2d16bdf96 git https://github.com/KhronosGroup/SPI
 63d35f702ee9e362e43263742981836ec0710384 git https://github.com/LizardByte/Sunshine.git git/sunshine-63d35f702ee9.bundle sunshine commit=63d35f702ee9e362e43263742981836ec0710384 sunshine
 e6674a98118ca7b098b98a3874b8f195ae1bf750 git https://github.com/ValveSoftware/gamescope.git git/gamescope-3.17.0-e6674a98118c.bundle gamescope commit=3.17.0 gamescope
 992103e4fb744897826de04ea00a2f71e7018214 git https://github.com/flightlessmango/MangoHud.git git/MangoHud-v0.8.4-992103e4fb74.bundle MangoHud tag=v0.8.4 mangohud
+4925d9f07fc697efccd98a93046ff535b8832445 git https://github.com/systemd/systemd.git git/systemd-4925d9f07fc6.bundle systemd commit=4925d9f07fc697efccd98a93046ff535b8832445 systemd-boot
 c54807352ae196919497b3f8fddc3cedf88368b9 git https://github.com/tailscale/tailscale.git git/tailscale-c54807352ae1.bundle tailscale commit=c54807352ae196919497b3f8fddc3cedf88368b9 tailscale
 c67a3e9bedb05ab61c7443704a1a107e76254595 git https://gitlab.freedesktop.org/emersion/libdisplay-info.git git/libdisplay-info-c67a3e9bedb0.bundle libdisplay-info - gamescope
 8b08dc1c14fd019cc90ddabe34ad16596b0691f4 git https://gitlab.freedesktop.org/emersion/libliftoff.git git/libliftoff-8b08dc1c14fd.bundle libliftoff - gamescope

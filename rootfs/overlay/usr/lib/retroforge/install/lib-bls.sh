@@ -16,6 +16,7 @@
 #          \dtbs\<board>.dtb
 #   boot-b  the same for B
 #   ESP    \loader\loader.conf                     `default retroforge-<slot>.conf` -- the primary
+#          \EFI\BOOT\BOOTAA64.EFI                  systemd-boot, for a loader that reads no entries
 #
 # AN ENTRY NAMES NO DEVICETREE. OpenABL installs the devicetree of its Device model setting, read
 # from the \dtbs folder of the partition the entry it boots sits on, so slot A boots with slot A's
@@ -47,6 +48,13 @@
 #   get-state X      good while X's entry has tries left (or no counter), bad otherwise or absent
 #   set-state X good X's counter back to +3
 #   set-state X bad  X's counter to +0: OpenABL boots the other slot first
+#
+# SYSTEMD-BOOT ON THE ESP is for a loader that does not read the entries itself: an ABL or other UEFI
+# firmware that only starts \EFI\BOOT\BOOTAA64.EFI. It is packages/systemd-boot, patched to read the
+# entries off boot-a/boot-b as OpenABL does and to take the DTB off the entry's partition by the
+# firmware devicetree's model (vmlinuz is an EFI zboot image, which it starts as it is), and it counts the same +N tries in the same
+# file names, so the A/B state above holds under either loader. OpenABL tries the default file only
+# after every entry. The binary comes out of the root being installed, like the slot's files.
 #
 # A FRESH CARD carries the same slot entries every device gets, with one difference: one image serves
 # every board, so its entries carry only the command line every board shares, and OpenABL's Device
@@ -311,6 +319,26 @@ bls_install_slot_files() {  # <slotfs> <rootmnt>
   mv -f "$fs/vmlinuz-$kver.new" "$fs/vmlinuz-$kver" || die "cannot move the kernel into place"
   mv -f "$fs/initramfs-$kver.img.new" "$fs/initramfs-$kver.img" || die "cannot move the initramfs into place"
   bls_sync "$fs"
+}
+
+# systemd-boot, out of a mounted root, onto the ESP as the UEFI default file. A root from before
+# systemd-boot carries none, and then the ESP's is left as it is: the entries do not need it, and one
+# from a newer root still reads them. Skipped when the ESP's copy is already that binary, so an
+# update of the same build does not rewrite the ESP.
+BLS_SDBOOT_SRC=usr/lib/retroforge/boot/systemd-bootaa64.efi
+BLS_SDBOOT=EFI/BOOT/BOOTAA64.EFI
+bls_install_sdboot() {  # <esp> <rootmnt>
+  local src="$2/$BLS_SDBOOT_SRC" dst="$1/$BLS_SDBOOT"
+  if [ ! -s "$src" ]; then
+    log "the root at $2 carries no systemd-boot: the ESP's default file is left as it is"
+    return 0
+  fi
+  cmp -s "$src" "$dst" 2>/dev/null && return 0
+  mkdir -p "${dst%/*}" || die "cannot create ${dst%/*}"
+  cp "$src" "$dst.new" || die "cannot copy systemd-boot to $dst.new"
+  bls_sync "$dst.new"
+  mv -f "$dst.new" "$dst" || die "cannot move systemd-boot into place as $dst"
+  bls_sync "${dst%/*}"
 }
 
 bls_slot_files_present() {  # <slotfs>
