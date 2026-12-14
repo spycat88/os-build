@@ -1,0 +1,69 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] drm/msm/dpu: clean up the pipeline when a command-mode encoder stops
+
+Video and writeback encoders call dpu_encoder_helper_phys_cleanup() when
+they are disabled: the CTL is reset, the mixers lose their blend stages and
+the interface is unbound, flushed and started, so nothing in the pipeline
+still points at the planes' memory. A command-mode encoder only unbinds the
+interface and leaves a pending INTF flush behind, so the CTL keeps the last
+frame's mixer staging and the SSPPs keep its addresses.
+
+Those framebuffers are unpinned and unmapped once the CRTC is off. When the
+display is next switched on without the DPU having been power collapsed in
+between, the pipeline fetches from them before the new commit's flush lands:
+
+  arm-smmu 15000000.iommu: Unhandled context fault: fsr=0x402,
+      iova=0x017ce280, fsynr=0x7f0022, cbfrsynra=0x800, cb=11
+  dsi_cmds2buf_tx: cmd dma tx failed, type=0x39, data0=0x3, len=8, ret=-110
+  [dpu error]enc35 frame done timeout
+
+The fault stalls the display path, the panel's init sequence times out and
+the panel stays black. Seen on the AYN Odin 3 Portal (SM8750, VTDR6130 in
+command mode) on `systemctl restart retroforge-session`, the only time the
+panel goes from off back to on with new framebuffers: gamescope's exit
+removes its framebuffers, which switches the CRTC off and frees them. The
+display snapshot taken at the fault shows the new gamescope's two scanout
+buffers mapped at the bottom of the display address space and the faulting
+address above them, where the old gamescope's buffers were.
+
+Do the same cleanup on a command-mode disable. The helper unbinds the
+interface and flushes it as the code it replaces did, and the DSC state it
+clears is set again by the next atomic_mode_set().
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c | 17 ++++++++---------
+ 1 file changed, 8 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
+@@ -554,7 +554,6 @@ static void dpu_encoder_phys_cmd_disable(struct dpu_encoder_phys *phys_enc)
+ {
+ 	struct dpu_encoder_phys_cmd *cmd_enc =
+ 		to_dpu_encoder_phys_cmd(phys_enc);
+-	struct dpu_hw_ctl *ctl;
+ 
+ 	if (phys_enc->enable_state == DPU_ENC_DISABLED) {
+ 		DPU_ERROR_CMDENC(cmd_enc, "already disabled\n");
+@@ -582,14 +581,14 @@ static void dpu_encoder_phys_cmd_disable(struct dpu_encoder_phys *phys_enc)
+ 			phys_enc->hw_pp->ops.disable_tearcheck(phys_enc->hw_pp);
+ 	}
+ 
+-	if (phys_enc->hw_intf->ops.bind_pingpong_blk) {
+-		phys_enc->hw_intf->ops.bind_pingpong_blk(
+-				phys_enc->hw_intf,
+-				PINGPONG_NONE);
+-
+-		ctl = phys_enc->hw_ctl;
+-		ctl->ops.update_pending_flush_intf(ctl, phys_enc->hw_intf->idx);
+-	}
++	/*
++	 * Unstage the pipes and reset the CTL, as video and writeback encoders
++	 * do. Otherwise the CTL keeps the last frame's mixer staging and the
++	 * SSPPs its addresses; the planes' framebuffers are unmapped once the
++	 * CRTC is off, and the next enable fetches from them before its first
++	 * flush lands.
++	 */
++	dpu_encoder_helper_phys_cleanup(phys_enc);
+ 
+ 	phys_enc->enable_state = DPU_ENC_DISABLED;
+ }
