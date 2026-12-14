@@ -1,0 +1,190 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] drm/msm: keep framebuffers retired at crtc off pinned until it is back on
+
+0330's third patch ("release scanout framebuffers only after a vblank")
+releases whatever is still waiting for a vblank when the crtc is switched
+off, and a framebuffer retired while it is off at once, on the grounds that
+a crtc being switched off stops fetching. A command-mode pipeline does not
+forget its last frame: when the display is switched back on, it fetches
+that frame again as it powers up, before the new commit's first flush has
+landed. By then the framebuffer is unmapped:
+
+  arm-smmu 15000000.iommu: Unhandled context fault: fsr=0x402,
+      iova=0x017ce280, fsynr=0x7f0022, cbfrsynra=0x800, cb=11
+  dsi_cmds2buf_tx: cmd dma tx failed, type=0x39, data0=0x3, len=8, ret=-110
+  [dpu error]enc35 frame done timeout
+
+The fault stalls the display path, the panel's init sequence times out
+and the panel stays black. AYN Odin 3 Portal (SM8750, VTDR6130 in command
+mode), on `systemctl restart retroforge-session`: gamescope exits, which
+removes its framebuffers and switches the crtc off, and the new gamescope
+switches it on with new ones. The snapshot taken at the fault has the new
+gamescope's two scanout buffers at the bottom of the display address space
+and the faulting address about 7.6 MiB into the range of a third, where the
+old gamescope's buffers were: near the end of a 1920x1080 buffer, where a
+90-degree rotated fetch starts. The tear check is not configured yet in
+that snapshot, so the fetch happens before the encoder is enabled, while
+the panel is being prepared.
+
+Park the framebuffers instead: the vblank works are cancelled at vblank off
+and their framebuffers stay pinned, framebuffers retired while the crtc is
+off join them, and vblank on schedules their release two vblanks later,
+once new frames are going out. Whatever is still parked at KMS teardown is
+released there. The cost is the memory of the last frames of a display
+that stays off.
+---
+ drivers/gpu/drm/msm/msm_kms.c | 89 ++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 67 insertions(+), 22 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/msm_kms.c b/drivers/gpu/drm/msm/msm_kms.c
+--- a/drivers/gpu/drm/msm/msm_kms.c
++++ b/drivers/gpu/drm/msm/msm_kms.c
+@@ -189,7 +189,8 @@ static void msm_kms_fb_unpin_work(struct kthread_work *work)
+ 	struct msm_kms_fb_unpin *pending = unpin->pending;
+ 
+ 	scoped_guard(spinlock, &pending->lock) {
+-		if (list_empty(&unpin->node))
++		/* parked by msm_crtc_vblank_off(), see msm_crtc_vblank_on() */
++		if (list_empty(&unpin->node) || pending->vblank_off)
+ 			return;
+ 		list_del_init(&unpin->node);
+ 	}
+@@ -197,32 +198,84 @@ static void msm_kms_fb_unpin_work(struct kthread_work *work)
+ 	msm_kms_fb_unpin_release(unpin);
+ }
+ 
++/*
++ * Framebuffers retired while the crtc is off stay pinned until it has scanned
++ * out this many frames after it is switched on again.
++ */
++#define MSM_FB_UNPIN_PARKED_VBLANKS	2
++
+ void msm_crtc_vblank_on(struct drm_crtc *crtc)
+ {
+ 	struct msm_drm_private *priv = crtc->dev->dev_private;
+ 	struct msm_kms *kms = priv->kms;
+ 	unsigned int idx = drm_crtc_index(crtc);
++	struct msm_kms_fb_unpin *pending;
++	struct msm_fb_unpin_work *unpin, *tmp;
+ 
+ 	drm_crtc_vblank_on(crtc);
+ 
+ 	if (!kms || idx >= ARRAY_SIZE(kms->fb_unpin))
+ 		return;
+ 
+-	scoped_guard(spinlock, &kms->fb_unpin[idx].lock)
+-		kms->fb_unpin[idx].vblank_off = false;
++	pending = &kms->fb_unpin[idx];
++
++	scoped_guard(spinlock, &pending->lock) {
++		pending->vblank_off = false;
++
++		/*
++		 * A command-mode pipeline that was switched off still holds
++		 * the last frame's fetch configuration, and can fetch it again
++		 * as the display powers back up, before the first new flush
++		 * has landed. Release what was parked only once new frames
++		 * are going out.
++		 */
++		list_for_each_entry_safe(unpin, tmp, &pending->fbs, node) {
++			if (drm_vblank_work_schedule(&unpin->base,
++						     drm_crtc_vblank_count(crtc) +
++						     MSM_FB_UNPIN_PARKED_VBLANKS,
++						     true) < 0)
++				break;
++		}
++	}
+ }
+ 
+ /*
+- * The crtc stops fetching here, and with it the vblanks the pending works are
+- * waiting for, so release the framebuffers directly.
++ * The crtc stops sending vblanks here, so the pending works will not run.
++ * Cancel them but keep the framebuffers pinned: see msm_crtc_vblank_on().
+  */
+-static void msm_kms_fb_unpin_release_all(struct msm_kms_fb_unpin *pending)
++static void msm_kms_fb_unpin_park_all(struct msm_kms_fb_unpin *pending)
+ {
+ 	struct msm_fb_unpin_work *unpin;
+ 
++	/*
++	 * Once vblank_off is set a work that still runs leaves its entry on the
++	 * list, and only the commit path, which is where we are, changes the
++	 * list while the crtc is off, so it can be walked unlocked.
++	 */
+ 	scoped_guard(spinlock, &pending->lock)
+ 		pending->vblank_off = true;
+ 
++	list_for_each_entry(unpin, &pending->fbs, node)
++		drm_vblank_work_cancel_sync(&unpin->base);
++}
++
++void msm_crtc_vblank_off(struct drm_crtc *crtc)
++{
++	struct msm_drm_private *priv = crtc->dev->dev_private;
++	struct msm_kms *kms = priv->kms;
++	unsigned int idx = drm_crtc_index(crtc);
++
++	if (kms && idx < ARRAY_SIZE(kms->fb_unpin))
++		msm_kms_fb_unpin_park_all(&kms->fb_unpin[idx]);
++
++	drm_crtc_vblank_off(crtc);
++}
++
++/* At teardown: nothing scans out any more, release everything parked. */
++static void msm_kms_fb_unpin_release_parked(struct msm_kms_fb_unpin *pending)
++{
++	struct msm_fb_unpin_work *unpin;
++
+ 	for (;;) {
+ 		scoped_guard(spinlock, &pending->lock) {
+ 			unpin = list_first_entry_or_null(&pending->fbs,
+@@ -239,21 +292,10 @@ static void msm_kms_fb_unpin_release_all(struct msm_kms_fb_unpin *pending)
+ 	}
+ }
+ 
+-void msm_crtc_vblank_off(struct drm_crtc *crtc)
+-{
+-	struct msm_drm_private *priv = crtc->dev->dev_private;
+-	struct msm_kms *kms = priv->kms;
+-	unsigned int idx = drm_crtc_index(crtc);
+-
+-	if (kms && idx < ARRAY_SIZE(kms->fb_unpin))
+-		msm_kms_fb_unpin_release_all(&kms->fb_unpin[idx]);
+-
+-	drm_crtc_vblank_off(crtc);
+-}
+-
+ /*
+  * Publish and schedule the work in one go under the lock, as
+- * msm_crtc_vblank_off() frees whatever it finds on the list.
++ * msm_crtc_vblank_off() parks whatever it finds on the list. A framebuffer
++ * retired while the crtc is off is parked straight away.
+  */
+ static bool msm_kms_fb_unpin_schedule(struct msm_kms_fb_unpin *pending,
+ 				      struct msm_fb_unpin_work *unpin,
+@@ -261,11 +303,11 @@ static bool msm_kms_fb_unpin_schedule(struct msm_kms_fb_unpin *pending,
+ {
+ 	guard(spinlock)(&pending->lock);
+ 
+-	if (pending->vblank_off)
+-		return false;
+-
+ 	list_add_tail(&unpin->node, &pending->fbs);
+ 
++	if (pending->vblank_off)
++		return true;
++
+ 	if (drm_vblank_work_schedule(&unpin->base,
+ 				     drm_crtc_vblank_count(crtc) + 1, true) == 1)
+ 		return true;
+@@ -390,6 +432,9 @@ void msm_drm_kms_uninit(struct device *dev)
+ 			kthread_destroy_worker(kms->event_thread[i].worker);
+ 	}
+ 
++	for (i = 0; i < ARRAY_SIZE(kms->fb_unpin); i++)
++		msm_kms_fb_unpin_release_parked(&kms->fb_unpin[i]);
++
+ 	drm_kms_helper_poll_fini(ddev);
+ 
+ 	msm_disp_snapshot_destroy(ddev);
