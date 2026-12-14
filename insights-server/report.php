@@ -16,6 +16,12 @@ const STR_FIELDS = ['os_name', 'os_version_id', 'os_version', 'os_build_id', 'os
     'build_mode', 'soc', 'device_model', 'device_profile', 'kernel', 'arch', 'install_target',
     'ota_channel', 'boot_slot'];
 const INT_FIELDS = ['cpu_count', 'ram_mb', 'storage_gb', 'uptime_s'];
+// RETROFORGE_SOC_CLASS of the profiles whose SoC id socinfo had no name for (see the soc check below).
+const SOC_CLASS_FALLBACK = [
+    'anbernic-rg47g1' => 'SM4450',
+    'konkr-pocket-fit' => 'SM8650',
+    'konkr-pocket-fit-elite' => 'SM8750',
+];
 
 function reply(int $code, array $body): never
 {
@@ -107,13 +113,21 @@ foreach (INT_FIELDS as $f) {
     $v = $data[$f] ?? null;
     $rec[":$f"] = is_int($v) && $v >= 0 && $v < 2 ** 40 ? $v : null;
 }
+// Clients before 2026-12-14 sent socinfo's `machine` as is; on a SoC id the kernel has no name for
+// that is the devicetree model, not a SoC. Use the profile's SoC class (devices/<profile>.conf) for the
+// boards known to do it; otherwise keep the SoC stored before, if any. schema.sql has the same map.
+if ($rec[':soc'] !== null && $rec[':soc'] === $rec[':device_model']) {
+    $rec[':soc'] = SOC_CLASS_FALLBACK[$rec[':device_profile'] ?? ''] ?? null;
+}
 $rec[':country'] = country($cfg, client_ip($cfg));
 $rec[':now'] = utc_now();
 
 $fields = array_merge(STR_FIELDS, INT_FIELDS);
 $cols = implode(', ', $fields);
 $vals = implode(', ', array_map(fn($f) => ":$f", $fields));
-$sets = implode(",\n    ", array_map(fn($f) => "$f = excluded.$f", $fields));
+// A report without a soc keeps the one stored before (see the device_model check above).
+$sets = implode(",\n    ", array_map(fn($f) => $f === 'soc' ? 'soc = COALESCE(excluded.soc, devices.soc)'
+    : "$f = excluded.$f", $fields));
 $upsert = "
 INSERT INTO devices (device_id, first_seen, last_seen, report_count, first_version_id, country, schema, $cols)
 VALUES (:device_id, :now, :now, 1, :os_version_id, :country, :schema, $vals)

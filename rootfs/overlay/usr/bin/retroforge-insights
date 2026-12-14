@@ -185,12 +185,25 @@ def dt_model():
 
 
 def soc():
-    """qcom socinfo's `machine` (e.g. SM8550); the device profile's SoC class when socinfo is silent."""
+    """qcom socinfo's `machine` (e.g. SM8550), else its numeric `soc_id`. Raw: the ID's board check."""
     for name in ("machine", "soc_id"):
         value = (read(os.path.join(SOCINFO_DIR, name)) or "").strip()
         if value:
             return value
     return None
+
+
+def soc_name(prof):
+    """The SoC as reported: socinfo's part name, else the device profile's SoC class, else the bare id.
+
+    On an id socinfo has no name for, the kernel's `machine` falls back to the devicetree's root model
+    (soc_attr_read_machine()), so an RG 47G1 or a KONKR Pocket FIT reported its SoC as its own name.
+    A `machine` that is the board's model, or a bare number, is not a part name.
+    """
+    machine = (read(os.path.join(SOCINFO_DIR, "machine")) or "").strip()
+    if machine and machine != dt_model() and not machine.isdigit():
+        return machine
+    return prof.get("RETROFORGE_SOC_CLASS") or soc()
 
 
 def device_profile():
@@ -286,7 +299,7 @@ def collect():
         "os_variant": osr.get("VARIANT_ID") or rfr.get("RETROFORGE_VARIANT"),
         "os_git": rfr.get("RETROFORGE_GIT"),
         "build_mode": rfr.get("RETROFORGE_MODE"),
-        "soc": soc() or prof.get("RETROFORGE_SOC_CLASS"),
+        "soc": soc_name(prof),
         "device_model": dt_model(),
         "device_profile": prof.get("RETROFORGE_DEVICE_ID"),
         "kernel": platform.release(),

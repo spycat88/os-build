@@ -62,3 +62,13 @@ CREATE TABLE IF NOT EXISTS device_days (
     device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
     PRIMARY KEY (day, device_id)
 ) WITHOUT ROWID;
+
+-- Rows from clients before 2026-12-14 that stored the devicetree model as the SoC (socinfo's fallback
+-- on an id it has no name for): the profile's SoC class, as report.php's SOC_CLASS_FALLBACK, else
+-- unknown. Matches nothing once fixed, so it writes nothing on later requests.
+UPDATE devices SET soc = CASE device_profile
+        WHEN 'anbernic-rg47g1' THEN 'SM4450'
+        WHEN 'konkr-pocket-fit' THEN 'SM8650'
+        WHEN 'konkr-pocket-fit-elite' THEN 'SM8750'
+    END
+    WHERE soc = device_model;
