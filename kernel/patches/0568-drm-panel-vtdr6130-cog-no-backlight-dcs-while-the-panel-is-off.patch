@@ -1,0 +1,63 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] drm/panel: vtdr6130-cog: no backlight DCS while the panel is off
+
+The backlight's update_status and get_brightness send DCS 0x51 / 0x52
+whenever they are called, also between unprepare and the next prepare.
+A brightness write or an actual_brightness read then reaches the DSI host
+while it is powered off, and msm's DSI host brings its link clocks up for
+the transfer by itself. 0420's header describes where that leads: a PHY
+PLL left on across msm_dsi_host_power_off(), a pixel RCG that cannot be
+reprogrammed at the next power-on, and every DCS transfer after it timing
+out.
+
+That is the AYN Odin 3 Portal after `systemctl restart retroforge-session`
+(gamescope exits, the panel is switched off, the backlight is touched
+while it is off, the new gamescope switches it back on):
+
+  dsi_cmds2buf_tx: cmd dma tx failed, type=0x39, data0=0x35, len=8, ret=-110
+  panel-visionox-vtdr6130-cog ae94000.dsi.0: Command 0x35 failed: -110
+  panel-visionox-vtdr6130-cog ae94000.dsi.0: failed to initialize panel: -110
+
+and a black panel until a reboot. The session unit's ExecStopPost
+(undim-backlight) writes the brightness right after the session stops,
+and the shell, PowerStation and upower read actual_brightness.
+
+Keep the backlight off the bus while the panel is not ready: a write only
+stores the level, which drm_panel_enable() applies through
+backlight_enable() once the panel is up, and a read returns the level last
+set. `ready` already says the panel is up (0557, for the frame-length
+writer), under the same lock.
+---
+ drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
+--- a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
++++ b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
+@@ -1045,6 +1045,15 @@ static int vtdr6130_bl_update_status(struct backlight_device *bl)
+ 
+ 	guard(mutex)(&pinfo->lock);
+ 
++	/*
++	 * Not while the panel is off: the DSI host would bring its link clocks
++	 * up for the write on its own, and the next power-on finds them in a
++	 * state where no command gets out. drm_panel_enable() applies the
++	 * level through backlight_enable() once the panel is up.
++	 */
++	if (!pinfo->ready)
++		return 0;
++
+ 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+ 
+ 	ret = mipi_dsi_dcs_set_display_brightness_large(dsi, brightness);
+@@ -1065,6 +1074,10 @@ static int vtdr6130_bl_get_brightness(struct backlight_device *bl)
+ 
+ 	guard(mutex)(&pinfo->lock);
+ 
++	/* the level last set, without a DSI read while the panel is off */
++	if (!pinfo->ready)
++		return bl->props.brightness;
++
+ 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+ 
+ 	ret = mipi_dsi_dcs_get_display_brightness_large(dsi, &brightness);
