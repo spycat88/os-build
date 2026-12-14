@@ -83,12 +83,8 @@ same score), before any game; `MemoryMax=192M` is a ceiling well above its peak.
   only), next to the board's model, SoC and a 4-bit check on the serial (the top 4 bits of a salted
   sha256), and derives it again when any of those differ. Changing the salt's `-v1` or the server's
   `id_secret` makes every device look new.
-- **soc** is qcom socinfo's `machine`, falling back to the device profile's SoC class, then to
-  socinfo's numeric `soc_id`. A `machine` equal to the devicetree model is not used: on an id the
-  kernel has no name for, socinfo reports the board's model there (the RG 47G1 and KONKR Pocket FIT
-  did). For clients from before that fix the server swaps a `soc` equal to `device_model` for the
-  profile's SoC class (`SOC_CLASS_FALLBACK` in `report.php`, the same map in `schema.sql` for rows
-  already stored), or keeps the SoC it had.
+- **soc** is qcom socinfo's `machine`, then its `soc_id`, falling back to the device profile's SoC
+  class.
 - **install_target** is the bus of the disk the root was booted from (`ufs`, `sd`, `emmc`, `usb`,
   `nvme`), read from the initramfs handoff `/run/retroforge/boot`; **storage_gb** is that disk's size.
 - **country** is not sent. The server derives it from the request IP with a GeoIP database and does

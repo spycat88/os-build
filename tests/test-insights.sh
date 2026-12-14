@@ -71,10 +71,6 @@ check "trailing newline ignored"       '[[ $(python3 "$CLIENT" show | python3 -c
 printf '1234567890\n' >"$F/soc0/serial_number"
 check "soc from socinfo"               '[[ $(get soc) == SM8550 ]]'
 check "model from devicetree"          '[[ $(get device_model) == "AYN Odin 2" ]]'
-# socinfo names an id it does not know after the devicetree model: that is not a SoC.
-echo "AYN Odin 2" >"$F/soc0/machine"; echo 999 >"$F/soc0/soc_id"
-check "soc: machine = model -> profile class" '[[ $(python3 "$CLIENT" show | python3 -c "import json,sys; print(json.load(sys.stdin)[\"soc\"])") == SM8550 ]]'
-echo SM8550 >"$F/soc0/machine"; rm -f "$F/soc0/soc_id"; python3 "$CLIENT" show >/dev/null
 check "install target ufs"             '[[ $(get install_target) == ufs ]]'
 check "storage size"                   '[[ $(get storage_gb) == 256 ]]'
 check "boot slot"                      '[[ $(get boot_slot) == B ]]'
@@ -223,15 +219,6 @@ check "bad id refused"                 '[[ $(post "{\"schema\":1,\"device_id\":\
 check "unknown schema refused"         '[[ $(post "{\"schema\":9,\"device_id\":\"0123456789abcdef0123\"}") == 400 ]]'
 check "GET refused"                    '[[ $(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:$PORT/report.php) == 405 ]]'
 check "report.php still answers"       '[[ $(curl -s -o /dev/null -w "%{http_code}" -d "{\"schema\":1,\"device_id\":\"ffffffffffffffffffff\"}" http://127.0.0.1:$PORT/report.php) == 201 ]]'
-# An older client's SoC that is the board's model: the profile's class, or nothing new stored.
-post '{"schema":1,"device_id":"abababababababababab","soc":"Anbernic RG 47G1","device_model":"Anbernic RG 47G1","device_profile":"anbernic-rg47g1"}' >/dev/null
-check "server: soc = model -> profile class" '[[ $(q "select soc from devices where device_model = '"'Anbernic RG 47G1'"'") == SM4450 ]]'
-post '{"schema":1,"device_id":"cdcdcdcdcdcdcdcdcdcd","soc":"SM8550","device_model":"Some Board","device_profile":"some-board"}' >/dev/null
-post '{"schema":1,"device_id":"cdcdcdcdcdcdcdcdcdcd","soc":"Some Board","device_model":"Some Board","device_profile":"some-board"}' >/dev/null
-check "server: soc = model, unknown profile -> kept" '[[ $(q "select soc from devices where device_model = '"'Some Board'"'") == SM8550 ]]'
-python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("update devices set soc = device_model where device_profile = ?", ("anbernic-rg47g1",)); c.commit()' "$DB"
-post '{"schema":1,"device_id":"efefefefefefefefefef"}' >/dev/null   # any request applies schema.sql
-check "schema: stored soc = model fixed" '[[ $(q "select soc from devices where device_model = '"'Anbernic RG 47G1'"'") == SM4450 ]]'
 before=$(n)
 curl -s -o /dev/null -d "{\"schema\":1,\"device_id\":\"$want_id\"}" "http://127.0.0.1:$PORT/"
 check "root: other user agent stores nothing" '[[ $(n) == $before ]]'
