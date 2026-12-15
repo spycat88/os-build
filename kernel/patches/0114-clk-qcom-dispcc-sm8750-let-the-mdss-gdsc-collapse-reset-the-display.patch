@@ -1,0 +1,63 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] clk: qcom: dispcc-sm8750: let an MDSS GDSC collapse reset the display
+
+On the AYN Odin 3 Portal (SM8750, VTDR6130 command-mode panel) a
+gamescope session restart sometimes leaves the panel black: the first
+DCS command of the panel init times out (dsi_cmds2buf_tx ... -110), the
+DSI command DMA engine is busy with an empty FIFO, and VBIF shows xin0
+(sspp_0) not idle. Every display device is runtime suspended between
+the two sessions, and the failure does not depend on the plane's inline
+rotation, colour management or the delay before the restart. A system
+suspend between stop and start always clears it.
+
+Both MDSS GDSCs carry RETAIN_FF_ENABLE, so the display controller's
+flops keep their state through a runtime collapse and a stuck fetch or
+CTL state from the old session is still there when the next one powers
+the display up. Only the rail drop of a system suspend clears it.
+
+Drop the retention, so a runtime collapse resets the controller the way
+a system suspend does, and clear the retain bit at probe, because
+gdsc.c only ever sets it and the bootloader may have left it set on a
+GDSC that is on. The DPU, DSI and MDSS drivers program their state on
+runtime resume and at each commit, as they already have to after a
+system suspend.
+
+Experimental, retroforge (2026-12-15). Not built, not run on hardware.
+---
+diff --git a/drivers/clk/qcom/dispcc-sm8750.c b/drivers/clk/qcom/dispcc-sm8750.c
+index 18e86b80e..6aab0716a 100644
+--- a/drivers/clk/qcom/dispcc-sm8750.c
++++ b/drivers/clk/qcom/dispcc-sm8750.c
+@@ -1759,7 +1759,7 @@ static struct gdsc mdss_gdsc = {
+ 		.name = "mdss_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = POLL_CFG_GDSCR | HW_CTRL | RETAIN_FF_ENABLE,
++	.flags = POLL_CFG_GDSCR | HW_CTRL,
+ };
+ 
+ static struct gdsc mdss_int2_gdsc = {
+@@ -1771,7 +1771,7 @@ static struct gdsc mdss_int2_gdsc = {
+ 		.name = "mdss_int2_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = POLL_CFG_GDSCR | HW_CTRL | RETAIN_FF_ENABLE,
++	.flags = POLL_CFG_GDSCR | HW_CTRL,
+ };
+ 
+ static struct clk_regmap *disp_cc_sm8750_clocks[] = {
+@@ -1932,6 +1932,14 @@ static int disp_cc_sm8750_probe(struct platform_device *pdev)
+ 	qcom_branch_set_clk_en(regmap, 0xc00c); /* DISP_CC_MDSS_RSCC_AHB_CLK */
+ 	qcom_branch_set_clk_en(regmap, 0xc008); /* DISP_CC_MDSS_RSCC_VSYNC_CLK */
+ 
++	/*
++	 * No flop retention on the MDSS GDSCs: a collapse must reset the
++	 * display controller. The bootloader may have set RETAIN_FF_ENABLE
++	 * (GDSCR bit 11) on a GDSC it left on, and gdsc.c never clears it.
++	 */
++	regmap_update_bits(regmap, 0x9000, BIT(11), 0); /* mdss_gdsc */
++	regmap_update_bits(regmap, 0xb000, BIT(11), 0); /* mdss_int2_gdsc */
++
+ 	ret = qcom_cc_really_probe(&pdev->dev, &disp_cc_sm8750_desc, regmap);
+ 	if (ret)
+ 		goto err_put_rpm;
