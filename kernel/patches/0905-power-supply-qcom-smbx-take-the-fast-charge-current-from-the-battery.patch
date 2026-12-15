@@ -15,7 +15,7 @@ Based on Casey Connolly's "qcom_smbx: bump up the max current".
  1 file changed, 20 insertions(+)
 
 diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
-index 8c6b7c46b..be8dc384c 100644
+index 8a2f635..e1b1966 100644
 --- a/drivers/power/supply/qcom_smbx.c
 +++ b/drivers/power/supply/qcom_smbx.c
 @@ -355,6 +355,7 @@
@@ -33,7 +33,7 @@ index 8c6b7c46b..be8dc384c 100644
 +	int fcc_ua;
  	int rc, irq;
  
- 	chip = devm_kzalloc(&pdev->dev, sizeof(*chip), GFP_KERNEL);
+ 	chip = devm_kzalloc_obj(&pdev->dev, *chip);
 @@ -1064,6 +1066,24 @@ static int smb_probe(struct platform_device *pdev)
  		return dev_err_probe(chip->dev, rc, "Couldn't set vbat max\n");
  

@@ -24,10 +24,10 @@ Link: https://lore.kernel.org/r/20261126-qcom-soundwire-fixes-v2-1-07075d571c6c@
  1 file changed, 17 insertions(+), 13 deletions(-)
 
 diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
-index c31d921f679f968652c744aceecf001ab3794a6c..368f511867835e6ce1e1d7f0827461413c25a96e 100644
+index d78bb89..49c9ef6 100644
 --- a/drivers/soundwire/qcom.c
 +++ b/drivers/soundwire/qcom.c
-@@ -202,6 +202,8 @@ struct qcom_swrm_ctrl {
+@@ -203,6 +203,8 @@ struct qcom_swrm_ctrl {
  	struct completion enumeration;
  	/* Port alloc/free lock */
  	struct mutex port_lock;
@@ -35,8 +35,8 @@ index c31d921f679f968652c744aceecf001ab3794a6c..368f511867835e6ce1e1d7f082746141
 +	struct mutex ahb_lock;
  	struct clk *hclk;
  	int irq;
- 	unsigned int version;
-@@ -388,18 +390,18 @@ static int qcom_swrm_ahb_reg_read(struct qcom_swrm_ctrl *ctrl, int reg,
+ 	u32 ee;
+@@ -390,18 +392,18 @@ static int qcom_swrm_ahb_reg_read(struct qcom_swrm_ctrl *ctrl, int reg,
  	struct regmap *wcd_regmap = ctrl->regmap;
  	int ret;
  
@@ -61,7 +61,7 @@ index c31d921f679f968652c744aceecf001ab3794a6c..368f511867835e6ce1e1d7f082746141
  }
  
  static int qcom_swrm_ahb_reg_write(struct qcom_swrm_ctrl *ctrl,
-@@ -407,19 +409,20 @@ static int qcom_swrm_ahb_reg_write(struct qcom_swrm_ctrl *ctrl,
+@@ -409,19 +411,20 @@ static int qcom_swrm_ahb_reg_write(struct qcom_swrm_ctrl *ctrl,
  {
  	struct regmap *wcd_regmap = ctrl->regmap;
  	int ret;
@@ -89,7 +89,7 @@ index c31d921f679f968652c744aceecf001ab3794a6c..368f511867835e6ce1e1d7f082746141
  }
  
  static int qcom_swrm_cpu_reg_read(struct qcom_swrm_ctrl *ctrl, int reg,
-@@ -1680,6 +1683,7 @@ static int qcom_swrm_probe(struct platform_device *pdev)
+@@ -1739,6 +1742,7 @@ static int qcom_swrm_probe(struct platform_device *pdev)
  	ctrl->dev = dev;
  	dev_set_drvdata(&pdev->dev, ctrl);
  	mutex_init(&ctrl->port_lock);
@@ -97,8 +97,3 @@ index c31d921f679f968652c744aceecf001ab3794a6c..368f511867835e6ce1e1d7f082746141
  	init_completion(&ctrl->broadcast);
  	init_completion(&ctrl->enumeration);
  
-
--- 
-2.47.3
-
-

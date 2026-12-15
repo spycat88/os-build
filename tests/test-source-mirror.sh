@@ -124,7 +124,7 @@ if [ -f "$LOCK" ]; then
     || bad "malformed rows: $bad_rows"
   dup="$(grep -v '^#' "$LOCK" | awk '{ print $4, $1 }' | sort -u | awk '{ print $1 }' | uniq -d)"
   [ -z "$dup" ] && ok "no release asset is wanted with two different hashes" || bad "contested assets: $dup"
-  k="$(awk '/^[^#]/ && $3 ~ /linux-[0-9.]+\.tar\.xz$/ { print $1 }' "$LOCK")"
+  k="$(awk '/^[^#]/ && $3 ~ /linux-[0-9.]+(-rc[0-9]+)?\.tar\.(xz|gz)$/ { print $1 }' "$LOCK")"
   [ "$k" = "$(sed -n 's/^sha256:[[:space:]]*//p' "$ROOT/kernel/SOURCE.pin")" ] \
     && ok "the kernel row is kernel/SOURCE.pin's sha256 (lock.py is current for it)" || bad "kernel row: $k"
 else

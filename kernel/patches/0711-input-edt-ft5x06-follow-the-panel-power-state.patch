@@ -11,9 +11,15 @@ failed with -EIO and the touchscreen never came up. Probe now registers
 the panel follower anyway and the panel-on work identifies the controller,
 registers the input device and requests the interrupt; only an identify
 failure waits, anything later still fails the probe.]
+
+7.4-rc7 bump (2026-12-15): v7.4 drops the input->dev.parent assignment
+(devm_input_allocate_device() sets it), so the moved input setup drops it too.
 ---
+ drivers/input/touchscreen/edt-ft5x06.c | 300 ++++++++++++++++++-------
+ 1 file changed, 221 insertions(+), 79 deletions(-)
+
 diff --git a/drivers/input/touchscreen/edt-ft5x06.c b/drivers/input/touchscreen/edt-ft5x06.c
-index 25689e475..1d9c2a63f 100644
+index 2d09863..3eaf3ba 100644
 --- a/drivers/input/touchscreen/edt-ft5x06.c
 +++ b/drivers/input/touchscreen/edt-ft5x06.c
 @@ -34,6 +34,8 @@
@@ -38,7 +44,7 @@ index 25689e475..1d9c2a63f 100644
  #if defined(CONFIG_DEBUG_FS)
  	u8 *raw_buffer;
  	size_t raw_bufsize;
-@@ -1149,17 +1157,186 @@ static void edt_ft5x06_disable_regulators(void *arg)
+@@ -1149,17 +1157,185 @@ static void edt_ft5x06_disable_regulators(void *arg)
  	regulator_disable(data->iovcc);
  }
  
@@ -107,7 +113,6 @@ index 25689e475..1d9c2a63f 100644
 +
 +	input->name = tsdata->name;
 +	input->id.bustype = BUS_I2C;
-+	input->dev.parent = &client->dev;
 +
 +	input_set_abs_params(input, ABS_MT_POSITION_X,
 +			     0, tsdata->num_x * 64 - 1, 0, 0);
@@ -229,7 +234,7 @@ index 25689e475..1d9c2a63f 100644
  
  	dev_dbg(&client->dev, "probing for EDT FT5x06 I2C\n");
  
-@@ -1288,86 +1465,47 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+@@ -1288,85 +1464,47 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
  	tsdata->factory_mode = false;
  	i2c_set_clientdata(client, tsdata);
  
@@ -302,7 +307,6 @@ index 25689e475..1d9c2a63f 100644
 -
 -	input->name = tsdata->name;
 -	input->id.bustype = BUS_I2C;
--	input->dev.parent = &client->dev;
 -
 -	input_set_abs_params(input, ABS_MT_POSITION_X,
 -			     0, tsdata->num_x * 64 - 1, 0, 0);
@@ -351,7 +355,7 @@ index 25689e475..1d9c2a63f 100644
  	edt_ft5x06_ts_prepare_debugfs(tsdata);
  
  	dev_dbg(&client->dev,
-@@ -1383,6 +1521,10 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
+@@ -1382,6 +1520,10 @@ static void edt_ft5x06_ts_remove(struct i2c_client *client)
  {
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
  
@@ -362,7 +366,7 @@ index 25689e475..1d9c2a63f 100644
  	edt_ft5x06_ts_teardown_debugfs(tsdata);
  }
  
-@@ -1393,7 +1535,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
+@@ -1392,7 +1534,7 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
  	struct gpio_desc *reset_gpio = tsdata->reset_gpio;
  	int ret;
  
@@ -371,7 +375,7 @@ index 25689e475..1d9c2a63f 100644
  		return 0;
  
  	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
-@@ -1435,7 +1577,7 @@ static int edt_ft5x06_ts_resume(struct device *dev)
+@@ -1434,7 +1576,7 @@ static int edt_ft5x06_ts_resume(struct device *dev)
  	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
  	int ret = 0;
  

@@ -18,14 +18,14 @@ stayed dead after every ADSP restart.
   links and rebinds to the re-probed controller by name, so it compared
   against freed memory and never bound again. Use static names.
 ---
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index ae332c0..c13cf6f 100644
 --- a/drivers/soundwire/qcom.c
 +++ b/drivers/soundwire/qcom.c
-@@ -1420,6 +1420,21 @@
- 
- static const struct snd_soc_component_driver qcom_swrm_dai_component = {
+@@ -1485,6 +1485,21 @@ static const struct snd_soc_component_driver qcom_swrm_dai_component = {
  	.name = "soundwire",
-+};
-+
+ };
+ 
 +/*
 + * Static DAI names: a card keeps pointers to them in its links, and rebinds to
 + * a re-probed controller by name, so they must outlive one probe.
@@ -39,20 +39,22 @@ stayed dead after every ADSP restart.
 +	"SDW Pin5", "SDW Pin6", "SDW Pin7", "SDW Pin8", "SDW Pin9",
 +	SWRM_DAI_NAMES(1), SWRM_DAI_NAMES(2), SWRM_DAI_NAMES(3),
 +	SWRM_DAI_NAMES(4), SWRM_DAI_NAMES(5), SWRM_DAI_NAMES(6),
- };
- 
++};
++
  static int qcom_swrm_register_dais(struct qcom_swrm_ctrl *ctrl)
-@@ -1430,6 +1445,9 @@
+ {
+ 	int num_dais = ctrl->num_dout_ports + ctrl->num_din_ports;
+@@ -1493,6 +1508,9 @@ static int qcom_swrm_register_dais(struct qcom_swrm_ctrl *ctrl)
  	struct device *dev = ctrl->dev;
  	int i;
  
 +	if (num_dais > ARRAY_SIZE(qcom_swrm_dai_names))
 +		return -EINVAL;
 +
- 	ctrl->sruntime = devm_kcalloc(dev, num_dais, sizeof(*ctrl->sruntime), GFP_KERNEL);
+ 	ctrl->sruntime = devm_kzalloc_objs(dev, *ctrl->sruntime, num_dais);
  	if (!ctrl->sruntime)
  		return -ENOMEM;
-@@ -1440,9 +1458,7 @@
+@@ -1503,9 +1521,7 @@ static int qcom_swrm_register_dais(struct qcom_swrm_ctrl *ctrl)
  		return -ENOMEM;
  
  	for (i = 0; i < num_dais; i++) {
@@ -63,7 +65,7 @@ stayed dead after every ADSP restart.
  
  		if (i < ctrl->num_dout_ports)
  			stream = &dais[i].playback;
-@@ -1582,6 +1598,11 @@
+@@ -1645,6 +1661,11 @@ static int swrm_reg_show(struct seq_file *s_file, void *data)
  DEFINE_SHOW_ATTRIBUTE(swrm_reg);
  #endif
  
@@ -75,11 +77,10 @@ stayed dead after every ADSP restart.
  static int qcom_swrm_probe(struct platform_device *pdev)
  {
  	struct device *dev = &pdev->dev;
-@@ -1635,6 +1656,15 @@
- 		ret = ctrl->irq;
+@@ -1702,6 +1723,15 @@ static int qcom_swrm_probe(struct platform_device *pdev)
  		goto err_init;
  	}
-+
+ 
 +	/*
 +	 * The IRQ is requested rising-edge below while DT describes it as a level.
 +	 * Drop the mapping on unbind, or the next probe fails with a type mismatch.
@@ -88,10 +89,11 @@ stayed dead after every ADSP restart.
 +				       (void *)(uintptr_t)ctrl->irq);
 +	if (ret)
 +		goto err_init;
- 
++
  	ctrl->hclk = devm_clk_get(dev, "iface");
  	if (IS_ERR(ctrl->hclk)) {
-@@ -1730,7 +1760,10 @@
+ 		ret = dev_err_probe(dev, PTR_ERR(ctrl->hclk), "unable to get iface clock\n");
+@@ -1797,7 +1827,10 @@ static int qcom_swrm_probe(struct platform_device *pdev)
  	pm_runtime_use_autosuspend(dev);
  	pm_runtime_mark_last_busy(dev);
  	pm_runtime_set_active(dev);

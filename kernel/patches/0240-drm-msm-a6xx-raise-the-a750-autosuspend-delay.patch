@@ -33,15 +33,15 @@ Use 200 ms for A750, the smallest tested value with no slow suspend.
 A5xx entries already set a per-GPU 250 ms.
 
 Signed-off-by: Philippe Simons <simons.philippe@gmail.com>
+
+7.4-rc4 bump: retargeted to a7xx_catalog.c (v7.4 split the catalog).
 ---
 retroforge: not posted. Workaround for the trigger, not the GMU root cause.
- drivers/gpu/drm/msm/adreno/a6xx_catalog.c | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
-
-diff --git a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
---- a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
-+++ b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
-@@ -1588,7 +1588,7 @@
+diff --git a/drivers/gpu/drm/msm/adreno/a7xx_catalog.c b/drivers/gpu/drm/msm/adreno/a7xx_catalog.c
+index 729d5fd..2996263 100644
+--- a/drivers/gpu/drm/msm/adreno/a7xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a7xx_catalog.c
+@@ -425,7 +425,7 @@ static const struct adreno_info a7xx_gpus[] = {
  			[ADRENO_FW_GMU] = "gmu_gen70900.bin",
  		},
  		.gmem = 3 * SZ_1M,
