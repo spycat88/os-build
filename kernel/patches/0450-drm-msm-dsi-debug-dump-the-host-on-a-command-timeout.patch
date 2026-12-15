@@ -1,0 +1,63 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] drm/msm/dsi: debug: dump the host on a command timeout
+
+TEMPORARY, retroforge debugging (2026-12-15), to be dropped with the fix.
+
+On the AYN Odin 3 Portal the panel's first init command after a session
+restart sometimes never completes (dsi_cmds2buf_tx: cmd dma tx failed ...
+ret=-110) and the panel stays black. Neither keeping the old framebuffers
+mapped (0331) nor the backlight change (0568) nor turning off colour
+management moved it, so the host's state at the timeout is the next thing
+to look at.
+
+On a timeout, log the host's power/enable flags, its control, status,
+FIFO, interrupt, lane, error and timeout registers and its byte, escape
+and pixel clock rates, and take one display snapshot (devcoredump, with
+the DSI controller, PHY and PLL registers and the DPU's) per boot.
+---
+ drivers/gpu/drm/msm/dsi/dsi_host.c | 24 ++++++++++++++++++++++--
+ 1 file changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -30,6 +30,7 @@
+ #include "msm_dsc_helper.h"
+ #include "msm_kms.h"
+ #include "msm_gem.h"
++#include "disp/msm_disp_snapshot.h"
+ #include "phy/dsi_phy.h"
+ 
+ #define DSI_RESET_TOGGLE_DELAY_MS 20
+@@ -1493,10 +1494,29 @@ static int dsi_cmd_dma_tx(struct msm_dsi_host *msm_host, int len)
+ 		ret = wait_for_completion_timeout(&msm_host->dma_comp,
+ 					msecs_to_jiffies(200));
+ 		DBG("ret=%d", ret);
+-		if (ret == 0)
++		if (ret == 0) {
++			static atomic_t dumped = ATOMIC_INIT(0);
++
+ 			ret = -ETIMEDOUT;
+-		else
++			/* retroforge debug (0450): what the host looks like when a command is stuck */
++			pr_err("dsi%d: cmd dma timeout: power_on %d enabled %d ctrl %#x status0 %#x fifo %#x int_ctrl %#x lane %#x ack_err %#x timeout %#x phy_err %#x byte %lu esc %lu pixel %lu\n",
++			       msm_host->id, msm_host->power_on, msm_host->enabled,
++			       dsi_read(msm_host, REG_DSI_CTRL),
++			       dsi_read(msm_host, REG_DSI_STATUS0),
++			       dsi_read(msm_host, REG_DSI_FIFO_STATUS),
++			       dsi_read(msm_host, REG_DSI_INTR_CTRL),
++			       dsi_read(msm_host, REG_DSI_LANE_STATUS),
++			       dsi_read(msm_host, REG_DSI_ACK_ERR_STATUS),
++			       dsi_read(msm_host, REG_DSI_TIMEOUT_STATUS),
++			       dsi_read(msm_host, REG_DSI_DLN0_PHY_ERR),
++			       clk_get_rate(msm_host->byte_clk),
++			       clk_get_rate(msm_host->esc_clk),
++			       clk_get_rate(msm_host->pixel_clk));
++			if (!atomic_xchg(&dumped, 1))
++				msm_disp_snapshot_state(msm_host->dev);
++		} else {
+ 			ret = len;
++		}
+ 	} else {
+ 		ret = len;
+ 	}
