@@ -1,0 +1,131 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] drm/msm/dpu: drain the VBIF before the display powers off
+
+Retroforge, 2026-12-15. Experimental, with diagnostics.
+
+On the AYN Odin 3 Portal (SM8750, VTDR6130 command-mode panel) a
+gamescope session restart sometimes leaves the panel black: the first
+DCS command of the panel init times out with the DSI command DMA busy
+and its FIFO empty, so the DMA's read from memory never returns. That
+read goes through the MDP's memory path (CMD_DMA_CTRL FROM_FRAME_BUFFER),
+and the snapshot at the timeout shows VBIF client 0 not idle. A system
+suspend between stop and start always clears it, a runtime collapse of
+the MDSS GDSC does not, even with flop retention off: the stuck state
+is outside the display block, on the bus side.
+
+Nothing in the driver stops the display's memory clients before its
+power goes away. Halt every VBIF client the catalog lists, wait for
+each to acknowledge (all outstanding reads and writes done), and let
+them go again, in dpu_runtime_suspend() before the clocks and the
+bandwidth vote are dropped. Do the same at runtime resume, where no
+client has been started yet, so a client that will not halt there is
+reported as wedged from before the power-off.
+
+Both report the clients that did not acknowledge within the catalog's
+xin_halt_timeout, with the raw VBIF_XIN_HALT_CTRL1, as
+  "vbif clients 0x... did not drain before power-off"
+  "vbif clients 0x... busy at power-on"
+Not built, not run on hardware.
+---
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+index 8e5cd0f..754c87d 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_kms.c
+@@ -10,6 +10,7 @@
+ #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
+ 
+ #include <linux/debugfs.h>
++#include <linux/delay.h>
+ #include <linux/dma-buf.h>
+ #include <linux/of_irq.h>
+ #include <linux/pm_opp.h>
+@@ -1576,12 +1577,68 @@ static void dpu_dev_remove(struct platform_device *pdev)
+ 	component_master_del(&pdev->dev, &msm_drm_ops);
+ }
+ 
++/*
++ * Halt every VBIF client the catalog lists and wait for each to drain, then
++ * let them go again. Returns the clients that did not acknowledge the halt
++ * within the catalog's xin_halt_timeout. Clocks must be on.
++ */
++static u32 dpu_kms_vbif_drain(struct dpu_kms *dpu_kms, u32 *status)
++{
++	const struct dpu_mdss_cfg *cat = dpu_kms->catalog;
++	struct dpu_hw_vbif *vbif = dpu_kms->hw_vbif;
++	unsigned long mask = 0;
++	ktime_t timeout;
++	u32 stuck = 0;
++	int i;
++
++	if (!vbif || !vbif->cap || !vbif->ops.set_halt_ctrl ||
++	    !vbif->ops.get_halt_ctrl)
++		return 0;
++
++	for (i = 0; i < cat->sspp_count; i++)
++		mask |= BIT(cat->sspp[i].xin_id);
++	for (i = 0; i < cat->wb_count; i++)
++		mask |= BIT(cat->wb[i].xin_id);
++	mask &= GENMASK(15, 0);
++
++	*status = DPU_REG_READ(&vbif->hw, 0x204);
++
++	for_each_set_bit(i, &mask, 16)
++		vbif->ops.set_halt_ctrl(vbif, i, true);
++
++	timeout = ktime_add_us(ktime_get(), vbif->cap->xin_halt_timeout);
++	for_each_set_bit(i, &mask, 16) {
++		while (!vbif->ops.get_halt_ctrl(vbif, i)) {
++			if (ktime_compare(ktime_get(), timeout) > 0) {
++				stuck |= BIT(i);
++				break;
++			}
++			usleep_range(500, 1000);
++		}
++	}
++
++	for_each_set_bit(i, &mask, 16)
++		vbif->ops.set_halt_ctrl(vbif, i, false);
++
++	return stuck;
++}
++
+ static int __maybe_unused dpu_runtime_suspend(struct device *dev)
+ {
+ 	int i;
+ 	struct platform_device *pdev = to_platform_device(dev);
+ 	struct msm_drm_private *priv = platform_get_drvdata(pdev);
+ 	struct dpu_kms *dpu_kms = to_dpu_kms(priv->kms);
++	u32 stuck, status = 0;
++
++	/*
++	 * Let every fetch and write the display has in flight complete
++	 * before its clocks, bandwidth vote and power go away.
++	 */
++	stuck = dpu_kms_vbif_drain(dpu_kms, &status);
++	if (stuck)
++		DPU_ERROR("vbif clients 0x%x did not drain before power-off (ctrl1 0x%08x)\n",
++			  stuck, status);
+ 
+ 	dpu_hw_rotator_suspend(dpu_kms->rotator);
+ 	clk_bulk_disable_unprepare(dpu_kms->num_clocks, dpu_kms->clocks);
+@@ -1600,6 +1657,7 @@ static int __maybe_unused dpu_runtime_resume(struct device *dev)
+ 	struct dpu_kms *dpu_kms = to_dpu_kms(priv->kms);
+ 	struct drm_encoder *encoder;
+ 	struct drm_device *ddev;
++	u32 stuck, status = 0;
+ 
+ 	ddev = dpu_kms->dev;
+ 
+@@ -1610,6 +1668,12 @@ static int __maybe_unused dpu_runtime_resume(struct device *dev)
+ 	}
+ 	dpu_hw_rotator_resume(dpu_kms->rotator);
+ 
++	/* no client has been started yet: one that will not halt is wedged */
++	stuck = dpu_kms_vbif_drain(dpu_kms, &status);
++	if (stuck)
++		DPU_ERROR("vbif clients 0x%x busy at power-on (ctrl1 0x%08x)\n",
++			  stuck, status);
++
+ 	dpu_vbif_init_memtypes(dpu_kms);
+ 	_dpu_kms_reg_dma_resume(dpu_kms);
+ 
