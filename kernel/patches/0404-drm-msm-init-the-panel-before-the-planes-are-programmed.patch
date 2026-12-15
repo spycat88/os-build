@@ -1,0 +1,58 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] drm/msm: initialize the panel before the planes are programmed
+
+Retroforge, 2026-12-15. Experimental.
+
+On the AYN Odin 3 Portal (SM8750, VTDR6130 command-mode panel with DSC)
+a gamescope session restart sometimes leaves the panel black: the very
+first DCS command of the panel init (0x03) times out, the DSI command
+DMA busy with an empty FIFO and the lanes idle in LP-11, so its read of
+the command buffer never returns. With CMD_DMA_CTRL FROM_FRAME_BUFFER
+that read goes through the MDP's memory path, and the display snapshot
+at the timeout shows VBIF client 0 (VIG0, the pipe gamescope scans out
+on) not idle, while VIG0 was programmed but the CTL never started.
+
+Every VBIF client halts cleanly at runtime suspend and at runtime
+resume (checked with a drain at both, now dropped), and a reset of all
+MDSS registers between sessions does not help, so the pipe most likely
+gets busy inside the new modeset commit, between the plane programming and the
+panel init that msm_atomic_commit_tail() runs after it: disables,
+planes, then crtc enable, bridge pre_enable (DSI power-on, panel
+prepare) and enable.
+
+Run the bridge pre_enable stage before the planes, so the panel is
+powered and initialized while no pipe is programmed, and keep the rest
+of drm_atomic_helper_commit_modeset_enables() in its order after them.
+pre_enable only needs the mode, which the disables stage has set
+(drm_atomic_helper_commit_crtc_set_mode()); the DPU encoder and the
+CRTC are still enabled after it, and the DP bridge's pre_enable still
+runs before the DPU encoder's enable, which it relies on.
+
+Not built, not run on hardware.
+---
+diff --git a/drivers/gpu/drm/msm/msm_atomic.c b/drivers/gpu/drm/msm/msm_atomic.c
+index 8a69978fa..4dcb9a2b0 100644
+--- a/drivers/gpu/drm/msm/msm_atomic.c
++++ b/drivers/gpu/drm/msm/msm_atomic.c
+@@ -247,8 +247,20 @@ void msm_atomic_commit_tail(struct drm_atomic_commit *state)
+ 	 * Push atomic updates down to hardware:
+ 	 */
+ 	drm_atomic_helper_commit_modeset_disables(dev, state);
++	/*
++	 * Bridge pre_enable, which powers the DSI host up and runs a panel's
++	 * prepare (its init commands), comes before the planes: on DPU the
++	 * DSI command DMA reads its buffer through the MDP's memory path, and
++	 * a pipe programmed before the timing engine and CTL are started can
++	 * hold that path until they are, so the init commands never complete.
++	 * The rest of drm_atomic_helper_commit_modeset_enables() keeps its
++	 * order after the planes.
++	 */
++	drm_atomic_helper_commit_encoder_bridge_pre_enable(dev, state);
+ 	drm_atomic_helper_commit_planes(dev, state, 0);
+-	drm_atomic_helper_commit_modeset_enables(dev, state);
++	drm_atomic_helper_commit_crtc_enable(dev, state);
++	drm_atomic_helper_commit_encoder_bridge_enable(dev, state);
++	drm_atomic_helper_commit_writebacks(dev, state);
+ 
+ 	if (async) {
+ 		struct msm_pending_timer *timer =
