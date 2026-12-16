@@ -124,6 +124,17 @@ fi
 #   <snapshot>-<builder sha12>/sync    -> /var/lib/pacman/sync    the package databases
 #   go                                 -> /gocache                GOMODCACHE (modules and toolchains)
 #                                                                 and GOCACHE (compile cache)
+#   <snapshot>-<builder sha12>/cargo-target/<pkg> -> RF_CARGO_TARGET_DIR   a Rust package's cargo
+#                                                                 target dir, which its PKGBUILD links
+#                                                                 in as ./target (inputplumber)
+#   cargo                              -> /cargohome              CARGO_HOME (crate downloads + git deps)
+#
+# The cargo target dir is what makes a patch-only rebuild of a Rust package cheap under qemu: the
+# ~340 dependency crates are reused and only the package's own crate and the link run again. The
+# PKGBUILD touches its own sources before cargo runs, so that crate is ALWAYS rebuilt (dropping a
+# patch puts files back to the tarball's older mtimes, which cargo alone would take as unchanged).
+# Dependencies are fingerprinted by cargo on version, features, flags and rustc, not mtime. Keyed
+# on the builder like the pacman folders, since a new rustc invalidates all of it anyway.
 # None is an input of inputhash.sh: like ccache they change how fast a package builds, never what
 # it is built from. Off on CI (a runner's cache dies with it) unless RETROFORGE_DLCACHE=1;
 # RETROFORGE_DLCACHE=0 turns them off locally.
@@ -158,8 +169,11 @@ if [ "$USE_DLCACHE" != 0 ]; then
       rm -rf "$old" || echo "[overlay] could not remove $old; make clean-dlcache clears it" >&2
     done
   fi
-  mkdir -p "$DLCACHE_HOST/$pkgcache/pacman" "$DLCACHE_HOST/$pkgcache/sync" "$DLCACHE_HOST/go"
+  mkdir -p "$DLCACHE_HOST/$pkgcache/pacman" "$DLCACHE_HOST/$pkgcache/sync" "$DLCACHE_HOST/go" \
+           "$DLCACHE_HOST/$pkgcache/cargo-target" "$DLCACHE_HOST/cargo"
   DLCACHE_MOUNT=(-v "$DLCACHE_HOST/$pkgcache/pacman":/var/cache/pacman/pkg
+                 -v "$DLCACHE_HOST/$pkgcache/cargo-target":/cargotarget
+                 -v "$DLCACHE_HOST/cargo":/cargohome
                  -v "$DLCACHE_HOST/$pkgcache/sync":/var/lib/pacman/sync
                  -v "$DLCACHE_HOST/go":/gocache)
 fi
@@ -489,7 +503,8 @@ handback_shared() {
   [ ${#CCACHE_MOUNT[@]} -eq 0 ] || m+=(-v "$CCACHE_HOST":/hb/ccache)
   if [ ${#DLCACHE_MOUNT[@]} -gt 0 ]; then
     m+=(-v "$DLCACHE_HOST/$pkgcache/pacman":/hb/pacman -v "$DLCACHE_HOST/$pkgcache/sync":/hb/sync
-        -v "$DLCACHE_HOST/go":/hb/go)
+        -v "$DLCACHE_HOST/go":/hb/go -v "$DLCACHE_HOST/$pkgcache/cargo-target":/hb/cargotarget
+        -v "$DLCACHE_HOST/cargo":/hb/cargohome)
   fi
   [ ${#m[@]} -gt 0 ] || return 0
   ctr run --rm --platform linux/arm64 -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" \
@@ -605,9 +620,10 @@ build_one() {
       # win over the GOPATH="$srcdir/gopath" the Go PKGBUILDs export, so those need no change.
       dl_env=()
       if [ "$USE_DLCACHE" != 0 ]; then
-        mkdir -p /gocache/mod /gocache/build
-        chown -R builder /gocache
-        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build)
+        mkdir -p /gocache/mod /gocache/build "/cargotarget/$PKG"
+        chown -R builder /gocache /cargohome "/cargotarget/$PKG"
+        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build
+                CARGO_HOME=/cargohome RF_CARGO_TARGET_DIR="/cargotarget/$PKG")
       fi
       # Parallel make (see THREADS in the host script). Written into makepkg.conf as well as the
       # environment, because makepkg.conf is read after the environment and would win if it set
