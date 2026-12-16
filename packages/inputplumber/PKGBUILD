@@ -72,6 +72,17 @@ build() {
   # target/release/, not the Makefile's
   # target/<TARGET_ARCH>/release/; package() bridges that with TARGET_ARCH=. so upstream's
   # install target still owns the file list.
+  #
+  # Thin LTO over 16 codegen units instead of upstream's [profile.release] `lto = true` +
+  # `codegen-units = 1`. Those two make the end of the build ONE thread: the inputplumber crate
+  # (most of the code) is optimised as a single unit, then fat LTO re-optimises it together with
+  # all ~340 dependencies, again on one thread. Natively that is minutes; under arm64 qemu on an
+  # x86 box it was most of an hour-plus build, with every other core idle. Thin LTO keeps the
+  # cross-crate inlining and spreads both steps across cores. The cost is a somewhat larger
+  # binary, and no speed that matters for a daemon that sleeps on its input fds (0005). Set here,
+  # not in a shared file, so the change moves this package's inputhash (packages/README.md).
+  export CARGO_PROFILE_RELEASE_LTO=thin
+  export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
   cargo build --frozen --release
 }
 
