@@ -191,7 +191,12 @@ func _update_running(status: Dictionary) -> bool:
 	if pid == "":
 		var run := OS.get_environment("XDG_RUNTIME_DIR")
 		pid = (run if run != "" else "/tmp").path_join("retroforge/update.pid")
-	return FileAccess.file_exists(pid)
+	if not FileAccess.file_exists(pid):
+		return false
+	# The run removes its pid file as it ends; one killed outright (SIGKILL, the session stopped) left
+	# it, and the update counted as running until the next boot. Running only while that pid lives.
+	var n := FileAccess.get_file_as_string(pid).strip_edges()
+	return not n.is_valid_int() or DirAccess.dir_exists_absolute("/proc/" + n)
 
 
 ## Whether a store whose games update is signed in: steamcli's login, GOG's or Epic's (the store

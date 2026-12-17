@@ -713,7 +713,7 @@ ok = ('const SIGN_IN_ID := "retroforge-steam-sign-in"' in s and 'const SIGN_IN_N
       and "item.provider_app_id = SIGN_IN_ID" in item and 'PackedStringArray(["retroforge", "steam", "cloud"])' in item
       and "item.installed = false" in item and "steam_app" not in item
       and inst.index("if item.provider_app_id == SIGN_IN_ID:") < inst.index("sign_in_requested.emit()")
-      < inst.index("install_completed.emit(item, false)") < inst.index("return") < inst.index("_through_steamcli(")
+      < inst.index('_answer(&"install_completed", item, false)') < inst.index("return") < inst.index("_through_steamcli(")
       and "item.provider_app_id != SIGN_IN_ID" in upd and "item.provider_app_id != SIGN_IN_ID" in uninst
       and card.index("steam_launch.provider_app_id == steam.SIGN_IN_ID") < card.index("_open_stores()")
       < card.index("menu_state_machine.push_state(launcher_state)")
@@ -760,8 +760,9 @@ uninst = s[s.index("func uninstall("):s.index("func _through_steamcli(")]
 ok = ('if _busy.has(key):' in scan and 'game["installed"] = _busy[key]' in scan
       and scan.index('game["installed"] = _busy[key]') < scan.index("items.append(_launch_item(game))")
       and all(b.index("_busy[item.provider_app_id] = item.installed") < b.index("await _through_steamcli(")
-              < b.index("_busy.erase(item.provider_app_id)") < b.index("_completed.emit(item, done)")
-              < b.index("library_manager.load_library.call_deferred(library_id)") for b in (inst, uninst)))
+              < b.index("_busy.erase(item.provider_app_id)") < b.index(done)
+              < b.index("library_manager.load_library.call_deferred(library_id)")
+              for b, done in ((inst, '_answer(&"install_completed", item, done)'), (uninst, "uninstall_completed.emit(item, done)"))))
 sys.exit(0 if ok else 1)
 PY2
 # B from a game's page on a tab of ours (Steam) focused, and scrolled to, its first game: library_menu.gd
@@ -4222,6 +4223,29 @@ assert sets.index('playing.name = "RetroForgePlayUpdates"') > sets.index('auto.n
 assert sets.index('auto.name = "RetroForgeAutoUpdate"') > sets.index("for store in STORES:") and 'if store == "steam":\n\t\t\tvar auto' not in sets
 PY8
 # GOG and Epic update as Steam does: OGUI's Update runs `store <s> update <id>`, has_update reads
+# InstallManager awaits install_completed / update_completed only after install_to() / update() return:
+# an answer given before (the Sign in to Steam card, Install signed out, a run already going) was lost,
+# the request stayed OGUI's current install and Main menu said "Downloads (1)" with nothing downloading
+# (user, 2026-12-17). Both libraries answer on the next idle frame; uninstall (OGUI connects first) as is.
+python3 - "$SRC/library_steam.gd" "$SRC/library_store.gd" <<'PY10' \
+  && ok "Steam, GOG and Epic installs and updates always answer InstallManager (no stuck Downloads (1))" \
+  || bad "an install or update can answer InstallManager before it awaits: Downloads stays at (1)"
+import re, sys
+for path in sys.argv[1:]:
+    s = open(path).read()
+    helper = s[s.index("func _answer("):]
+    assert 'call_deferred(&"emit_signal", sig, item, done)' in helper.split("\n\n")[0], path
+    assert not re.search(r"\b(install|update)_completed\.emit\(", s), path
+    assert "uninstall_completed.emit(item, done)" in s or "uninstall_completed.emit(item, await" in s, path
+PY10
+python3 - "$SRC/downloads_page.gd" <<'PY11' \
+  && ok "Downloads: a background update killed without removing its pid file no longer counts as running" \
+  || bad "Downloads counts a background update as running from a stale pid file"
+import sys
+s = open(sys.argv[1]).read()
+run = s[s.index("func _update_running("):s.index("func _signed_in(")]
+assert 'DirAccess.dir_exists_absolute("/proc/" + n)' in run and "get_file_as_string(pid)" in run
+PY11
 # <state>/retroforge/<s>-updates.json, check_updates is `store <s> check`; Xbox Cloud Gaming has none.
 python3 - "$SRC/library_store.gd" <<'PY9' \
   && ok "library_store.gd: GOG and Epic games update, show an update waiting and check, as Steam's do" \
@@ -4229,7 +4253,7 @@ python3 - "$SRC/library_store.gd" <<'PY9' \
 import sys
 s = open(sys.argv[1]).read()
 upd = s[s.index("func update("):s.index("func has_update(")]
-assert '_run(item, "update")' in upd and "update_completed.emit(item, done)" in upd
+assert '_run(item, "update")' in upd and '_answer(&"update_completed", item, done)' in upd
 assert 'if store == "xbox" or not item.installed:' in s and '"retroforge/%s-updates.json" % store' in s
 assert '[store, "check", "--max-age", "600"]' in s and "func updates_waiting()" in s
 PY9

@@ -184,19 +184,28 @@ static func launch_item(store_name: String, tool_path: String, game: Dictionary,
 
 ## OGUI's Install (Library.install_to calls this).
 func install(item: LibraryLaunchItem) -> void:
-	install_completed.emit(item, await _run(item, "install"))
+	_answer(&"install_completed", item, await _run(item, "install"))
 
 
 func uninstall(item: LibraryLaunchItem) -> void:
 	uninstall_completed.emit(item, await _run(item, "uninstall"))
 
 
+## InstallManager awaits install_completed / update_completed only once install() or update() has
+## returned, so an answer given before that (_run's false for a game whose run is
+## already going: no await in between) was never heard: its request stayed OGUI's current install for good,
+## Main menu showed "Downloads (1)" with nothing downloading and every later install queued behind it.
+## Given on the next idle frame, after the await, it always arrives (and changes nothing when it comes
+## after a real download).
+func _answer(sig: StringName, item: LibraryLaunchItem, done: bool) -> void:
+	call_deferred(&"emit_signal", sig, item, done)
+
 ## OGUI's Update (InstallManager.update: the game's page, Main menu > Downloads > Updates): `store <s>
 ## update <id>`, the installed build brought to the store's newest, its progress on the card.
 func update(item: LibraryLaunchItem) -> void:
 	var done := await _run(item, "update")
 	_updates_stamp = -1
-	update_completed.emit(item, done)
+	_answer(&"update_completed", item, done)
 
 
 ## Whether the last check (`store check` / `store <s> check`: the scheduled run, Updates, a game's page)

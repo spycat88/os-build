@@ -220,7 +220,7 @@ func _launch_item(game: Dictionary) -> LibraryLaunchItem:
 func install(item: LibraryLaunchItem) -> void:
 	if item.provider_app_id == SIGN_IN_ID:
 		sign_in_requested.emit()
-		install_completed.emit(item, false)
+		_answer(&"install_completed", item, false)
 		return
 	var done := false
 	_busy[item.provider_app_id] = item.installed
@@ -230,9 +230,18 @@ func install(item: LibraryLaunchItem) -> void:
 		logger.info("%s: not installed: signed out of Steam" % item.name)
 		sign_in_requested.emit()
 	_busy.erase(item.provider_app_id)
-	install_completed.emit(item, done)
+	_answer(&"install_completed", item, done)
 	library_manager.load_library.call_deferred(library_id)
 
+
+## InstallManager awaits install_completed / update_completed only once install() or update() has
+## returned, so an answer given before that (the Sign in to Steam card, Install while signed out, a run
+## already going for the game) was never heard: its request stayed OGUI's current install for good,
+## Main menu showed "Downloads (1)" with nothing downloading and every later install queued behind it.
+## Given on the next idle frame, after the await, it always arrives (and changes nothing when it comes
+## after a real download).
+func _answer(sig: StringName, item: LibraryLaunchItem, done: bool) -> void:
+	call_deferred(&"emit_signal", sig, item, done)
 
 ## OGUI's Update (InstallManager.update): the game brought up to date through steamcli, as an install of
 ## it is (steamcli install of an installed game fetches only what changed).
@@ -243,7 +252,7 @@ func update(item: LibraryLaunchItem) -> void:
 		done = await _through_steamcli(item, "install")
 	_busy.erase(item.provider_app_id)
 	_updates_stamp = -1
-	update_completed.emit(item, done)
+	_answer(&"update_completed", item, done)
 	library_manager.load_library.call_deferred(library_id)
 
 
