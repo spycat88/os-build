@@ -639,9 +639,11 @@ for f in ("library_store.gd", "library_steam.gd"):
 assert 'var deletable: bool = not p["update"] and lib != null and lib.has_method("can_discard")' in page
 assert '"x": "Delete" if deletable else ""' in page and '_discard.bind(p["library"], p["id"], p["name"]) if deletable' in page
 disc = page[page.index("func _discard("):page.index("func _unpause(")]
-assert 'dialog.open(row, "Delete what was downloaded of %s?" % game, "Delete", "Keep")' in disc
-assert "var done: bool = await lib.discard(id, game)" in disc and "InstallPause.remove(lib_id, id)" in disc
-assert disc.index("await dialog.choice_selected") < disc.index("await lib.discard(id, game)")
+assert "await InstallPause.ask_and_discard(" in disc  # the asking and deleting, shared with the game page's bin
+ask = pause[pause.index("static func ask_and_discard("):]
+assert 'dialog.open(focus, "Delete what was downloaded of %s?" % game, "Delete", "Keep")' in ask
+assert "var done: bool = await library.discard(id, game)" in ask and "remove(library.library_id, id)" in ask
+assert ask.index("await dialog.choice_selected") < ask.index("await library.discard(id, game)")
 assert '_hint.set("text", x if x != "" else HINTS[emulator_id])' in page and 'node.set_meta("x", r.get("x", ""))' in page
 assert '"waiting": "Stopping the update"' in page
 steam = open(src + "/library_steam.gd").read()
@@ -659,6 +661,33 @@ assert '+		launch_button.text = tr("Resume") if _is_paused() else tr("Install")'
 assert "+	launch_button.disabled = not _can_pause()" in patch and "+			_pausing_library().pause_install(launch_item)" in patch
 assert '+			verb = "paused"' in patch
 PYPAUSE
+# Delete a paused download from the game page and beside Resume too (user, 2026-12-17: "add the
+# bin/uninstall/remove icon next to the settings icon that will cancel the download and remove the files",
+# "a Cancel button in the Downloading menu next to resume that does the same"): asked first, as X's Delete.
+python3 - "$SRC" "$ROOT/packages/opengamepadui" <<'PYDISCARD' \
+  && ok "Delete a paused download: the game page's bin (0098) and Cancel beside Resume, asked first as X's Delete" \
+  || bad "a paused download cannot be deleted from the game page's bin or a Cancel beside Resume"
+import os, sys
+src, pkg = sys.argv[1], sys.argv[2]
+page = open(src + "/downloads_page.gd").read()
+pause = open(src + "/install_pause.gd").read()
+assert 'rows[-1]["cancel_button"] = "Cancel"' in page and "cancel_action" not in page
+assert "_add_cancel_button(node, r)" in page and 'cancel_button.button_up.connect(_on_row_pressed.bind(row, "cancel"))' in page
+assert "cancel_button.focus_neighbor_left = cancel_button.get_path_to(resume_button)" in page
+dp = pause[pause.index("static func ask_and_discard("):]
+assert dp.index("await dialog.choice_selected") < dp.index("await library.discard(id, game)")
+assert "remove(library.library_id, id)" in dp
+disc = page[page.index("func _discard("):page.index("func _unpause(")]
+assert "InstallPause.ask_and_discard(" in disc and "dialog" not in disc and "lib.discard(" not in disc
+for f in ("library_steam.gd", "library_store.gd"):
+    assert "await InstallPause.ask_and_discard(self, item.provider_app_id, item.name, focus)" in open(src + "/" + f).read(), f
+name = "0098-game-page-the-bin-deletes-a-paused-download.patch"
+assert name in open(os.path.join(pkg, "source.pin")).read()
+patch = open(os.path.join(pkg, "patches", name)).read()
+assert "+\t\tdelete_container.visible = _can_delete_paused()" in patch
+assert "+\t\t\t_pausing_library().discard_paused(launch_item, delete_button)" in patch
+assert "+\t\tand library.can_discard(launch_item.provider_app_id)" in patch
+PYDISCARD
 # A on a Downloads tab enters it only when it has a button (user, 2026-12-12: "if there is no button like
 # clear all or update then A should not work"): a text-only page left the focus on the list with the page
 # state pushed. A page that loses its last button with the focus in it hands the focus back to the list.

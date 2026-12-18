@@ -391,3 +391,12 @@ static func fetch_art(cache_dir: String, launch: LibraryLaunchItem, kind: int) -
 		if mark:
 			mark.close()
 	return ""
+
+
+## The game page's bin on a paused install (OGUI 0098): as Downloads' Delete (InstallPause.ask_and_discard),
+## then the library read again.
+func discard_paused(item: LibraryLaunchItem, focus: Control) -> bool:
+	var done: bool = await InstallPause.ask_and_discard(self, item.provider_app_id, item.name, focus)
+	if done:
+		library_manager.load_library.call_deferred(library_id)
+	return done

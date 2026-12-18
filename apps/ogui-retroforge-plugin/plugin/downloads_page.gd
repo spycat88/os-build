@@ -9,9 +9,9 @@ extends ScrollContainer
 ## can stop it (can_pause / pause_install: our store helper's runs):
 ## the game goes to Paused (install_pause.gd) with how far it got and Resume, which queues its install
 ## or update again and goes on from what is on disk. X cancels the focused row (named in OGUI's bottom
-## bar): the download (cancel_install); on a paused Steam or GOG install, Delete: asked first, then what it
-## downloaded is deleted (the library's discard); a paused update or Epic install only leaves the list
-## (its files stay for its Install or update).
+## bar): the download (cancel_install); on a paused Steam or GOG install, Delete, also its Cancel beside
+## Resume: asked first, then what it downloaded is deleted (the library's discard); a paused update or Epic
+## install only leaves the list (its files stay for its Install or update).
 ## Each game's row has its cover beside it.
 ##
 ## UPDATES. The background update of Steam's, GOG's and Epic's games, all the same way (store update,
@@ -295,6 +295,8 @@ func _view(id: String) -> Array:
 						"x": "Delete" if deletable else "",
 						"cancel": _discard.bind(p["library"], p["id"], p["name"]) if deletable
 							else _unpause.bind(p["library"], p["id"])})
+					if deletable:  # Cancel beside Resume: the row's X (its "cancel": asked first, then deleted)
+						rows[-1]["cancel_button"] = "Cancel"
 			var queue := _queue()
 			if not queue.is_empty():
 				rows.append({"key": "waiting", "kind": "section", "text": "Waiting"})
@@ -358,7 +360,7 @@ func _refresh() -> void:
 	var rows := _view(emulator_id)
 	var keys: Array = []
 	for r in rows:
-		keys.append("%s:%s:%s:%s" % [r["key"], r["kind"], r.get("button", ""), r.get("art", "")])
+		keys.append("%s:%s:%s:%s:%s" % [r["key"], r["kind"], r.get("button", ""), r.get("cancel_button", ""), r.get("art", "")])
 	var shape := ";".join(keys)
 	if shape != _shape:
 		_build(rows)
@@ -430,6 +432,8 @@ func _build(rows: Array) -> void:
 			_set_art(art, str(r["art"]))
 		else:
 			_rows.add_child(node)
+		if str(r.get("cancel_button", "")) != "":
+			_add_cancel_button(node, r)
 	_focus_group.recalculate_focus()
 	if had_focus:
 		if FocusGroup.find_focusable(_rows.get_children(), _rows) == null:
@@ -449,10 +453,30 @@ func _set_art(rect: TextureRect, game: String) -> void:
 
 
 ## The action of the latest read, not of the build: a row stays across polls.
-func _on_row_pressed(row: Control) -> void:
-	var action = row.get_meta("action", null)
+func _on_row_pressed(row: Control, meta := "action") -> void:
+	var action = row.get_meta(meta, null)
 	if action is Callable and action.is_valid():
 		action.call()
+
+
+## A paused install's Cancel, right of its Resume: the row's "cancel", what X does on it. Left from it goes
+## back to Resume, not out to the list; Right stays on it.
+func _add_cancel_button(row: Control, r: Dictionary) -> void:
+	var resume_button := row.get_node_or_null("%CardButton") as Control
+	if resume_button == null:
+		return
+	var cancel_button := (load("res://core/ui/components/card_button.tscn") as PackedScene).instantiate() as Control
+	cancel_button.name = "CancelButton"
+	cancel_button.text = r["cancel_button"]
+	cancel_button.disabled = r["disabled"]
+	cancel_button.custom_minimum_size = resume_button.custom_minimum_size
+	cancel_button.size_flags_horizontal = resume_button.size_flags_horizontal
+	cancel_button.size_flags_vertical = resume_button.size_flags_vertical
+	resume_button.add_sibling(cancel_button)
+	resume_button.focus_neighbor_right = resume_button.get_path_to(cancel_button)
+	cancel_button.focus_neighbor_left = cancel_button.get_path_to(resume_button)
+	cancel_button.focus_neighbor_right = NodePath(".")
+	cancel_button.button_up.connect(_on_row_pressed.bind(row, "cancel"))
 
 
 ## `store <args>` on a worker thread (update-now, update-stop), then the page again.
@@ -523,24 +547,19 @@ func _resume(lib_id: String, id: String, game: String) -> void:
 ## discard, `store <s> discard`) and the game leaves the list. Kept on the list when that fails (said).
 func _discard(lib_id: String, id: String, game: String) -> void:
 	var key := "%s:%s" % [lib_id, id]
-	var lib := library_manager.get_library_by_id(lib_id)
-	var dialog := get_tree().get_first_node_in_group("dialog") as Dialog
-	var row := get_viewport().gui_get_focus_owner()
-	if lib == null or dialog == null or _deleting.has(key):
+	if _deleting.has(key):
 		return
 	_deleting[key] = false
-	dialog.open(row, "Delete what was downloaded of %s?" % game, "Delete", "Keep")
-	var yes: bool = await dialog.choice_selected
-	var launch := _launch_of(lib_id, id, game)
-	if not yes or (launch != null and install_manager.is_queued_or_installing(launch)):  # or resumed meanwhile
-		_deleting.erase(key)
-		return
-	_deleting[key] = true
-	_refresh()
-	var done: bool = await lib.discard(id, game)
+	var deleting := func() -> void:
+		_deleting[key] = true
+		_refresh()
+	var done: bool = await InstallPause.ask_and_discard(library_manager.get_library_by_id(lib_id), id, game,
+		get_viewport().gui_get_focus_owner(), deleting)
+	var started: bool = _deleting[key]
 	_deleting.erase(key)
+	if not started:  # kept, resumed meanwhile, or nothing to ask with: the row stays as it was
+		return
 	if done:
-		InstallPause.remove(lib_id, id)
 		_remember(game, "Download deleted", true)
 	if is_instance_valid(_focus_group):
 		_focus_group.current_focus = null

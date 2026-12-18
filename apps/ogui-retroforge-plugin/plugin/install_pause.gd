@@ -92,6 +92,30 @@ static func percent_of(library: String, id: String) -> int:
 	return -1
 
 
+## Delete a paused install's download (Downloads' X and Cancel, the game page's bin: OGUI 0098): asked
+## first, then the library's discard, and off Paused once it is gone. Not when it is no longer paused, or
+## was resumed while asked. on_deleting runs once the player said yes. Untyped (no OGUI types).
+static func ask_and_discard(library, id: String, game: String, focus, on_deleting := Callable()) -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	var dialog = tree.get_first_node_in_group("dialog") if tree else null
+	if library == null or dialog == null or not has(library.library_id, id):
+		return false
+	dialog.open(focus, "Delete what was downloaded of %s?" % game, "Delete", "Keep")
+	var yes: bool = await dialog.choice_selected
+	var installs = load("res://core/global/install_manager.tres")
+	var item = library.library_manager.get_app_by_name(game)
+	var launch = item.get_launch_item(library.library_id) if item else null
+	if not yes or not has(library.library_id, id) \
+			or (launch != null and installs.is_queued_or_installing(launch)):  # kept, or resumed meanwhile
+		return false
+	if on_deleting.is_valid():
+		on_deleting.call()
+	var done: bool = await library.discard(id, game)
+	if done:
+		remove(library.library_id, id)
+	return done
+
+
 ## Forget it (its download started again, or the player dropped it): true when it was there.
 static func remove(library: String, id: String) -> bool:
 	_load()

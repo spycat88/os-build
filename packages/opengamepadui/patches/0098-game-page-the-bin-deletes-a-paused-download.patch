@@ -1,0 +1,55 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 23:42:58 +0000
+Subject: [PATCH] game page: the bin beside Settings deletes a paused download
+
+A game whose store download is paused (0095) gets the bin beside Settings,
+which otherwise shows only for an installed game. Pressing it asks, then
+deletes what was downloaded (RetroForge's libraries: discard_paused); the
+button then hides and the focus goes back to the launch button.
+---
+ core/ui/card_ui/launch/game_launch_menu.gd | 21 ++++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/core/ui/card_ui/launch/game_launch_menu.gd b/core/ui/card_ui/launch/game_launch_menu.gd
+index 5c96268..29ba8c9 100644
+--- a/core/ui/card_ui/launch/game_launch_menu.gd
++++ b/core/ui/card_ui/launch/game_launch_menu.gd
+@@ -259,7 +259,11 @@ func _update_uninstall_button() -> void:
+ 	if not launch_item:
+ 		return
+ 	if not launch_item.installed:
+-		delete_container.visible = false
++		# A paused download: the bin deletes what it downloaded
++		var had_focus := delete_button.has_focus()
++		delete_container.visible = _can_delete_paused()
++		if had_focus and not delete_container.visible:
++			launch_button.grab_focus.call_deferred()
+ 		return
+ 	var provider := LibraryManager.get_library_by_id(launch_item._provider_id)
+ 	if not provider.supports_uninstall:
+@@ -390,10 +394,25 @@ func _on_update() -> void:
+ 	launch_button.grab_focus.call_deferred()
+ 
+ 
++## Whether the game's paused download can be deleted (the bin beside Settings while the game is not
++## installed; RetroForge's libraries: discard_paused, which asks first).
++func _can_delete_paused() -> bool:
++	var library := _pausing_library()
++	return library != null and library.has_method("discard_paused") and _is_paused() \
++		and not InstallManager.is_queued_or_installing(launch_item) \
++		and library.can_discard(launch_item.provider_app_id)
++
++
+ func _on_uninstall() -> void:
+ 	# Do nothing if we're already installing
+ 	if InstallManager.is_queued_or_installing(launch_item):
+ 		return
++
++	# A paused download: what it downloaded deleted, once the player says so
++	if not launch_item.installed:
++		if _can_delete_paused():
++			_pausing_library().discard_paused(launch_item, delete_button)
++		return
+ 	var notify := Notification.new("Uninstalling " + launch_item.name)
+ 	NotificationManager.show(notify)
+ 
