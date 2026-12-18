@@ -149,8 +149,10 @@ DEV_ENV := -e RETROFORGE_DEV -e RETROFORGE_WIFI -e RETROFORGE_WIFI_SSID -e RETRO
 # dev.env.local on a host, repository secrets in CI. Without it the image cannot scrape ROM art.
 # SCRAPER_STAMP re-assembles the root when it appears or goes (presence only, like DEV_WIFI: a
 # secret's value never names a file).
-SCRAPER_ENV   := -e RETROFORGE_SS_DEVID -e RETROFORGE_SS_DEVPASSWORD
-SCRAPER_STAMP := work/.rootfs-scraper-$(if $(RETROFORGE_SS_DEVID),$(if $(RETROFORGE_SS_DEVPASSWORD),on,off),off)
+# RetroForge's SteamGridDB API key rides along (rootfs/lib-assemble-steamgriddb.sh): the Steam cards'
+# hero and logo for games Valve has none for. Its presence is in the same stamp.
+SCRAPER_ENV   := -e RETROFORGE_SS_DEVID -e RETROFORGE_SS_DEVPASSWORD -e RETROFORGE_SGDB_KEY
+SCRAPER_STAMP := work/.rootfs-scraper-$(if $(RETROFORGE_SS_DEVID),$(if $(RETROFORGE_SS_DEVPASSWORD),on,off),off)-sgdb-$(if $(RETROFORGE_SGDB_KEY),on,off)
 
 # Per-build identity, stamped into /etc/retroforge-release by rootfs/assemble-rootfs.sh so a flashed
 # device can name the release it came from. RETROFORGE_VERSION is set by CI from the release tag and

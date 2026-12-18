@@ -1997,6 +1997,58 @@ func test_steam_apps() -> void:
 	check("steam art fetch: a hero Valve adds later is kept, and the backdrop that stood in for it goes",
 		[FileAccess.get_file_as_string(SteamApps.fetch_art(art, 7000, 2)), FileAccess.file_exists(SteamApps.backdrop_path(art, 7000))],
 		[webp + "hero7000", false])
+	# SteamGridDB, for the hero and logo Valve has none of: its API played by a folder, <api>/<kind>/steam/<appid>.
+	var sgdb := "$T/sgdb"
+	OS.set_environment("RETROFORGE_STEAM_SGDB_API", "file://" + sgdb)
+	OS.set_environment("XDG_CONFIG_HOME", "$T/config")
+	SteamApps.sgdb_image_key = "$T/no-sgdb-key"
+	write(sgdb + "/heroes/steam/7100", JSON.stringify({"success": true, "data": [{"url": "file://$T/sgdb-img/hero7100.png"}]}))
+	write(sgdb + "/logos/steam/7100", JSON.stringify({"success": true, "data": [{"url": "http://insecure/logo.png"}, {"url": "file://$T/sgdb-img/logo7100.png"}]}))
+	write("$T/sgdb-img/hero7100.png", webp + "sgdbhero")
+	write("$T/sgdb-img/logo7100.png", webp + "sgdblogo")
+	write(cdn + "/7100/page_bg_generated_v6b.jpg", webp + "bg7100")
+	check("steam sgdb: no key, nothing asked: the banner is the backdrop, no logo",
+		[SteamApps.sgdb_key(), SteamApps.fetch_sgdb(art, 7100, 2), SteamApps.prefetch_art(root, art, [{"appid": 7100}]),
+		 FileAccess.file_exists(SteamApps.backdrop_path(art, 7100)), SteamApps.sgdb_marked(art, 7100, 2)],
+		["", "", 1, true, false])
+	write("$T/config/retroforge/steamgriddb.key", "bad key\n")
+	write("$T/sgdb-image.key", "abc123DEF\n")
+	SteamApps.sgdb_image_key = "$T/sgdb-image.key"
+	check("steam sgdb: the player's key, else the image's; one with a space in it is none",
+		SteamApps.sgdb_key(), "abc123DEF")
+	write("$T/config/retroforge/steamgriddb.key", "mine42\n")
+	check("steam sgdb: the player's own key wins", SteamApps.sgdb_key(), "mine42")
+	check("steam sgdb prefetch: the hero and logo Valve lacks from SteamGridDB (https or the seam's file:// only); the backdrop goes",
+		[SteamApps.prefetch_art(root, art, [{"appid": 7100}]),
+		 FileAccess.get_file_as_string(SteamApps.sgdb_path(art, 7100, 2)), FileAccess.get_file_as_string(SteamApps.sgdb_path(art, 7100, 3)),
+		 FileAccess.file_exists(SteamApps.backdrop_path(art, 7100))],
+		[2, webp + "sgdbhero", webp + "sgdblogo", false])
+	check("steam sgdb prefetch: kept art is not asked again", SteamApps.prefetch_art(root, art, [{"appid": 7100}]), 0)
+	write(cdn + "/7200/page_bg_generated_v6b.jpg", webp + "bg7200")
+	write(sgdb + "/heroes/steam/7200", JSON.stringify({"success": true, "data": []}))
+	check("steam sgdb: an app it has no art for (none listed, or not known): marked; the banner is the backdrop",
+		[SteamApps.prefetch_art(root, art, [{"appid": 7200}]), SteamApps.sgdb_marked(art, 7200, 2), SteamApps.sgdb_marked(art, 7200, 3),
+		 FileAccess.get_file_as_string(SteamApps.backdrop_path(art, 7200))],
+		[1, true, true, webp + "bg7200"])
+	check("steam sgdb: only the hero and logo are asked", [SteamApps.sgdb_path(art, 7100, 0), SteamApps.fetch_sgdb(art, 7100, 1)], ["", ""])
+	write(sgdb + "/heroes/steam/7300", "<html>Sign in to the Wi-Fi</html>")
+	check("steam sgdb: an answer that is not its JSON: none, not marked (asked again)",
+		[SteamApps.fetch_sgdb(art, 7300, 2), SteamApps.sgdb_marked(art, 7300, 2)], ["", false])
+	OS.set_environment("RETROFORGE_STEAM_SGDB_API", "http://127.0.0.1:9")
+	check("steam sgdb: unreachable: none, not marked", [SteamApps.fetch_sgdb(art, 7400, 3), SteamApps.sgdb_marked(art, 7400, 3)], ["", false])
+	write(art + "/7500/library_hero.jpg.missing", "")
+	check("steam sgdb prefetch: unreachable with a key: stops there, no backdrop yet",
+		[SteamApps.prefetch_art(root, art, [{"appid": 7500}, {"appid": 7501}]), FileAccess.file_exists(SteamApps.backdrop_path(art, 7500))],
+		[0, false])
+	write(cdn + "/7100/library_hero.jpg", webp + "hero7100")
+	DirAccess.remove_absolute(art + "/7100/library_hero.jpg.missing")
+	check("steam sgdb: a hero Valve adds later drops SteamGridDB's",
+		[FileAccess.get_file_as_string(SteamApps.fetch_art(art, 7100, 2)), FileAccess.file_exists(SteamApps.sgdb_path(art, 7100, 2))],
+		[webp + "hero7100", false])
+	OS.set_environment("RETROFORGE_STEAM_SGDB_API", "")
+	SteamApps.sgdb_image_key = "$T/no-sgdb-key"
+	DirAccess.remove_absolute("$T/config/retroforge/steamgriddb.key")
+	OS.unset_environment("XDG_CONFIG_HOME")
 	OS.set_environment("RETROFORGE_STEAM_ART_CDN", "http://127.0.0.1:9")
 	check("steam art prefetch: unreachable: stops at the first game, nothing marked",
 		[SteamApps.prefetch_art(root, art, [{"appid": 6000}, {"appid": 6001}]), FileAccess.file_exists(art + "/6000/library_hero.jpg.missing"),

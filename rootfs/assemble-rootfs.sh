@@ -273,6 +273,9 @@ fi
 # scraper-login runs on EVERY build (and writes nothing without the login in the environment).
 . "$ROOT/rootfs/lib-assemble-scraper.sh"
 
+# steamgriddb-key runs on EVERY build (and writes nothing without the key in the environment).
+. "$ROOT/rootfs/lib-assemble-steamgriddb.sh"
+
 # gptk-interpose runs on EVERY build.
 . "$ROOT/rootfs/lib-assemble-gptk-interpose.sh"
 

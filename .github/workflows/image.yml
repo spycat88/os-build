@@ -103,6 +103,10 @@ on:
         required: false
       RETROFORGE_SS_DEVPASSWORD:
         required: false
+      # RetroForge's SteamGridDB API key (rootfs/lib-assemble-steamgriddb.sh); absent, Steam games
+      # Valve has no hero or logo for get none from SteamGridDB.
+      RETROFORGE_SGDB_KEY:
+        required: false
       # source-mirror.yml's token; absent, the build fetches what the mirror lacks from upstream.
       SOURCE_MIRROR_TOKEN:
         required: false
@@ -279,6 +283,9 @@ jobs:
           # secrets; without them the image builds but cannot scrape ROM art.
           RETROFORGE_SS_DEVID: ${{ secrets.RETROFORGE_SS_DEVID }}
           RETROFORGE_SS_DEVPASSWORD: ${{ secrets.RETROFORGE_SS_DEVPASSWORD }}
+          # RetroForge's SteamGridDB API key (rootfs/lib-assemble-steamgriddb.sh), world-readable in
+          # the image like the login above. A repository secret.
+          RETROFORGE_SGDB_KEY: ${{ secrets.RETROFORGE_SGDB_KEY }}
         run: |
           set -euo pipefail
           # `rootfs` STOPS BEFORE SIGNING, and that is its entire reason to exist: it is the half of
