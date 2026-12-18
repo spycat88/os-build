@@ -1983,6 +1983,20 @@ func test_steam_apps() -> void:
 		 FileAccess.file_exists(art + "/5001/logo.png.missing"), FileAccess.file_exists(art + "/1145360/logo.png")],
 		[4, webp + "hero5000", webp + "logo5000", webp + "hero5001", true, false])
 	check("steam art prefetch: a second pass fetches nothing", SteamApps.prefetch_art(root, art, listed), 0)
+	# A game Valve has no hero (nor logo) for, as Fable Anniversary: its banner is the store page's backdrop.
+	write(cdn + "/7000/page_bg_generated_v6b.jpg", webp + "bg7000")
+	check("steam art prefetch: no hero: the store page's backdrop stands in for the banner, the hero and logo marked missing",
+		[SteamApps.prefetch_art(root, art, [{"appid": 7000}]), FileAccess.get_file_as_string(SteamApps.backdrop_path(art, 7000)),
+		 SteamApps.marked_missing(art, 7000, 2), SteamApps.marked_missing(art, 7000, 3)],
+		[1, webp + "bg7000", true, true])
+	check("steam art prefetch: a kept backdrop is not fetched again", SteamApps.prefetch_art(root, art, [{"appid": 7000}]), 0)
+	check("steam art fetch: a backdrop for any layout but the banner, or with a URL: nothing asked",
+		[SteamApps.fetch_art(art, 7000, 3, "", true), SteamApps.fetch_art(art, 7000, 2, "file://$T/own/5000/hero.jpg", true)], ["", ""])
+	DirAccess.remove_absolute(art + "/7000/library_hero.jpg.missing")
+	write(cdn + "/7000/library_hero.jpg", webp + "hero7000")
+	check("steam art fetch: a hero Valve adds later is kept, and the backdrop that stood in for it goes",
+		[FileAccess.get_file_as_string(SteamApps.fetch_art(art, 7000, 2)), FileAccess.file_exists(SteamApps.backdrop_path(art, 7000))],
+		[webp + "hero7000", false])
 	OS.set_environment("RETROFORGE_STEAM_ART_CDN", "http://127.0.0.1:9")
 	check("steam art prefetch: unreachable: stops at the first game, nothing marked",
 		[SteamApps.prefetch_art(root, art, [{"appid": 6000}, {"appid": 6001}]), FileAccess.file_exists(art + "/6000/library_hero.jpg.missing"),

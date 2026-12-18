@@ -145,7 +145,8 @@ static func reload_cards(tree: SceneTree, items: Array) -> void:
 
 
 ## A Steam game's art file for a layout, or "": what the client cached, else fetched from Valve's CDN,
-## from the game's own art URL (steamcli's), else under the layout's fixed name (worker thread: it may
+## from the game's own art URL (steamcli's), else under the layout's fixed name, else for a banner the
+## store page's backdrop (SteamApps.BACKDROP: Valve has no hero for some games) (worker thread: it may
 ## download).
 func _steam_path(appid: int, kind: LAYOUT, url: String) -> String:
 	var path := SteamApps.art_path(SteamApps.steam_root(), appid, kind)
@@ -153,6 +154,8 @@ func _steam_path(appid: int, kind: LAYOUT, url: String) -> String:
 		path = await _art.run(SteamApps.fetch_art.bind(SteamApps.art_cache_dir(), appid, kind, url))
 	if path == "":
 		path = await _art.run(SteamApps.fetch_art.bind(SteamApps.art_cache_dir(), appid, kind))
+	if path == "" and kind == LAYOUT.BANNER:
+		path = await _art.run(SteamApps.fetch_art.bind(SteamApps.art_cache_dir(), appid, kind, "", true))
 	return path
 
 

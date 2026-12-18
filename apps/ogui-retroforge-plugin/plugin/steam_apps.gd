@@ -37,6 +37,12 @@ const ART_CDN := "https://steamcdn-a.akamaihd.net/steam/apps"
 const ART_KEYS := ["portrait", "header", "hero", "logo"]
 ## s before art that could not be fetched is tried again.
 const ART_RETRY := 86400
+## OGUI's BANNER layout. A game Valve has no library hero for (Fable Anniversary, which has no logo
+## either: Valve's app info lists only its capsules) gets, for its banner, the backdrop Valve makes for
+## its store page out of the game's own art, under this fixed name on the same CDN, rather than the
+## placeholder (user, 2026-12-18).
+const BANNER := 2
+const BACKDROP := "page_bg_generated_v6b.jpg"
 
 
 ## Steam's folder, where steamcli installs games: $XDG_DATA_HOME/Steam, else ~/.local/share/Steam.
@@ -195,6 +201,11 @@ static func fetched_path(cache_dir: String, appid: int, kind: int, url := "") ->
 	return cache_dir.path_join(str(appid)).path_join(file)
 
 
+## Where fetch_art keeps an app's store-page backdrop (BACKDROP), or "".
+static func backdrop_path(cache_dir: String, appid: int) -> String:
+	return cache_dir.path_join(str(appid)).path_join(BACKDROP) if appid > 0 else ""
+
+
 ## A failure to reach the CDN is said once per run: offline, every card near the screen asks again.
 static var _unreachable_said := false
 
@@ -205,10 +216,13 @@ static var _unreachable_said := false
 ## that art stays without it; a network failure or a busy server is tried again at the next ask. Only
 ## an image is kept (is_image): a Wi-Fi sign-in page answering for the CDN was art forever after. Once
 ## kept, the layout's other copies for the app go (drop_other_art). Each failure is said on stderr
-## (OGUI's journal). Blocks for the download: call it off the main thread. TEST SEAM:
-## RETROFORGE_STEAM_ART_CDN (the fixed names' CDN).
-static func fetch_art(cache_dir: String, appid: int, kind: int, url := "") -> String:
-	var dest := fetched_path(cache_dir, appid, kind, url)
+## (OGUI's journal). With `backdrop`, the BANNER's stand-in instead (BACKDROP, at backdrop_path), from
+## the CDN; nothing else is dropped for it. Blocks for the download: call it off the main thread.
+## TEST SEAM: RETROFORGE_STEAM_ART_CDN (the fixed names' CDN).
+static func fetch_art(cache_dir: String, appid: int, kind: int, url := "", backdrop := false) -> String:
+	if backdrop and (kind != BANNER or url != ""):
+		return ""
+	var dest := backdrop_path(cache_dir, appid) if backdrop else fetched_path(cache_dir, appid, kind, url)
 	if dest == "":
 		return ""
 	if FileAccess.file_exists(dest):
@@ -221,12 +235,12 @@ static func fetch_art(cache_dir: String, appid: int, kind: int, url := "") -> St
 		var base := OS.get_environment("RETROFORGE_STEAM_ART_CDN")
 		if base == "":
 			base = ART_CDN
-		url = "%s/%d/%s" % [base, appid, ART[kind][0]]
+		url = "%s/%d/%s" % [base, appid, BACKDROP if backdrop else ART[kind][0]]
 	# Its own part file: the background pass (prefetch_art) and a card can fetch the same art at once.
 	var part := "%s.%d.part" % [dest, OS.get_thread_caller_id()]
 	var answer := []
 	var code := OS.execute("curl", ["-fsSL", "--max-time", "20", "-w", "%{http_code}", "-o", part, "--", url], answer)
-	var what := "app %d's %s (%s)" % [appid, ART[kind][0].get_basename(), url]
+	var what := "app %d's %s (%s)" % [appid, (BACKDROP if backdrop else ART[kind][0]).get_basename(), url]
 	if code == 0 and FileAccess.file_exists(part) and FileAccess.get_size(part) > 0:
 		if not is_image(part):
 			DirAccess.remove_absolute(part)
@@ -236,7 +250,8 @@ static func fetch_art(cache_dir: String, appid: int, kind: int, url := "") -> St
 			return ""
 		DirAccess.rename_absolute(part, dest)
 		DirAccess.remove_absolute(missing)
-		drop_other_art(dest, kind)
+		if not backdrop:
+			drop_other_art(dest, kind)
 		return dest
 	DirAccess.remove_absolute(part)
 	if gone(code, "".join(answer).strip_edges()):
@@ -267,7 +282,7 @@ static func marked_missing(cache_dir: String, appid: int, kind: int) -> bool:
 ## every owned game's art, each page opened on a placeholder while its art downloaded (Air X,
 ## 2026-12-11; user: all in the background). Art already there or marked missing costs nothing; the
 ## pass stops at the first fetch that neither kept nor marked anything (offline). Blocks: call it off
-## the main thread. How many it fetched.
+## the main thread. A banner Valve has none of is its store-page backdrop (BACKDROP). How many it fetched.
 const PREFETCH_KINDS := [2, 3]
 
 
@@ -283,7 +298,9 @@ static func prefetch_art(root: String, cache_dir: String, games: Array) -> int:
 				continue
 			var url := art_url(meta, kind)
 			var paths := [fetched_path(cache_dir, appid, kind, url), fetched_path(cache_dir, appid, kind)]
-			if FileAccess.file_exists(paths[0]) or FileAccess.file_exists(paths[1]):
+			if kind == BANNER:
+				paths.append(backdrop_path(cache_dir, appid))
+			if paths.any(func(p: String) -> bool: return FileAccess.file_exists(p)):
 				continue
 			if url != "" and fetch_art(cache_dir, appid, kind, url) != "":
 				fetched += 1
@@ -293,6 +310,12 @@ static func prefetch_art(root: String, cache_dir: String, games: Array) -> int:
 				continue
 			if not FileAccess.file_exists(paths[1] + ".missing"):
 				return fetched  # not reached: the cards ask again, and the next listing goes on
+			if kind != BANNER:
+				continue
+			if fetch_art(cache_dir, appid, kind, "", true) != "":
+				fetched += 1
+			elif not FileAccess.file_exists(paths[2] + ".missing"):
+				return fetched
 	return fetched
 
 
@@ -311,14 +334,15 @@ static func is_image(path: String) -> bool:
 
 
 ## The layout's other copies of the app's art, once `kept` is: its fixed name, and other URLs' (art
-## Valve replaced; each URL is kept under its own hash), which nothing reads again.
+## Valve replaced; each URL is kept under its own hash), which nothing reads again, and for a banner
+## the backdrop that stood in for it (a hero Valve added since).
 static func drop_other_art(kept: String, kind: int) -> void:
 	var fixed: String = ART[kind][0]
 	var hashed: String = fixed.get_basename() + "-"
 	for file in DirAccess.get_files_at(kept.get_base_dir()):
 		if file == kept.get_file() or file.ends_with(".part") or file.ends_with(".missing"):
 			continue
-		if file == fixed or file.begins_with(hashed):
+		if file == fixed or file.begins_with(hashed) or (kind == BANNER and file == BACKDROP):
 			DirAccess.remove_absolute(kept.get_base_dir().path_join(file))
 
 

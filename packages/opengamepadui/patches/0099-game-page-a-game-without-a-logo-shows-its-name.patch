@@ -1,0 +1,60 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 01:43:16 +0000
+Subject: [PATCH] game page: a game without a logo shows its name in the logo's
+ place
+
+The logo's placeholder is an empty image, so a game with no logo art
+(Fable Anniversary on Steam: Valve has none for it) opened on a page
+that named no game. While the logo is the placeholder, a label with the
+game's name stands in its place.
+---
+ core/ui/card_ui/launch/game_launch_menu.gd | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/core/ui/card_ui/launch/game_launch_menu.gd b/core/ui/card_ui/launch/game_launch_menu.gd
+index 29ba8c9..4f1f84e 100644
+--- a/core/ui/card_ui/launch/game_launch_menu.gd
++++ b/core/ui/card_ui/launch/game_launch_menu.gd
+@@ -41,6 +41,9 @@ var _opened: LibraryItem
+ ## updates the game through InstallManager. Asked twice a second, not every frame.
+ var update_button: CardIconButton
+ var _update_asked := 0.0
++## The game's name where its logo goes, shown while the game has no logo (the logo's placeholder is
++## an empty image, so the page named no game).
++var logo_name: Label
+ 
+ 
+ # Called when the node enters the scene tree for the first time.
+@@ -61,6 +64,15 @@ func _ready() -> void:
+ 	bar.add_child(update_button)
+ 	bar.move_child(update_button, delete_container.get_index())
+ 	update_button.button_up.connect(_on_update)
++	logo_name = Label.new()
++	logo_name.name = "LogoName"
++	logo_name.visible = false
++	logo_name.custom_minimum_size = Vector2(900, 0)
++	logo_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
++	logo_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
++	logo_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	logo_name.add_theme_font_size_override("font_size", 56)
++	logo.get_parent().add_child(logo_name)
+ 
+ 
+ # Ensure the launcher elements are up-to-date with any installs going on
+@@ -177,6 +189,7 @@ func _show_game() -> void:
+ 	# Set the launcher art to placeholders while we async load the right ones.
+ 	banner.texture = BoxArtManager.get_placeholder(BoxArtProvider.LAYOUT.BANNER)
+ 	logo.texture = BoxArtManager.get_placeholder(BoxArtProvider.LAYOUT.LOGO)
++	logo_name.visible = false
+ 
+ 	# Play a loading animation while the art loads
+ 	loading.visible = true
+@@ -189,6 +202,8 @@ func _show_game() -> void:
+ 	if launcher_state.data.get("item") != library_item:
+ 		return
+ 	logo.texture = logo_texture
++	logo_name.text = library_item.name
++	logo_name.visible = logo_texture == BoxArtManager.get_placeholder(BoxArtProvider.LAYOUT.LOGO)
+ 	var banner_texture = await (
+ 		BoxArtManager.get_boxart_or_placeholder(library_item, BoxArtProvider.LAYOUT.BANNER)
+ 	)
