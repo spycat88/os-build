@@ -344,14 +344,12 @@ static func local_art(item: LibraryItem, kind: int) -> String:
 	var path := SteamApps.art_path(SteamApps.steam_root(), appid, kind)
 	if path != "":
 		return path
-	# What fetch_art kept: from the game's own art URL, else under the layout's fixed name, else
-	# SteamGridDB's (a hero or logo), else a banner's stand-in (the store page's backdrop).
+	# What fetch_art kept: from the game's own art URL, else under the layout's fixed name, else a
+	# banner's stand-in (the store page's backdrop).
 	var cache := SteamApps.art_cache_dir()
 	var kept := [SteamApps.fetched_path(cache, appid, kind)]
 	if url != "":
 		kept.push_front(SteamApps.fetched_path(cache, appid, kind, url))
-	if SteamApps.SGDB_KINDS.has(kind):
-		kept.append(SteamApps.sgdb_path(cache, appid, kind))
 	if kind == SteamApps.BANNER:
 		kept.append(SteamApps.backdrop_path(cache, appid))
 	for fetched in kept:

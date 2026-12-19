@@ -225,149 +225,43 @@ static func fetch_art(cache_dir: String, appid: int, kind: int, url := "", backd
 	var dest := backdrop_path(cache_dir, appid) if backdrop else fetched_path(cache_dir, appid, kind, url)
 	if dest == "":
 		return ""
+	if FileAccess.file_exists(dest):
+		return dest
+	var missing := dest + ".missing"
+	if FileAccess.file_exists(missing) and Time.get_unix_time_from_system() - FileAccess.get_modified_time(missing) < ART_RETRY:
+		return ""
+	DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
 	if url == "":
 		var base := OS.get_environment("RETROFORGE_STEAM_ART_CDN")
 		if base == "":
 			base = ART_CDN
 		url = "%s/%d/%s" % [base, appid, BACKDROP if backdrop else ART[kind][0]]
-	var what := "app %d's %s (%s)" % [appid, (BACKDROP if backdrop else ART[kind][0]).get_basename(), url]
-	return _download(dest, url, what, -1 if backdrop else kind)
-
-
-## Whether a fresh mark says `dest` was answered missing (not asked again for ART_RETRY).
-static func _marked(dest: String) -> bool:
-	var mark := dest + ".missing"
-	return FileAccess.file_exists(mark) and Time.get_unix_time_from_system() - FileAccess.get_modified_time(mark) < ART_RETRY
-
-
-## Its mark that `dest` was answered missing, and the reason on stderr.
-static func _mark_missing(dest: String, why: String) -> void:
-	DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
-	var mark := FileAccess.open(dest + ".missing", FileAccess.WRITE)
-	if mark:
-		mark.close()
-	printerr("RetroForge Steam art: no %s: not asked again for a day" % why)
-
-
-## A network failure, said once per run.
-static func _say_unreached(text: String) -> void:
-	if not _unreachable_said:
-		_unreachable_said = true
-		printerr("RetroForge Steam art: " + text)
-
-
-## `url` kept at `dest` as fetch_art keeps art (see there); `drop_kind` >= 0 drops that layout's other
-## copies once it is kept.
-static func _download(dest: String, url: String, what: String, drop_kind: int) -> String:
-	if FileAccess.file_exists(dest):
-		return dest
-	if _marked(dest):
-		return ""
-	DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
 	# Its own part file: the background pass (prefetch_art) and a card can fetch the same art at once.
 	var part := "%s.%d.part" % [dest, OS.get_thread_caller_id()]
 	var answer := []
 	var code := OS.execute("curl", ["-fsSL", "--max-time", "20", "-w", "%{http_code}", "-o", part, "--", url], answer)
+	var what := "app %d's %s (%s)" % [appid, (BACKDROP if backdrop else ART[kind][0]).get_basename(), url]
 	if code == 0 and FileAccess.file_exists(part) and FileAccess.get_size(part) > 0:
 		if not is_image(part):
 			DirAccess.remove_absolute(part)
-			_say_unreached("%s is not an image (a Wi-Fi sign-in page?): not kept" % what)
+			if not _unreachable_said:
+				_unreachable_said = true
+				printerr("RetroForge Steam art: %s is not an image (a Wi-Fi sign-in page?): not kept" % what)
 			return ""
 		DirAccess.rename_absolute(part, dest)
-		DirAccess.remove_absolute(dest + ".missing")
-		if drop_kind >= 0:
-			drop_other_art(dest, drop_kind)
+		DirAccess.remove_absolute(missing)
+		if not backdrop:
+			drop_other_art(dest, kind)
 		return dest
 	DirAccess.remove_absolute(part)
 	if gone(code, "".join(answer).strip_edges()):
-		_mark_missing(dest, "%s (curl exit %d)" % [what, code])
-	else:
-		_say_unreached("%s not fetched (curl exit %d): asked again next time" % [what, code])
-	return ""
-
-
-## SteamGridDB's API: art its community made, for the games Valve has no hero or logo for (Fable
-## Anniversary had both in the old client's cache; Valve's CDN and app info have neither since,
-## 2026-12-18; user decision: SteamGridDB). OGUI layout -> its kind of art and the query that picks
-## a still image that is neither NSFW nor a joke (its best-voted first).
-const SGDB_API := "https://www.steamgriddb.com/api/v2"
-const SGDB_KINDS := {2: "heroes", 3: "logos"}
-const SGDB_QUERY := "?types=static&nsfw=false&humor=false"
-## Its API key: the player's own (a free account's, Preferences > API on steamgriddb.com) in
-## $XDG_CONFIG_HOME/retroforge/steamgriddb.key, else the one the image ships
-## (rootfs/lib-assemble-steamgriddb.sh). Without one, nothing is asked. TEST SEAM: sgdb_image_key.
-static var sgdb_image_key := "/usr/share/retroforge/steamgriddb/key"
-
-
-static func sgdb_key() -> String:
-	var config := OS.get_environment("XDG_CONFIG_HOME")
-	if config == "":
-		config = OS.get_environment("HOME").path_join(".config")
-	for path in [config.path_join("retroforge/steamgriddb.key"), sgdb_image_key]:
-		if FileAccess.file_exists(path):
-			var key := FileAccess.get_file_as_string(path).strip_edges()
-			if RegEx.create_from_string("^[A-Za-z0-9]+$").search(key):
-				return key
-	return ""
-
-
-## Where fetch_sgdb keeps an app's art for a layout: the fixed name with "-sgdb" in it (so a hero or
-## logo Valve adds later drops it, drop_other_art), or "" for a layout SteamGridDB is not asked for.
-static func sgdb_path(cache_dir: String, appid: int, kind: int) -> String:
-	if appid <= 0 or not SGDB_KINDS.has(kind):
-		return ""
-	var file: String = ART[kind][0]
-	return cache_dir.path_join(str(appid)).path_join("%s-sgdb.%s" % [file.get_basename(), file.get_extension()])
-
-
-## Whether fetch_sgdb was told SteamGridDB has no such art for the app (its mark, fresh).
-static func sgdb_marked(cache_dir: String, appid: int, kind: int) -> bool:
-	var dest := sgdb_path(cache_dir, appid, kind)
-	return dest != "" and _marked(dest)
-
-
-## An app's hero or logo from SteamGridDB (SGDB_KINDS), kept at sgdb_path(): the API names its best,
-## which is fetched as fetch_art fetches. "" when there is no key, no such art (marked as fetch_art
-## marks: an answer with none, or a 404 for an app it does not know) or no answer. Blocks: call it off
-## the main thread. TEST SEAM: RETROFORGE_STEAM_SGDB_API (the API's base).
-static func fetch_sgdb(cache_dir: String, appid: int, kind: int) -> String:
-	var dest := sgdb_path(cache_dir, appid, kind)
-	if dest == "":
-		return ""
-	if FileAccess.file_exists(dest):
-		return dest
-	if _marked(dest):
-		return ""
-	var key := sgdb_key()
-	if key == "":
-		return ""
-	var base := OS.get_environment("RETROFORGE_STEAM_SGDB_API")
-	if base == "":
-		base = SGDB_API
-	var api := "%s/%s/steam/%d%s" % [base, SGDB_KINDS[kind], appid, SGDB_QUERY]
-	var what := "app %d's SteamGridDB %s" % [appid, SGDB_KINDS[kind]]
-	var answer := []
-	var code := OS.execute("curl", ["-sSL", "--max-time", "20", "-H", "Authorization: Bearer " + key,
-			"-w", "\n%{http_code}", "--", api], answer)
-	var text := "".join(answer)
-	var http := text.get_slice("\n", text.get_slice_count("\n") - 1).strip_edges()
-	var body := text.left(text.rfind("\n"))
-	# A 404 is an app it does not know (37: the file:// seam's missing file).
-	if http == "404" or code == 37:
-		_mark_missing(dest, what + " (not known to it)")
-		return ""
-	if code != 0 or not http in ["200", "000"]:
-		_say_unreached("%s not asked (curl exit %d, HTTP %s): asked again next time" % [what, code, http])
-		return ""
-	var parsed = JSON.parse_string(body)
-	if not parsed is Dictionary or not parsed.get("data") is Array:
-		_say_unreached("%s: an answer that is not its JSON: asked again next time" % what)
-		return ""
-	for entry in parsed["data"]:
-		var url = entry.get("url") if entry is Dictionary else null
-		if url is String and (url.begins_with("https://") or url.begins_with("file://")):
-			return _download(dest, url, what, kind)
-	_mark_missing(dest, what + " (it has none)")
+		var mark := FileAccess.open(missing, FileAccess.WRITE)
+		if mark:
+			mark.close()
+		printerr("RetroForge Steam art: no %s (curl exit %d): not asked again for a day" % [what, code])
+	elif not _unreachable_said:
+		_unreachable_said = true
+		printerr("RetroForge Steam art: %s not fetched (curl exit %d): asked again next time" % [what, code])
 	return ""
 
 
@@ -388,8 +282,7 @@ static func marked_missing(cache_dir: String, appid: int, kind: int) -> bool:
 ## every owned game's art, each page opened on a placeholder while its art downloaded (Air X,
 ## 2026-12-11; user: all in the background). Art already there or marked missing costs nothing; the
 ## pass stops at the first fetch that neither kept nor marked anything (offline). Blocks: call it off
-## the main thread. A hero or logo Valve has none of comes from SteamGridDB (fetch_sgdb), and a banner
-## neither has is the store page's backdrop (BACKDROP). How many it fetched.
+## the main thread. A banner Valve has none of is its store-page backdrop (BACKDROP). How many it fetched.
 const PREFETCH_KINDS := [2, 3]
 
 
@@ -404,8 +297,9 @@ static func prefetch_art(root: String, cache_dir: String, games: Array) -> int:
 			if art_path(root, appid, kind) != "":
 				continue
 			var url := art_url(meta, kind)
-			var paths := [fetched_path(cache_dir, appid, kind, url), fetched_path(cache_dir, appid, kind),
-					sgdb_path(cache_dir, appid, kind)]
+			var paths := [fetched_path(cache_dir, appid, kind, url), fetched_path(cache_dir, appid, kind)]
+			if kind == BANNER:
+				paths.append(backdrop_path(cache_dir, appid))
 			if paths.any(func(p: String) -> bool: return FileAccess.file_exists(p)):
 				continue
 			if url != "" and fetch_art(cache_dir, appid, kind, url) != "":
@@ -416,17 +310,11 @@ static func prefetch_art(root: String, cache_dir: String, games: Array) -> int:
 				continue
 			if not FileAccess.file_exists(paths[1] + ".missing"):
 				return fetched  # not reached: the cards ask again, and the next listing goes on
-			if fetch_sgdb(cache_dir, appid, kind) != "":
-				fetched += 1
-				continue
-			if sgdb_key() != "" and not sgdb_marked(cache_dir, appid, kind):
-				return fetched
-			var backdrop := backdrop_path(cache_dir, appid)
-			if kind != BANNER or FileAccess.file_exists(backdrop):
+			if kind != BANNER:
 				continue
 			if fetch_art(cache_dir, appid, kind, "", true) != "":
 				fetched += 1
-			elif not FileAccess.file_exists(backdrop + ".missing"):
+			elif not FileAccess.file_exists(paths[2] + ".missing"):
 				return fetched
 	return fetched
 
