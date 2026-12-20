@@ -14,7 +14,8 @@ const RomRoots := preload("rom_roots.gd")
 
 ## Systems the image can launch, in tab order (alphabetical by folder name). Tab label, and the file
 ## extensions that are a game. An .m3u playlist wins over the disc images it lists, so a multi-disc
-## game is one card. "dirs": the files that make a subfolder a game (game_dirs.gd): a PS3 disc dump
+## game is one card, and a .cue or .ccd sheet wins over its track files (.bin, .img, .sub), so a
+## loose .bin or .img is a card only when no sheet lists it. "dirs": the files that make a subfolder a game (game_dirs.gd): a PS3 disc dump
 ## is a folder, and the folder is what RPCS3 boots. Ports are PortMaster's: each port it installs is
 ## a launch script, <Name>.sh, in ~/roms/ports (PortMaster's own folder sits beside them; its
 ## PortMaster.sh is one level down, so it is never a card).
@@ -34,10 +35,10 @@ const SYSTEMS := {
 	"nds": {"name": "Nintendo DS", "exts": ["cia", "dsi", "nds", "zip"]},
 	"nes": {"name": "NES", "exts": ["7z", "fds", "nes", "unf", "unif", "zip"]},
 	"ports": {"name": "Ports", "exts": ["sh"]},
-	"ps2": {"name": "PlayStation 2", "exts": ["chd", "cso", "cue", "elf", "gz", "iso", "mdf", "zso"]},
+	"ps2": {"name": "PlayStation 2", "exts": ["bin", "chd", "cso", "cue", "elf", "gz", "img", "iso", "mdf", "zso"]},
 	"ps3": {"name": "PlayStation 3", "exts": ["iso", "psn"], "dirs": ["PS3_GAME/USRDIR/EBOOT.BIN", "USRDIR/EBOOT.BIN"]},
 	"psp": {"name": "PSP", "exts": ["chd", "cso", "elf", "iso", "pbp"]},
-	"psx": {"name": "PlayStation", "exts": ["ccd", "chd", "cpe", "cue", "ecm", "elf", "exe", "iso", "m3u", "mds", "pbp", "ps-exe", "psexe", "psx"]},
+	"psx": {"name": "PlayStation", "exts": ["bin", "ccd", "chd", "cpe", "cue", "ecm", "elf", "exe", "img", "iso", "m3u", "mds", "pbp", "ps-exe", "psexe", "psx"]},
 	"saturn": {"name": "Saturn", "exts": ["ccd", "chd", "cue", "iso", "mds"]},
 	"sega32x": {"name": "32X", "exts": ["32x", "7z", "bin", "md", "smd", "zip"]},
 	"segacd": {"name": "Sega CD", "exts": ["7z", "chd", "cue", "iso", "m3u", "zip"]},
@@ -128,7 +129,8 @@ func _drop_stale(items: Array[LibraryLaunchItem]) -> void:
 		library_manager.remove_library_launch_item(library_id, name)
 
 
-## ROM files of one system folder, one level deep, minus the members of any .m3u playlist.
+## ROM files of one system folder, one level deep, minus the members of any .m3u playlist and the
+## track files of any .cue or .ccd sheet.
 func _scan_system(dir_path: String, system: String) -> PackedStringArray:
 	var dir := DirAccess.open(dir_path)
 	if not dir:
@@ -144,6 +146,13 @@ func _scan_system(dir_path: String, system: String) -> PackedStringArray:
 		if ext == "m3u":
 			for member in _m3u_members(dir_path.path_join(file)):
 				in_playlist[member] = true
+		elif ext == "cue":
+			for member in _cue_members(dir_path.path_join(file)):
+				in_playlist[member] = true
+		elif ext == "ccd":
+			# CloneCD: <name>.img and <name>.sub beside <name>.ccd
+			in_playlist[file.get_basename() + ".img"] = true
+			in_playlist[file.get_basename() + ".sub"] = true
 	var result := PackedStringArray()
 	for rom in roms:
 		if not rom.get_file() in in_playlist:
@@ -161,6 +170,29 @@ func _m3u_members(path: String) -> PackedStringArray:
 		var line := f.get_line().strip_edges()
 		if line != "" and not line.begins_with("#"):
 			members.append(line.get_file())
+	return members
+
+
+## Track files a cue sheet names: its FILE lines, quoted or not (FILE "Game (Track 1).bin" BINARY).
+func _cue_members(path: String) -> PackedStringArray:
+	var members := PackedStringArray()
+	var f := FileAccess.open(path, FileAccess.READ)
+	if not f:
+		return members
+	while not f.eof_reached():
+		var line := f.get_line().strip_edges()
+		var rest := line.substr(4)
+		if line.left(4).to_upper() != "FILE" or rest == "" or not (rest[0] in [" ", "\t"]):
+			continue
+		rest = rest.strip_edges()
+		var track := ""
+		if rest.begins_with("\""):
+			var end := rest.find("\"", 1)
+			track = rest.substr(1, end - 1) if end > 0 else ""
+		else:
+			track = rest.get_slice(" ", 0).get_slice("\t", 0)
+		if track != "":
+			members.append(track.replace("\\", "/").get_file())
 	return members
 
 

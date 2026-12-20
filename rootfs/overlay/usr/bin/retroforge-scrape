@@ -331,6 +331,35 @@ def m3u_members(path):
     return [os.path.basename(l) for l in lines if l and not l.startswith("#")]
 
 
+def cue_members(path):
+    """Track files a cue sheet names: its FILE lines, quoted or not."""
+    try:
+        with open(path, errors="replace") as f:
+            lines = [l.strip() for l in f]
+    except OSError:
+        return []
+    names = []
+    for l in lines:
+        m = re.match(r'FILE\s+(?:"([^"]+)"|(\S+))', l, re.IGNORECASE)
+        if m:
+            names.append(os.path.basename((m.group(1) or m.group(2)).replace("\\", "/")))
+    return names
+
+
+def sheet_members(folder, name):
+    """The files a playlist or disc sheet in folder stands for: an .m3u's discs, a .cue's tracks,
+    a .ccd's <name>.img and <name>.sub (library_roms.gd _scan_system: they get no card)."""
+    path, ext = os.path.join(folder, name), os.path.splitext(name)[1].lower()
+    if ext == ".m3u":
+        return m3u_members(path)
+    if ext == ".cue":
+        return cue_members(path)
+    if ext == ".ccd":
+        stem = os.path.splitext(name)[0]
+        return [stem + ".img", stem + ".sub"]
+    return []
+
+
 def utf8(name, system):
     try:
         name.encode()
@@ -360,15 +389,14 @@ def scan(system, spec):
 
 def scan_folder(folder, system, spec):
     """The ROMs of one system folder: files one level deep whose extension is the system's, minus
-    .m3u members, plus folders holding one of the system's marker files."""
+    .m3u members and .cue / .ccd track files, plus folders holding one of the system's marker files."""
     try:
         names = sorted(n for n in os.listdir(folder) if not n.startswith(".") and utf8(n, system))
     except OSError:
         return []
     files = [n for n in names if os.path.isfile(os.path.join(folder, n))
              and os.path.splitext(n)[1][1:].lower() in spec["exts"]]
-    members = {m for n in files if n.lower().endswith(".m3u")
-               for m in m3u_members(os.path.join(folder, n))}
+    members = {m for n in files for m in sheet_members(folder, n)}
     roms = [os.path.join(folder, n) for n in files if n not in members]
     for n in names:
         path = os.path.join(folder, n)

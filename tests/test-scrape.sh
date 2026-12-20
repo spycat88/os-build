@@ -313,6 +313,22 @@ check "no password anywhere" 'secret_free'
 check "softname RetroForge, output json" '[ "$(query 1 softname)" = RetroForge ] && [ "$(query 1 output)" = json ]'
 
 # =================================================================================================
+CASE="disc sheets"
+reset
+rom psx/"Sheet Game.bin" "track one"; rom psx/"Sheet Game (Track 2).bin" "track two"
+printf 'FILE "Sheet Game.bin" BINARY\n  TRACK 01 MODE2/2352\nFILE "Sheet Game (Track 2).bin" BINARY\n  TRACK 02 AUDIO\n' > "$ROMS/psx/Sheet Game.cue"
+mkgame "crc-$(crc "$ROMS/psx/Sheet Game.cue")" 17 box-2D:us
+rom psx/"Clone Game.img" "clone image"; rom psx/"Clone Game.ccd" "[CloneCD]"
+mkgame "crc-$(crc "$ROMS/psx/Clone Game.ccd")" 18 box-2D:us
+rom ps2/"Loose Game.bin" "loose bin";  mkgame "crc-$(crc "$ROMS/ps2/Loose Game.bin")" 19 box-2D:us
+run run
+check "exit 0 (rc $RC: $ERR)" '[ "$RC" = 0 ]'
+check "a .cue's tracks are not asked, the sheet is" '! grep -q "Sheet Game.bin\|Track 2" "$W/queries.log" && [ -f "$MEDIA/psx/Sheet Game.cue-box.png" ]'
+check "a .ccd's .img is not asked, the sheet is" '! grep -q "Clone Game.img" "$W/queries.log" && [ -f "$MEDIA/psx/Clone Game.ccd-box.png" ]'
+check "a .bin no sheet lists is a ROM of its own" '[ -f "$MEDIA/ps2/Loose Game.bin-box.png" ]'
+check "summary: 3 scraped" '[ "$(summary scraped)" = 3 ]'
+
+# =================================================================================================
 CASE="art selection"
 reset
 rom megadrive/"Euro (Europe).md" "euro";  mkgame "crc-$(crc "$ROMS/megadrive/Euro (Europe).md")" 20 box-2D:jp box-2D:us box-2D:eu ss:wor fanart:- wheel:us
