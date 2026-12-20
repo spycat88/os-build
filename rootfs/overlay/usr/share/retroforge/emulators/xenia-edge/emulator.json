@@ -5,6 +5,7 @@
     "args: --fullscreen=true, then the game as the positional target (.iso, .xex, .zar, .xcp; the launcher hands an .m3u over as it is).",
     "Storage: no portable.txt beside the binary, so Xenia keeps its storage root (xenia-edge.config.toml, cache, profiles) in ~/.local/share/Xenia. The seed puts content_root (game saves, title updates, DLC) in ~/saves/xbox360 and fullscreen on; Xenia writes the file back with every other setting. Xenia has no save states: ~/states/xbox360 is there for the shared layout only.",
     "gamepad_profile guide-hotkeys.yaml: Guide stays OpenGamepadUI's (menu, Guide+A quick bar, Guide+X keyboard); no emulator hotkeys. OpenGamepadUI's Exit (SIGTERM) quits.",
+    "env LD_PRELOAD libretroforge-xenia-keys.so (apps/retroforge-xenia-keys): Xenia's GTK window hands its key handlers the raw X keycode as the virtual key and as the typed character (window_gtk.cc, HandleKeyboard), so nothing could be typed into its ImGui boxes, a new profile's gamertag included, from OpenGamepadUI's keyboard or a real one. The library rewrites each key event into a Windows virtual key and the character before Xenia's handler sees it. Upstream fix proposed (a KeyEvent of its own for OnKeyChar); drop the library once a release has it.",
     "Not tested on a device yet."
   ],
   "format": "appimage",
@@ -16,7 +17,9 @@
   "gui_args": [
     "--fullscreen=true"
   ],
-  "env": {},
+  "env": {
+    "LD_PRELOAD": "/usr/lib/retroforge/xenia-edge/libretroforge-xenia-keys.so"
+  },
   "gamepad_profile": "guide-hotkeys.yaml",
   "seed": [
     {

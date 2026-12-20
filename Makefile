@@ -311,6 +311,10 @@ SDCARD       := $(OUT)/images/sdcard.img.gz
 # pad grab under sdl2-compat). aarch64, built in the container like the splash.
 GPTK_LIB     := apps/retroforge-gptk-interpose/build/libretroforge-gptk-interpose.so
 GPTK_SRC     := apps/retroforge-gptk-interpose/Makefile apps/retroforge-gptk-interpose/src/retroforge-gptk-interpose.c
+# The LD_PRELOAD library Xenia Edge runs with (apps/retroforge-xenia-keys; text typed into its ImGui
+# boxes). aarch64, built in the container like the gptk interposer.
+XENIA_KEYS_LIB := apps/retroforge-xenia-keys/build/libretroforge-xenia-keys.so
+XENIA_KEYS_SRC := apps/retroforge-xenia-keys/Makefile apps/retroforge-xenia-keys/src/retroforge-xenia-keys.c
 # Our Mesa built for x86_64 + i686 (packages/mesa-x86), which steam-x86-guest lays over the x86 guest
 # Valve's FEX tool runs x86 games in. Built in an x86_64 Arch container: native on an x86_64 host,
 # emulated (and slow) on an arm64 one. build.sh caches on its inputs, so an unchanged tree is a no-op.
@@ -407,7 +411,7 @@ KERNEL_TMPFS_ARGS := --tmpfs /ktree:rw,exec,size=16g -e RETROFORGE_KTREE=/ktree
 # ==============================================================================
 .PHONY: help all image toolchain kernel fw-linux fw-qcom base overlay verify-lock check-hw-paths \
         rootfs relock mirror-lock mirror-sync \
-        initramfs splash plugin gptk-interpose mesa-x86 bootdata sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
+        initramfs splash plugin gptk-interpose xenia-keys mesa-x86 bootdata sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
         clean clean-base clean-overlay clean-ccache clean-dlcache distclean
 
 # An always-out-of-date prerequisite, for rules that must re-evaluate their own inputs every run
@@ -439,6 +443,7 @@ splash:    $(SPLASH_BIN) $(SPLASH_ASSET) ## Build the boot-splash drawer + flatt
 plugin:    $(PLUGIN_ZIP) ## Build the RetroForge OpenGamepadUI plugin zip (host, python3)
 mesa-x86:  $(MESA_X86_STAMP) ## Build our x86_64 + i686 Mesa for the FEX guest's overlay (x86_64 container)
 gptk-interpose: $(GPTK_LIB) ## Build PortMaster gptokeyb2's pad interposer (in container)
+xenia-keys: $(XENIA_KEYS_LIB) ## Build Xenia Edge's key-event library (in container)
 bootdata:  $(BOOTDATA)     ## Generate the board table + boot cmdline the BLS entries are written from
 sdcard:    $(SDCARD)       ## Build the flashable SD-card image (in container)
 
@@ -549,6 +554,7 @@ test: verify-lock ## Run every offline suite (host, no build needed)
 	bash $(TESTS_DIR)/test-audio-config.sh
 	bash $(TESTS_DIR)/test-key-drift.sh
 	bash $(TESTS_DIR)/test-portmaster.sh
+	bash $(TESTS_DIR)/test-xenia-keys.sh
 	bash $(TESTS_DIR)/test-shares.sh
 	bash $(TESTS_DIR)/test-coredump-limit.sh
 	bash $(TESTS_DIR)/test-cpu-affinity.sh
@@ -820,7 +826,7 @@ $(SSHKEY_STAMP):
 # /usr/lib/retroforge/boot data the RAUC hook writes the slot's entry FROM.
 # That is what makes "this root and the software that boots it came from one build" true by
 # construction. No cycle: the initramfs is built from work/base, never from the assembled root.
-$(ROOTFS): $(KERNEL) $(INITRAMFS) $(BOOTDATA) boot/splash-dtbs.sh $(BASE_STAMP) $(FW_LINUX) $(FW_QCOM) $(PLUGIN_ZIP) $(GPTK_LIB) $(MESA_X86_DEP) $(ASSEMBLE_SRC) $(MODE_STAMP) $(VERSION_STAMP) $(SCRAPER_STAMP) $(SSHKEY_STAMP) $(DEV_CA) | $(BUILD_STAMP)
+$(ROOTFS): $(KERNEL) $(INITRAMFS) $(BOOTDATA) boot/splash-dtbs.sh $(BASE_STAMP) $(FW_LINUX) $(FW_QCOM) $(PLUGIN_ZIP) $(GPTK_LIB) $(XENIA_KEYS_LIB) $(MESA_X86_DEP) $(ASSEMBLE_SRC) $(MODE_STAMP) $(VERSION_STAMP) $(SCRAPER_STAMP) $(SSHKEY_STAMP) $(DEV_CA) | $(BUILD_STAMP)
 	$(DOCKER) $(DEV_ENV) $(SCRAPER_ENV) $(ID_ENV) -e RETROFORGE_DEBUG -e RETROFORGE_X86_MESA $(BUILD_IMG) \
 	  $(ROOTFS_DIR)/assemble-rootfs.sh /src/work/base
 
@@ -843,6 +849,9 @@ $(SPLASH_BIN): $(SPLASH_SRC) | $(BUILD_STAMP)
 
 $(GPTK_LIB): $(GPTK_SRC) | $(BUILD_STAMP)
 	$(INBUILD) -c 'make -C apps/retroforge-gptk-interpose'
+
+$(XENIA_KEYS_LIB): $(XENIA_KEYS_SRC) | $(BUILD_STAMP)
+	$(INBUILD) -c 'make -C apps/retroforge-xenia-keys'
 
 # On the host (build.sh runs its own x86_64 container); a no-op when its inputs are unchanged.
 $(MESA_X86_STAMP): $(MESA_X86_SRC)

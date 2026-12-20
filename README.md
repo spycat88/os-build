@@ -238,7 +238,7 @@ device.
 | `kernel/` | The unified kernel: source pin, config fragments, patches, all device trees, firmware embed list |
 | `firmware/` | Fetch-and-verify recipes for the open `linux-firmware` blobs and the device-proprietary vendor blobs, and their pins |
 | `packages/` | From-source overlay: PKGBUILDs, source pins and patches for what we patch or version-bump (OpenGamepadUI, gamescope, Mesa, InputPlumber, Sunshine, ...), plus the builder that turns them into a local pacman repo |
-| `apps/` | Our own programs: the OpenGamepadUI plugin (`ogui-retroforge-plugin`), the boot splash drawer (`retroforge-splash`) and PortMaster's gamepad interposer (`retroforge-gptk-interpose`) |
+| `apps/` | Our own programs: the OpenGamepadUI plugin (`ogui-retroforge-plugin`), the boot splash drawer (`retroforge-splash`) PortMaster's gamepad interposer (`retroforge-gptk-interpose`) and Xenia Edge's key-event library (`retroforge-xenia-keys`) |
 | `insights-server/` | The PHP + SQLite server and stats page behind the anonymous usage report. Not part of the image |
 | `mirror/`, `tools/` | The source-mirror lock, and developer tools: the mirror's scripts, the LSE emulation shim, perf helpers, the hardware-path checker |
 | `tests/` | Every offline suite. `make test` runs the host ones (all but `test-emuopts.sh`); the signing and disk suites need a container |

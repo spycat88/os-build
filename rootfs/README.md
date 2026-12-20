@@ -61,6 +61,7 @@ just no longer one 1535-line file. Each is **sourced**, so it reads the assemble
 | `lib-assemble-plugin.sh` | `ogui-plugin` — the RetroForge OpenGamepadUI plugin, read-only in the image | every build |
 | `lib-assemble-scraper.sh` | `scraper-login` — the ScreenScraper developer login (nothing without it in the environment) | every build |
 | `lib-assemble-gptk-interpose.sh` | `gptk-interpose` — PortMaster's gptokeyb2 interposer | every build |
+| `lib-assemble-xenia-keys.sh` | `xenia-keys` — Xenia Edge's key-event library | every build |
 | `lib-assemble-x86-mesa.sh` | `x86-mesa` — our Mesa built for x86, for the x86 guest | every build unless `RETROFORGE_X86_MESA=0` |
 | `lib-assemble-debug.sh` | `debug-capture` — journald debug capture | **`RETROFORGE_DEBUG=1` only** |
 

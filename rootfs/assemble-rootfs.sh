@@ -276,6 +276,9 @@ fi
 # gptk-interpose runs on EVERY build.
 . "$ROOT/rootfs/lib-assemble-gptk-interpose.sh"
 
+# xenia-keys runs on EVERY build.
+. "$ROOT/rootfs/lib-assemble-xenia-keys.sh"
+
 # x86-mesa runs on EVERY build, unless RETROFORGE_X86_MESA=0.
 . "$ROOT/rootfs/lib-assemble-x86-mesa.sh"
 
