@@ -1,0 +1,21 @@
+# unrar -- built FROM SOURCE via a retroforge-owned PKGBUILD (packages/unrar/PKGBUILD), NOT fetched
+# from the holo monorepo: holo carries no unrar (Arch's is in extra, which holo mirrors without it),
+# so there is no repo row to resolve. Same "local PKGBUILD" form as packages/f3/source.pin.
+#
+# Why: RGSX (catalog "rgsx", emulators/rgsx/emulator.json) extracts .rar downloads by running
+# `unrar` from PATH; the unrar it bundles is a Windows .exe. Without it a .rar download stops at
+# "unrar unavailable".
+#
+# Version: 7.3.3, RARLAB's current source release and Arch's extra/unrar 1:7.3.3-1.
+#
+# Fields (see packages/README.md):
+#   name           pkgname (must match the PKGBUILD); also the work/ build-dir + repo entry
+#   pkgbuild_local path (relative to this dir) to the checked-in PKGBUILD to build
+#   pkgrel_suffix  numeric suffix appended to the PKGBUILD's pkgrel so pacman prefers our build
+#
+# To bump unrar: edit pkgver + sha256sums in packages/unrar/PKGBUILD (the tarball is
+# https://www.rarlab.com/rar/unrarsrc-<ver>.tar.gz), then refresh this row of mirror/sources.lock
+# (python3 tools/source-mirror/lock.py, keeping only that row) and the lock row (inputhash.sh).
+name: unrar
+pkgbuild_local: PKGBUILD
+pkgrel_suffix: 1

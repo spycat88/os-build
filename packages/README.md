@@ -364,6 +364,8 @@ Current overlay (every `source.pin` here names a local PKGBUILD):
   holo snapshot.
 - `tailscale/` — **local PKGBUILD**: Tailscale `1.104.6` (`tailscaled` + CLI), for Settings > Network
   > VPN. Not in the holo snapshot.
+- `unrar/` — **local PKGBUILD**: RARLAB's unrar `7.3.3` (the binary only, from Arch's extra/unrar),
+  which RGSX runs to extract `.rar` downloads. Not in the holo snapshot.
 - `upterm/` — **local PKGBUILD**: upterm `0.41.1`, terminal sharing over SSH. AUR-only.
 - `pygame-ce/` — **`prebuilt.pin`**, not an overlay build: the pygame-ce `2.5.8` aarch64 wheel
   (`kind: zip`) the installer UI draws with.
