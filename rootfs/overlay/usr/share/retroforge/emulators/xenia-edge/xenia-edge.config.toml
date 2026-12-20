@@ -1,0 +1,7 @@
+# RetroForge's first-run settings for Xenia Edge (copied once, never over the player's file; Xenia
+# writes it back with every other setting at its default). See emulator.json's notes.
+[Display]
+fullscreen = true
+
+[Storage]
+content_root = "/home/player/saves/xbox360"

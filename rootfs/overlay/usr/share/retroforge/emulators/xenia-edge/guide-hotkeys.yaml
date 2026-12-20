@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/ShadowBlip/InputPlumber/main/rootfs/usr/share/inputplumber/schema/device_profile_v1.json
+#
+# Guide for Xenia Edge (Xbox 360), after the Snes9x testbed (snes9x/guide-hotkeys.yaml has the
+# history). retroforge-launch declares this profile to OpenGamepadUI when the definition names it
+# (emulator.json "gamepad_profile"), and OGUI loads it whenever the game has focus (its own focus
+# profile otherwise; OGUI patch 0024).
+#
+# Holding Guide keeps it OpenGamepadUI's: released alone it opens OGUI's menu (dbus ui_guide, only
+# when the layer went unused), Guide+A the quick bar, Guide+X the keyboard. No emulator hotkeys:
+# Xenia has no save states, and OGUI's Exit (SIGTERM) is the way out. Guide never reaches Xenia,
+# so the Xbox 360 guide menu is not reachable from the pad.
+#
+# TARGET_DEVICES IS EXPLICIT, as in every profile (hakux/guide-hotkeys.yaml has why).
+version: 1
+kind: DeviceProfile
+name: RetroForge Guide (Xenia Edge)
+description: Guide stays OpenGamepadUI's; plain pad otherwise
+target_devices:
+  - ds5-edge
+  - keyboard
+  - mouse
+
+mapping:
+  - name: Guide holds the hotkey layer (and goes to the shell's menu over DBus)
+    source_event:
+      gamepad:
+        button: Guide
+    target_events:
+      - layer:
+          name: guide
+          on_deactivation:
+            only_when_unused: true
+            emit_events:
+              - dbus: ui_guide
+
+layers:
+  - name: guide
+    mapping:
+      # OpenGamepadUI's own Guide combos, which its intercept used to catch: every gamepad_profile
+      # carries them in the layer Guide holds (tests/test-launch.sh checks), so emulators keep A
+      # and Y free for them. Using them counts as using the layer: no ui_guide tap on release.
+      - name: Guide+A -> ui_quick (OpenGamepadUI quick bar)
+        source_event:
+          gamepad:
+            button: South
+        target_events:
+          - dbus: ui_quick
+
+      - name: Guide+X -> ui_osk (OpenGamepadUI on-screen keyboard)
+        source_event:
+          gamepad:
+            button: North
+        target_events:
+          - dbus: ui_osk

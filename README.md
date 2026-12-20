@@ -35,6 +35,7 @@ gamescope, with RetroForge's own plugin and patches on top. From there:
   | Azahar | Nintendo 3DS |
   | Eden | Nintendo Switch |
   | hakuX | Xbox |
+  | Xenia Edge | Xbox 360 |
   | PortMaster | Ports |
 
   The catalogue is [`rootfs/overlay/usr/share/retroforge/catalog.json`](rootfs/overlay/usr/share/retroforge/catalog.json).

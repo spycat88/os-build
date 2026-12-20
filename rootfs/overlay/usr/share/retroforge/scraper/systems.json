@@ -27,6 +27,7 @@
     "switch": {"ss": [225], "exts": ["xci", "nsp", "nca", "nso", "nro", "nsz", "xcz", "nup"]},
     "wii": {"ss": [16], "exts": ["iso", "wbfs", "rvz", "gcz", "ciso", "wia"]},
     "wiiu": {"ss": [18], "exts": ["wua", "wud", "wux", "rpx"]},
-    "xbox": {"ss": [32], "exts": ["iso", "xiso", "chd"]}
+    "xbox": {"ss": [32], "exts": ["iso", "xiso", "chd"]},
+    "xbox360": {"ss": [33], "exts": ["iso", "xex", "zar", "xcp", "m3u"]}
   }
 }

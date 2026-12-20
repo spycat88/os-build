@@ -46,6 +46,7 @@ const SYSTEMS := {
 	"wii": {"name": "Wii", "exts": ["iso", "wbfs", "rvz", "gcz", "ciso", "wia"]},
 	"wiiu": {"name": "Wii U", "exts": ["wua", "wud", "wux", "rpx"]},
 	"xbox": {"name": "Xbox", "exts": ["iso", "xiso", "chd"]},
+	"xbox360": {"name": "Xbox 360", "exts": ["iso", "xex", "zar", "xcp", "m3u"]},
 }
 
 
