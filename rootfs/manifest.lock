@@ -16,6 +16,7 @@
 #     rebuild from unchanged inputs. Rows sharing a hash come from one split PKGBUILD (mesa: five rows).
 # 'stripped' rows are installed like 'snapshot' ones and then deleted from the release
 # image: rootfs/conf/seal.list declares them, rootfs/seal-rootfs.sh removes them.
+7zip 26.02-1 aarch64 snapshot 30ff02c82c237fae0ffc132fdf4150573945a5fed8f51b7a9af2064a235ae3e1
 abseil-cpp 20260817.0-2 aarch64 snapshot 92452a4b106ab9b54d4e5460c6a781429d44eac0d7dcd57b7640f55799c11eae
 acl 2.4.0-1 aarch64 snapshot 6a88b959aa4cecc43125c9a8df14d41a072b02748c4a366403c97258d44cfe4b
 adwaita-fonts 50.0-1 any snapshot af34f61cdd9f87d608cc00552d8ddc3f5986fc054e76b09e2fad9aabc7592221
@@ -374,7 +375,12 @@ procps-ng 4.0.7-1 aarch64 snapshot 1866962b140f09833501921140192cc0b136a96a47ea3
 psmisc 23.7-2 aarch64 snapshot ebf21c6962107b1cfbe7a2f04bdb88dfd1c4cd944a2127ea9840545293ffd319
 pygame-ce 2.5.8 - prebuilt bb91d0bb0b5e2a4da61910d752769d4580cacffb4b7338cee57c932351c67e7b
 python 3.14.7-1 aarch64 snapshot 1e537f4950dd8d146262d55383197e5c5b0e624662166fe13d6205b33e472a98
+python-certifi 2026.07.22-1 any snapshot 63e9f6bfb2faf3b9eabec346eb6eb927cae11701ff3486ab4107fef14b03badd
+python-charset-normalizer 3.5.1-1 any snapshot 451c866a8a2c1e250082ff6c1016e411e0828b5d779d251719698759fd75b762
 python-gobject 3.56.3-1 aarch64 snapshot 90cc1d2d565c31adee0d8cf5a5a8ce1e9062c49f40526951aab92c0677703e8f
+python-idna 3.19-1 any snapshot 298a8af5eedded647147e9ce38d15459a24df27f05b0fe8ea5975bd5abc57ab8
+python-requests 2.34.2-1 any snapshot c68bd3e88d84a5bb17f117fad7433d6148e73f7dd6fa909ea0af764ac3fc473d
+python-urllib3 2.7.0-1 any snapshot 144c6af78b8103eded24190084873c666704214c34b882184cde4933586e8af6
 qcom-va-driver 1.1.1.r1.g0980a1d-1.1 aarch64 retroforge 3ea23118983476453d14961670667eef65c6c70b39e8c2dc7ff3ea6fd17ac9fc
 qt6-base 6.11.2-3 aarch64 snapshot 4f46772130f5a2946bbf2ba9ef460a643bd4037dfbf6186452f0fe81cb987e98
 qt6-declarative 6.11.2-1 aarch64 snapshot f4ca008c20dc2d7f1ec73ba5e58fe28fc5849563fd17bf18cd3479e77ad2927a

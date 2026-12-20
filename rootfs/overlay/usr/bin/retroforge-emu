@@ -77,6 +77,17 @@
 # the page says. `to` is never the home itself nor a folder holding ~/emulators, and never a symlink.
 # Unpacking over a folder copies the version file last, so a copy that fails half way (no space)
 # still reports the old version.
+# Optional keys for an archive that is not laid out for us (RGSX: RGSX_full_latest.zip holds
+# ports/RGSX/ beside ports/images/, ports/videos/ and windows/, keeps its version only in config.py
+# and ships its launcher 0644):
+#   "from": "ports/RGSX"  the folder inside the archive to unpack, in place of the one top folder;
+#     members outside it are skipped, not refused (the rules above apply to the ones inside it).
+#   "version_pattern": "^app_version = \"([0-9.]+)\"$", "version_prefix": "v"  the version file is
+#     not just the version: the first line it fully matches gives it (group 1), and the installed
+#     version is version_prefix + that (the tag v2.7.2.0 for app_version = "2.7.2.0").
+#   "executable": ["RGSX.sh"]  files in the folder made 0755 after each unpack: the program the
+#     definition runs, which the archive carries without its executable bit. A self-updating tool
+#     that writes over the file in place (zipfile's extract truncates it) keeps the mode.
 # "self_update": true (only with "unpack"): the tool updates itself after the first install
 # (PortMaster asks the player, then unzips its new release over its folder -- user decision
 # 2026-10-11). The first install (newest, or the pin) is then the only one: no update is ever
@@ -137,6 +148,7 @@
 # TEST SEAMS (tests/test-emu.sh runs this file): RETROFORGE_CURL, RETROFORGE_EMU_DIR, RETROFORGE_CATALOG,
 # RETROFORGE_EMU_DATA_DIR, RETROFORGE_RETIRED.
 # RETROFORGE_GITHUB_TOKEN (CI only): sent to the GitHub API, for runners that share an IP.
+import collections
 import fcntl
 import hashlib
 import json
@@ -211,21 +223,61 @@ def entry(emus, emu):
     return emus[emu]
 
 
+UNPACK_KEYS = {"to", "version"}
+UNPACK_OPTIONAL = {"from", "version_pattern", "version_prefix", "executable"}
+Unpack = collections.namedtuple("Unpack", "dest version source pattern prefix executable")
+
+
 def unpack_spec(emu, e):
-    """For an "unpack" entry: (absolute folder, version file in it); None for an AppImage entry."""
+    """For an "unpack" entry: an Unpack (dest: the absolute folder, version: the version file in it,
+    then the optional keys -- see UNPACKED ARCHIVES above); None for an AppImage entry."""
     spec = e.get("unpack")
     if spec is None:
         if e.get("self_update"):
             raise Fail(EXIT_VERIFY, f"{emu}: self_update needs an unpacked archive")
         return None
-    if not (isinstance(spec, dict) and set(spec) == {"to", "version"}
+    bad = Fail(EXIT_VERIFY, f"{emu}: bad unpack entry {spec!r} (to, version: relative paths; "
+                            f"optional from, version_pattern, version_prefix, executable)")
+    if not (isinstance(spec, dict) and UNPACK_KEYS <= set(spec) <= UNPACK_KEYS | UNPACK_OPTIONAL
             and safe_relative(spec["to"]) and safe_relative(spec["version"])):
-        raise Fail(EXIT_VERIFY, f"{emu}: bad unpack entry {spec!r} (to, version: relative paths)")
+        raise bad
+    source = spec.get("from")
+    pattern = spec.get("version_pattern")
+    prefix = spec.get("version_prefix", "")
+    executable = spec.get("executable", [])
+    if source is not None and not safe_relative(source):
+        raise bad
+    if pattern is not None:
+        try:
+            pattern = re.compile(pattern)
+        except (re.error, TypeError):
+            raise bad
+        if pattern.groups != 1:
+            raise bad
+    if not isinstance(prefix, str) or (prefix and not SAFE_TAG.fullmatch(prefix)) or (prefix and pattern is None):
+        raise bad
+    if not (isinstance(executable, list) and all(safe_relative(x) for x in executable)):
+        raise bad
     dest = os.path.join(HOME, spec["to"])
     emus = os.path.abspath(EMU_DIR)
     if os.path.commonpath([dest, emus]) == dest:
         raise Fail(EXIT_VERIFY, f"{emu}: unpack target {dest} holds {emus}")
-    return dest, spec["version"]
+    return Unpack(dest, spec["version"], source, pattern, prefix, executable)
+
+
+def read_version(folder, spec):
+    """The version an unpacked folder says it is (see UNPACKED ARCHIVES above), or "" when its version
+    file does not say. Raises OSError for an unreadable one."""
+    path = os.path.join(folder, spec.version)
+    if spec.pattern is None:
+        with open(path) as f:
+            return f.read(256).strip()
+    with open(path, errors="replace") as f:
+        for line in f:
+            m = spec.pattern.fullmatch(line.rstrip("\r\n"))
+            if m:
+                return spec.prefix + m.group(1)
+    return ""
 
 
 def installed_tag(emu, e=None):
@@ -234,8 +286,7 @@ def installed_tag(emu, e=None):
     spec = unpack_spec(emu, e) if e is not None else None
     if spec is not None:
         try:
-            with open(os.path.join(*spec)) as f:
-                ver = f.read(256).strip()
+            ver = read_version(spec.dest, spec)
         except OSError:
             return None
         return ver if SAFE_TAG.fullmatch(ver) else None
@@ -454,8 +505,10 @@ def activate(d, tag):
             os.unlink(os.path.join(d, name))
 
 
-def unpack(emu, archive, dest, version, tag):
-    """Unpack the zip's or tar's single top folder into `dest` (see UNPACKED ARCHIVES above)."""
+def unpack(emu, archive, spec, tag):
+    """Unpack the zip's or tar's single top folder (or its `from` folder) into the spec's folder (see
+    UNPACKED ARCHIVES above)."""
+    dest, version = spec.dest, spec.version
     parent, name = os.path.split(dest)
     stage = os.path.join(parent, f".{name}.retroforge-new")
     try:
@@ -466,23 +519,30 @@ def unpack(emu, archive, dest, version, tag):
         discard(stage)
         if zipfile.is_zipfile(archive):
             with zipfile.ZipFile(archive) as z:
-                members = z.infolist()
-                top = single_top([m.filename for m in members])
+                members = in_source(z.infolist(), lambda m: m.filename, spec.source)
+                top = spec.source or single_top([m.filename for m in members])
                 make_stage(stage, parent, sum(m.file_size for m in members), over)
                 for m in members:
                     unpack_member(z, m, top, stage)
         else:
             with tarfile.open(archive, "r:*") as t:
-                members = t.getmembers()
-                top = single_top([m.name for m in members])
+                members = in_source(t.getmembers(), lambda m: m.name, spec.source)
+                top = spec.source or single_top([m.name for m in members])
                 make_stage(stage, parent, sum(m.size for m in members if m.isreg()), over)
                 for m in members:
                     unpack_tar_member(t, m, top, stage)
-        with open(os.path.join(stage, version)) as f:
-            found = f.read(256).strip()
+        try:
+            found = read_version(stage, spec)
+        except FileNotFoundError:
+            raise Fail(EXIT_VERIFY, f"the archive has no {version}")
         if found != tag:
             raise Fail(EXIT_VERIFY, f"the archive says it is version {found!r}, "
                                     f"retroforge-emu is installing {tag!r}")
+        for rel in spec.executable:
+            path = os.path.join(stage, rel)
+            if os.path.islink(path) or not os.path.isfile(path):
+                raise Fail(EXIT_VERIFY, f"the archive has no file {rel} to make executable")
+            os.chmod(path, 0o755)
         with open(os.path.join(stage, MARKER), "w") as f:
             f.write(f"{emu}\n")
         if over:
@@ -549,6 +609,16 @@ def replace_links(stage, dest):
                 old = os.path.join(dest, os.path.relpath(src, stage))
                 if os.path.islink(old) or os.path.isfile(old):
                     os.unlink(old)
+
+
+def in_source(members, name_of, source):
+    """The archive members under its `from` folder (all of them without one); Fail when there are none."""
+    if source is None:
+        return members
+    found = [m for m in members if name_of(m).rstrip("/") == source or name_of(m).startswith(source + "/")]
+    if not found:
+        raise Fail(EXIT_VERIFY, f"the archive has no folder {source}")
+    return found
 
 
 def single_top(names):
@@ -734,7 +804,7 @@ def install_build(emu, e, tested):
         download(build["url"], part, build["size"])
         verify(part, build)
         if spec is not None:
-            unpack(emu, part, spec[0], spec[1], tag)
+            unpack(emu, part, spec, tag)
         elif "extract" in e:
             extract(part, e["extract"], os.path.join(d, f"{tag}.AppImage"))
             activate(d, tag)
@@ -995,8 +1065,8 @@ def unpacked_folder(emu):
     if spec is None:
         return None
     try:
-        with open(os.path.join(spec[0], MARKER)) as f:
-            return spec[0] if f.read(256).strip() == emu else None
+        with open(os.path.join(spec.dest, MARKER)) as f:
+            return spec.dest if f.read(256).strip() == emu else None
     except OSError:
         return None
 
@@ -1010,7 +1080,7 @@ def remove_unpacked(emu):
     spec = unpack_spec(emu, e) if isinstance(e, dict) else None
     if spec is None:
         return
-    dest = spec[0]
+    dest = spec.dest
     try:
         with open(os.path.join(dest, MARKER)) as f:
             owner = f.read(256).strip()

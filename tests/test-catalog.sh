@@ -184,10 +184,30 @@ for emu, e in emus.items():
     rel = lambda p: (isinstance(p, str) and p and not p.startswith("/")
                      and os.path.normpath(p) == p and ".." not in p.split("/"))
     if unpack is not None:
-        if isinstance(unpack, dict) and set(unpack) == {"to", "version"} and rel(unpack["to"]) and rel(unpack["version"]):
+        # Optional, for an archive not laid out for us (RGSX): the folder in it to unpack, a regex
+        # (one group) reading the version out of a file that is not just the version, a prefix the
+        # tag adds to it, and files made executable (retroforge-emu's UNPACKED ARCHIVES).
+        def version_ok(u):
+            pat, pre = u.get("version_pattern"), u.get("version_prefix")
+            if pat is None:
+                return pre is None
+            try:
+                if re.compile(pat).groups != 1:
+                    return False
+            except (re.error, TypeError):
+                return False
+            return pre is None or (isinstance(pre, str) and re.fullmatch(r"[A-Za-z0-9._@-]+", pre) is not None)
+        keys = {"to", "version"}
+        optional = {"from", "version_pattern", "version_prefix", "executable"}
+        if (isinstance(unpack, dict) and keys <= set(unpack) <= keys | optional
+                and rel(unpack["to"]) and rel(unpack["version"])
+                and ("from" not in unpack or rel(unpack["from"])) and version_ok(unpack)
+                and isinstance(unpack.get("executable", []), list)
+                and all(rel(x) for x in unpack.get("executable", []))):
             ok(case, f"unpacks into ~/{unpack['to']} (version in {unpack['version']})")
         else:
-            bad(case, f"bad unpack {unpack!r}: needs exactly 'to' and 'version', relative paths")
+            bad(case, f"bad unpack {unpack!r}: needs 'to' and 'version' (relative paths), optionally "
+                      f"'from', 'version_pattern' (+ 'version_prefix') and 'executable'")
     # One file out of a tarball (DSperate): a regex retroforge-emu matches against the archive's member
     # paths; the asset must be a tarball, the definition the binary format, and never with unpack.
     if "extract" in e:

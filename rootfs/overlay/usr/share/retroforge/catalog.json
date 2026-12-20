@@ -376,6 +376,33 @@
         "name": "Steam Subscriber Agreement",
         "url": "https://store.steampowered.com/subscriber_agreement/"
       }
+    },
+    "rgsx": {
+      "name": "RGSX",
+      "author": "RetroGameSets",
+      "systems": [],
+      "github": "RetroGameSets/RGSX",
+      "tag": "v2.7.2.0",
+      "tag_pattern": "^v[0-9]+(\\.[0-9]+)+$",
+      "asset": "^RGSX_full_latest\\.zip$",
+      "sha256": "71d1514dc6c06e3aeb2d1b2bd30ea8c90ca46e5c64582341551542a41699c1b0",
+      "size": 141557027,
+      "unpack": {
+        "to": "roms/ports/RGSX",
+        "from": "ports/RGSX",
+        "version": "config.py",
+        "version_pattern": "^app_version = \"([0-9]+(?:\\.[0-9]+)+)\"$",
+        "version_prefix": "v",
+        "executable": [
+          "RGSX.sh"
+        ]
+      },
+      "self_update": true,
+      "homepage": "https://github.com/RetroGameSets/RGSX",
+      "licence": {
+        "name": "Free software (no named licence; see its README)",
+        "url": "https://github.com/RetroGameSets/RGSX#-license"
+      }
     }
   }
 }

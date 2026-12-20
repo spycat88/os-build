@@ -466,6 +466,69 @@ run install tool
 [ "$RC" = 0 ] && [ -f "$T/Tool.sh" ] && ok "a stale staging symlink is cleared, the install goes on" || bad "stale staging symlink: rc=$RC $ERR"
 refused "an archive of absolute paths only" 3.8 'z.filelist[:] = []; z.NameToInfo.clear(); add(z, "/abs/version", "3.8\n", 0o100644)'
 
+CASE="unpacked archive: a folder inside it (RGSX)"
+# RGSX_full_latest.zip: ports/RGSX/ beside ports/images/ and windows/, the version only in config.py
+# (app_version = "2.7.2.0" for the tag v2.7.2.0), and its launcher RGSX.sh stored 0644.
+mkzip_sub() {  # mkzip_sub <tag> <app_version> [extra python lines run with z open]
+  python3 - "$W/srv/$1.zip" "$2" "${3:-}" <<'PY'
+import sys, zipfile
+path, ver, extra = sys.argv[1:4]
+def add(z, name, data, mode):
+    i = zipfile.ZipInfo(name); i.external_attr = mode << 16; i.create_system = 3
+    z.writestr(i, data)
+with zipfile.ZipFile(path, "w") as z:
+    add(z, "ports/", b"", 0o40755)
+    add(z, "ports/images/Tool.png", "png", 0o100644)
+    add(z, "ports/Tool/", b"", 0o40755)
+    add(z, "ports/Tool/config.py", f'import os\n\napp_version = "{ver}"\n', 0o100644)
+    add(z, "ports/Tool/Tool.sh", "#!/bin/sh\necho tool\n", 0o100644)
+    add(z, "ports/Tool/lib/data.txt", "data", 0o100644)
+    add(z, "windows/Tool.bat", "x", 0o100644)
+    exec(extra)
+PY
+}
+sub_catalog() {  # sub_catalog <tag>: zip_catalog with RGSX's unpack keys
+  zip_catalog "$1"
+  python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); c["emulators"]["tool"]["unpack"] = {"to": "roms/ports/Tool", "from": "ports/Tool", "version": "config.py", "version_pattern": "^app_version = \"([0-9]+(?:\\.[0-9]+)+)\"$", "version_prefix": "v", "executable": ["Tool.sh"]}; json.dump(c, open(sys.argv[1], "w"))' "$W/catalog.json"
+}
+mkzip_sub v2.0.1 2.0.1; reset; sub_catalog v2.0.1
+run install tool
+[ "$RC" = 0 ] && [ -f "$T/lib/data.txt" ] && [ ! -e "$T/images" ] && [ ! -e "$T/Tool" ] \
+  && [ -z "$(find "$W/home" -name 'Tool.png' -o -name 'Tool.bat')" ] \
+  && ok "unpacks only the from folder (ports/Tool), the rest of the archive skipped" || bad "rc=$RC $ERR; got: $(find "$W/home" | tr '\n' ' ')"
+[ -x "$T/Tool.sh" ] && [ ! -x "$T/lib/data.txt" ] && ok "the executable list makes Tool.sh 0755, nothing else" || bad "modes: $(stat -c '%n %a' "$T/Tool.sh" "$T/lib/data.txt" 2>&1)"
+run list
+[ "$(tfield installed)" = '"v2.0.1"' ] && ok "installed = version_prefix + the version_pattern's group (v2.0.1 from config.py)" || bad "installed=$(tfield installed)"
+# The tool updates itself by writing its own config.py: the new version is reported.
+sed -i 's/^app_version = .*/app_version = "2.0.5"/' "$T/config.py"
+run list
+[ "$(tfield installed)" = '"v2.0.5"' ] && ok "a self-updated config.py is reported (v2.0.5)" || bad "installed=$(tfield installed)"
+sub_refused() {  # sub_refused <what> <tag> <app_version> <extra python>
+  mkzip_sub "$2" "$3" "$4"; reset; sub_catalog "$2"
+  run install tool
+  if [ "$RC" = 4 ] && [ ! -e "$T" ]; then ok "$1: exit 4, nothing installed"; else bad "$1: rc=$RC $ERR"; fi
+}
+sub_refused "a config.py whose version is not the tag" v2.0.2 2.0.9 ''
+sub_refused "a config.py with no version line the pattern matches" v2.0.3 unknown ''
+sub_refused "no file to make executable" v2.0.4 2.0.4 'z.filelist[:] = [i for i in z.filelist if not i.filename.endswith("Tool.sh")]'
+sub_refused "a '..' member inside the from folder" v2.0.6 2.0.6 'add(z, "ports/Tool/../../escape", "x", 0o100644)'
+mkzip_sub v2.0.7 2.0.7; reset; sub_catalog v2.0.7
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); c["emulators"]["tool"]["unpack"]["from"]="ports/Missing"; json.dump(c, open(sys.argv[1], "w"))' "$W/catalog.json"
+run install tool
+[ "$RC" = 4 ] && [ ! -e "$T" ] && ok "a from folder the archive does not have: exit 4" || bad "rc=$RC $ERR"
+for bad_unpack in '{"from": "../x"}' '{"version_pattern": "no group"}' '{"version_pattern": "("}' \
+                  '{"version_prefix": "v"}' '{"executable": ["../x"]}' '{"executable": "Tool.sh"}' '{"other": 1}'; do
+  reset; sub_catalog v2.0.7
+  python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); u=c["emulators"]["tool"]["unpack"]; extra=json.loads(sys.argv[2])
+if "version_prefix" in extra and len(extra) == 1: u.pop("version_pattern")
+u.update(extra); json.dump(c, open(sys.argv[1], "w"))' "$W/catalog.json" "$bad_unpack"
+  rm -f "$W/curl.log"; run install tool
+  [ "$RC" = 4 ] && [ ! -e "$W/curl.log" ] && ok "bad unpack $bad_unpack is refused before any download" || bad "unpack $bad_unpack: rc=$RC"
+done
+reset; mkzip_sub v2.0.8 2.0.8; sub_catalog v2.0.8; run install tool
+run remove tool
+[ "$RC" = 0 ] && [ ! -e "$T" ] && ok "remove deletes the unpacked from folder" || bad "rc=$RC left: $(ls "$T" 2>&1)"
+
 CASE="unpacked archive: tar"
 # Valve's Steam Link is a tar.gz: its Qt libraries are symlinks inside the folder, which stay; one
 # that is absolute or leads out of the folder is refused, as are hard links. (The stub serves the
