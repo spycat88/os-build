@@ -48,6 +48,7 @@ b0a32c61c9654f35572763e9c1d4e3380427962825e094a8ce7b4090f24e1791 file https://sn
 fd44bbc19db1f0bd40c6c5066db9bcd1ef95291ec77fa73558bb360d8e3280d3 file https://snapshot.debian.org/archive/debian/20261204T144207Z/pool/main/c/chromium/chromium-common_156.0.8078.129-1_arm64.deb chromium/chromium-common_156.0.8078.129-1_arm64.deb rootfs/overlay/usr/share/retroforge/stores/chromium.pin
 70f7580130c048acafc4ce9d31ab058b962fb81c81434e1224e2a1048b49887e file https://snapshot.debian.org/archive/debian/20261204T144207Z/pool/main/c/chromium/chromium_156.0.8078.129-1_arm64.deb chromium/chromium_156.0.8078.129-1_arm64.deb rootfs/overlay/usr/share/retroforge/stores/chromium.pin
 4231b94c06b903c2aa2540326367524f28af3cca588d0cda15a99a318fb39837 file https://steamdeck-packages.steamos.cloud/archlinux-mirror/sources/holo-main/scx-scheds-1.1.4.linux.steamos.2-1.src.tar.gz sources/scx-scheds-1.1.4.linux.steamos.2-1.src.tar.gz scx-scheds
+d4221a218c58be33154e0aba4249b6f5eb022e9f72fa7ba3d61906f63be8c970 file https://www.rarlab.com/rar/unrarsrc-7.3.3.tar.gz sources/unrarsrc-7.3.3.tar.gz unrar
 bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa git https://git.ffmpeg.org/ffmpeg.git git/ffmpeg-n9.0.1-bf1b838f2ab8.bundle ffmpeg tag=n9.0.1 ffmpeg
 696b14cd6006ae9ca174e6164450619ace043283 git https://github.com/Joshua-Ashton/reshade.git git/reshade-696b14cd6006.bundle reshade - gamescope
 20733b938267dcac60f6ac105dbb757f9cc8df9c git https://github.com/Joshua-Ashton/vkroots.git git/vkroots-20733b938267.bundle vkroots - gamescope

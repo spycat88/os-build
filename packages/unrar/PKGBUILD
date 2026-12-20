@@ -1,0 +1,44 @@
+# unrar -- RARLAB's RAR extractor, for RGSX's .rar downloads (see source.pin).
+#
+# FROM Arch's extra/unrar (gitlab.archlinux.org/archlinux/packaging/packages/unrar, 1:7.3.3-1), cut
+# down to what RetroForge runs:
+#   - only the unrar binary. Arch's split build also makes libunrar (libunrar.so + dll.hpp) for
+#     programs that link it; nothing on the image does, so it is not built.
+#   - no epoch: Arch's 1: dates from an old version scheme of its own repo, and no repo here
+#     carries an unrar to order against.
+#   - arch aarch64 (Arch builds it for x86_64 only).
+# The source licence (license.txt) lets the extractor be built and redistributed freely; it forbids
+# using the code to re-create the RAR compression algorithm, which this does not do. Arch ships it
+# under LicenseRef-UnRAR for the same reason.
+#
+# The makefile's own CXXFLAGS and LDFLAGS are deleted so makepkg's are used (Arch does the same):
+# the stock armv8-a baseline every overlay package targets (packages/README.md, CPU baseline).
+# -std=c++11 goes with them and is not needed: GCC's default is newer and the code builds with it,
+# as Arch's build shows.
+
+pkgname=unrar
+pkgver=7.3.3
+pkgrel=1
+pkgdesc='The RAR uncompression program'
+arch=('aarch64')
+url='https://www.rarlab.com/rar_add.htm'
+license=('LicenseRef-UnRAR')
+depends=('glibc' 'libgcc' 'libstdc++')
+source=("https://www.rarlab.com/rar/unrarsrc-${pkgver}.tar.gz")
+sha256sums=('d4221a218c58be33154e0aba4249b6f5eb022e9f72fa7ba3d61906f63be8c970')
+
+prepare() {
+  sed -e '/CXXFLAGS=/d' -e '/LDFLAGS=/d' -i unrar/makefile
+}
+
+build() {
+  export LDFLAGS+=' -pthread'
+  # Parallel: MAKEFLAGS from build-overlay.sh. Arch passes -j1, but its build also makes libunrar,
+  # and the makefile's plain .cpp.o rules build unrar alone safely in parallel (checked -j4, 3 runs).
+  make -C unrar
+}
+
+package() {
+  install -Dm755 unrar/unrar -t "${pkgdir}/usr/bin/"
+  install -Dm644 unrar/license.txt "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
