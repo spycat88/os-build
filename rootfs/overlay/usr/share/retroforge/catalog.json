@@ -376,6 +376,24 @@
         "name": "Steam Subscriber Agreement",
         "url": "https://store.steampowered.com/subscriber_agreement/"
       }
+    },
+    "xenia-edge": {
+      "name": "Xenia Edge",
+      "author": "Ben Vanik and the Xenia team; Xenia Edge by has207; aarch64 AppImage by armcade-dev",
+      "systems": [
+        "xbox360"
+      ],
+      "github": "armcade-dev/xenia-edge-aarch64",
+      "tag": "20261214.6",
+      "tag_pattern": "^[0-9]{8}\\.[0-9]+$",
+      "asset": "^xenia_edge_[0-9]{8}\\.[0-9]+_linux_aarch64\\.AppImage$",
+      "sha256": "2dbe356c3d0408843293b688db7c42da65ebb80daf9291218c6f355bf3680a1b",
+      "size": 31492616,
+      "homepage": "https://github.com/has207/xenia-edge",
+      "licence": {
+        "name": "BSD-3-Clause",
+        "url": "https://github.com/has207/xenia-edge/blob/master/LICENSE"
+      }
     }
   }
 }

@@ -1,0 +1,38 @@
+{
+  "notes": [
+    "Xenia Edge (Xbox 360): has207's fork of Xenia Canary. Upstream ships x86-64 Linux AppImages only, so the catalog takes armcade-dev's unofficial aarch64 AppImage of each upstream tag (same tag names; built for ARMv8.2-A, -march=armv8.2-a+rcpc+dotprod+fp16: not the SM6115, an ARMv8.0 CPU, where it stops with SIGILL).",
+    "Plain AppImage (linuxdeploy: usr/bin/xenia_edge, its own GTK/SDL3 libraries), mounted; its real binary is run, never AppRun.",
+    "args: --fullscreen=true, then the game as the positional target (.iso, .xex, .zar, .xcp; the launcher hands an .m3u over as it is).",
+    "Storage: no portable.txt beside the binary, so Xenia keeps its storage root (xenia-edge.config.toml, cache, profiles) in ~/.local/share/Xenia. The seed puts content_root (game saves, title updates, DLC) in ~/saves/xbox360 and fullscreen on; Xenia writes the file back with every other setting. Xenia has no save states: ~/states/xbox360 is there for the shared layout only.",
+    "gamepad_profile guide-hotkeys.yaml: Guide stays OpenGamepadUI's (menu, Guide+A quick bar, Guide+X keyboard); no emulator hotkeys. OpenGamepadUI's Exit (SIGTERM) quits.",
+    "Not tested on a device yet."
+  ],
+  "format": "appimage",
+  "binary": "usr/bin/xenia_edge",
+  "args": [
+    "--fullscreen=true",
+    "{rom}"
+  ],
+  "gui_args": [
+    "--fullscreen=true"
+  ],
+  "env": {},
+  "gamepad_profile": "guide-hotkeys.yaml",
+  "seed": [
+    {
+      "file": "xenia-edge.config.toml",
+      "to": ".local/share/Xenia/xenia-edge.config.toml"
+    }
+  ],
+  "footprint": {
+    "settings": [
+      ".local/share/Xenia/xenia-edge.config.toml"
+    ],
+    "cache": [
+      ".local/share/Xenia/cache"
+    ],
+    "data": [
+      ".local/share/Xenia"
+    ]
+  }
+}
