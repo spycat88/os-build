@@ -1,13 +1,15 @@
 From: spycat88 <spycat88@users.noreply.github.com>
-Subject: [PATCH] soc: qcom: add the QCS6125 and SM8750P SoC-IDs (dt-bindings + socinfo)
+Subject: [PATCH] soc: qcom: add the QCS6125, SM8750P and SG4250P SoC-IDs (dt-bindings + socinfo)
 
 SoC ids the boards RetroForge supports report, missing from socinfo. On an
 id socinfo does not know, /sys/devices/soc0/machine falls back to the
 devicetree's root model, so a KONKR Pocket FIT Elite (639) reported its
-SoC as "KONKR Pocket FIT Elite".
+SoC as "KONKR Pocket FIT Elite", and an Anbernic RG 47G1 (654) as
+"Anbernic RG 47G1".
 
   467 QCS6125  Dragonwing QCS6125 (SM6115 class)
   639 SM8750P  Snapdragon 8 Elite (KONKR Pocket FIT Elite)
+  654 SG4250P  Snapdragon G1 Gen 2 (SM4450 class, Anbernic RG 47G1)
 
 diff --git a/include/dt-bindings/arm/qcom,ids.h b/include/dt-bindings/arm/qcom,ids.h
 --- a/include/dt-bindings/arm/qcom,ids.h
@@ -20,7 +22,7 @@ diff --git a/include/dt-bindings/arm/qcom,ids.h b/include/dt-bindings/arm/qcom,i
  #define QCOM_ID_QCM4290			469
  #define QCOM_ID_QCS4290			470
  #define QCOM_ID_SM7325			475
-@@ -285,6 +286,7 @@
+@@ -285,10 +286,12 @@
  #define QCOM_ID_SM8750			618
  #define QCOM_ID_IPQ5300			624
  #define QCOM_ID_SM7635			636
@@ -28,6 +30,11 @@ diff --git a/include/dt-bindings/arm/qcom,ids.h b/include/dt-bindings/arm/qcom,i
  #define QCOM_ID_SM6650			640
  #define QCOM_ID_SM6650P			641
  #define QCOM_ID_IPQ5321			650
+ #define QCOM_ID_IPQ5424			651
++#define QCOM_ID_SG4250P			654
+ #define QCOM_ID_QCM6690			657
+ #define QCOM_ID_QCS6690			658
+ #define QCOM_ID_SM7750			659
 diff --git a/drivers/soc/qcom/socinfo.c b/drivers/soc/qcom/socinfo.c
 --- a/drivers/soc/qcom/socinfo.c
 +++ b/drivers/soc/qcom/socinfo.c
@@ -39,7 +46,7 @@ diff --git a/drivers/soc/qcom/socinfo.c b/drivers/soc/qcom/socinfo.c
  	{ qcom_board_id(QCM4290) },
  	{ qcom_board_id(QCS4290) },
  	{ qcom_board_id(SM7325) },
-@@ -526,6 +527,7 @@
+@@ -526,10 +527,12 @@
  	{ qcom_board_id(SM8750)  },
  	{ qcom_board_id(IPQ5300) },
  	{ qcom_board_id(SM7635) },
@@ -47,3 +54,8 @@ diff --git a/drivers/soc/qcom/socinfo.c b/drivers/soc/qcom/socinfo.c
  	{ qcom_board_id(SM6650) },
  	{ qcom_board_id(SM6650P) },
  	{ qcom_board_id(IPQ5321) },
+ 	{ qcom_board_id(IPQ5424) },
++	{ qcom_board_id(SG4250P) },
+ 	{ qcom_board_id(QCM6690) },
+ 	{ qcom_board_id(QCS6690) },
+ 	{ qcom_board_id(SM7750) },
