@@ -314,6 +314,52 @@ JS
     || bad "50-retroforge-devtools.rules verdicts: $verdicts"
 fi
 
+# RGSX's web interface at boot (rgsx_web_setting.gd): off until the player turns it on on RGSX's Apps
+# page, then started at each session start; the same shape as Tailscale and Developer tools.
+RW_UNIT="$ROOT/rootfs/overlay/usr/lib/systemd/system/retroforge-rgsx-web.service"
+RW_RULE="$ROOT/rootfs/overlay/usr/share/polkit-1/rules.d/50-retroforge-rgsx-web.rules"
+rw_enabled=0
+grep -qs '^\[Install\]' "$RW_UNIT" && rw_enabled=1
+grep -rqsE '^enable[[:space:]]+retroforge-rgsx-web' "$ROOT/rootfs/overlay/usr/lib/systemd/system-preset" && rw_enabled=1
+[ -n "$(find "$ROOT/rootfs/overlay" -path '*.wants/retroforge-rgsx-web*' 2>/dev/null)" ] && rw_enabled=1
+[ -f "$RW_UNIT" ] && [ "$rw_enabled" = 0 ] && ok "nothing enables retroforge-rgsx-web.service: the switch starts it" \
+  || bad "retroforge-rgsx-web.service is missing, or something enables it at boot"
+grep -qx 'User=player' "$RW_UNIT" && grep -qx 'ConditionPathExists=/home/player/roms/ports/RGSX/rgsx_web.py' "$RW_UNIT" \
+  && grep -qx 'Environment=RGSX_CONFIG_DIR=/home/player/.config/rgsx' "$RW_UNIT" \
+  && grep -q '"RGSX_CONFIG_DIR": "/home/player/.config/rgsx"' "$ROOT/rootfs/overlay/usr/share/retroforge/emulators/rgsx/emulator.json" \
+  && ok "the RGSX web unit runs as player, only with RGSX installed, on the app's settings folder" \
+  || bad "retroforge-rgsx-web.service: not User=player, no ConditionPathExists, or another settings folder than the app's"
+grep -q 'settings.get_value(SECTION, KEY, false)' "$SRC/rgsx_web_setting.gd" \
+  && grep -q 'if available() and enabled():' "$SRC/rgsx_web_setting.gd" \
+  && grep -q 'rgsx_web_setting.gd' "$SRC/plugin.gd" && grep -q 'if id == RgsxWeb.ID:' "$SRC/apps_page.gd" \
+  && grep -q 'var _rgsx_web := RgsxWeb.new()' "$SRC/apps_page.gd" \
+  && ok "RGSX's Apps page has the web interface switch, off by default, started at session start when on" \
+  || bad "rgsx_web_setting.gd: not wired in plugin.gd / apps_page.gd, or the choice does not default to off"
+if [ ! -f "$RW_RULE" ]; then
+  bad "missing: ${RW_RULE#"$ROOT"/}"
+elif ! command -v node >/dev/null; then
+  printf '  skip %s -- no node to evaluate %s\n' "$CASE" "${RW_RULE#"$ROOT"/}"
+else
+  verdicts="$(node - "$RW_RULE" <<'JS'
+const fs = require("fs");
+let rule;
+global.polkit = { Result: { YES: "yes", NO: "no" }, addRule: f => { rule = f; } };
+eval(fs.readFileSync(process.argv[2], "utf8"));
+const ask = (id, unit, verb, active = true, wheel = true, local = true) =>
+  rule({ id, lookup: k => ({ unit, verb })[k] }, { active, local, isInGroup: g => g === "wheel" && wheel }) || "pass";
+const M = "org.freedesktop.systemd1.manage-units", U = "retroforge-rgsx-web.service";
+console.log([
+  ask(M, U, "start"), ask(M, U, "stop"), ask(M, U, "restart"), ask(M, "retroforge-sunshine.service", "start"),
+  ask(M, U, "start", false), ask(M, U, "start", true, false), ask(M, U, "start", true, true, false),
+  ask("org.freedesktop.systemd1.manage-unit-files", U, "enable"),
+].join(" "));
+JS
+)"
+  [ "$verdicts" = "yes yes pass pass pass pass pass pass" ] \
+    && ok "polkit grants start/stop of retroforge-rgsx-web.service to the active local wheel session, nothing else" \
+    || bad "50-retroforge-rgsx-web.rules verdicts: $verdicts"
+fi
+
 # Play Together (.claude/plans/play-together.plan.md): what Nova-Deck's panel checks asserted, on our page.
 PT="$SRC/playtogether_page.gd"
 grep -q 'func _remove_guest' "$PT" && grep -A2 'func _remove_guest' "$PT" | grep -q '_confirm(' \

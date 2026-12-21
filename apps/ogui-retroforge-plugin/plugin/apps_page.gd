@@ -35,6 +35,7 @@ const EmuOptions := preload("emu_options.gd")
 const EmuState := preload("emu_state.gd")
 const EmuReset := preload("emu_reset.gd")
 const EmuCleanup := preload("emu_cleanup.gd")
+const RgsxWeb := preload("rgsx_web_setting.gd")
 const LEFTOVER := "leftover:"  # before a retired emulator's id, in the screen's list and emulator_id
 const PROGRESS_POLL := 0.5  # s between download progress samples
 const CHECK_TIMEOUT := 60.0  # s a background `check` may take (two GitHub calls)
@@ -78,6 +79,8 @@ var proton_entry := Callable()
 var proton_rows := Callable()
 var logger := Log.get_logger("RetroForgeEmulators", Log.LEVEL.INFO)
 var _rows: VBoxContainer
+## The RGSX switch's helper: held here, as the toggle's signal does not keep it alive.
+var _rgsx_web := RgsxWeb.new()
 var _focus_group: FocusGroup
 var _busy := {}  # emulator id -> true while an install or remove runs
 ## Emulator id -> the row showing its running download's progress. The page builds new rows when the
@@ -373,6 +376,13 @@ func _add_emulator(id: String, emu: Dictionary) -> void:
 	fast.separator_visible = false
 	fast.toggled.connect(_set_fast_cores.bind(id, name_text, fast))
 	_rows.add_child(fast)
+
+	# RGSX's web interface from the session start (rgsx_web_setting.gd): a switch of its own, as RGSX is
+	# the scripts format and takes no options.json.
+	if id == RgsxWeb.ID:
+		var web: Control = _rgsx_web.make_toggle(toggle_scene)
+		if web:
+			_rows.add_child(web)
 
 	# Before the options: a row after a dropdown reads as the dropdown's header (above).
 	if EmuReset.for_emulator(id):

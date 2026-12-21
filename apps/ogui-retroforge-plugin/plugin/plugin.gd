@@ -95,6 +95,7 @@ var _motion: RefCounted  # motion_sensors.gd: the Sensor Core's accel and gyro s
 var _fast_cores: RefCounted  # fast_cores_setting.gd: Settings > Games > Fast cores only
 var _crash_dumps: RefCounted  # crash_dumps_setting.gd: Settings > Developer > Game crash dumps
 var _devtools: RefCounted  # devtools_setting.gd: Settings > Developer > Developer tools
+var _rgsx_web: RefCounted  # rgsx_web_setting.gd: RGSX's web interface, started at session start when on
 var _insights: RefCounted  # insights_setting.gd: Settings > Developer > Usage data (last row)
 var _screensaver: RefCounted  # screensaver.gd: Settings > Display > Screensaver
 var _layout: RefCounted  # settings_layout.gd: the tabs' order, Display's sections
@@ -232,6 +233,7 @@ func _ready() -> void:
 	if not _crash_dumps.attach(developer):
 		logger.warn("OGUI general settings layout not found; no Game crash dumps toggle")
 	await get_tree().process_frame
+	_rgsx_web = load(plugin_base.path_join("rgsx_web_setting.gd")).new().setup()
 	_devtools = load(plugin_base.path_join("devtools_setting.gd")).new().setup(get_tree())
 	if not _devtools.attach(developer):
 		logger.warn("OGUI general settings layout not found; no Developer tools toggle")
