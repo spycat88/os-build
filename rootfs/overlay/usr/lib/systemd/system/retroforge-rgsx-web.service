@@ -1,0 +1,31 @@
+[Unit]
+Description=RGSX web interface (browse and queue RGSX downloads from a browser on the LAN)
+# The player's choice: Apps > RGSX > "Start the web interface at boot" (the RetroForge plugin's
+# rgsx_web_setting.gd) starts this at each session start while it is on, and starts or stops it when
+# the switch is flipped. polkit 50-retroforge-rgsx-web.rules allows exactly that start and stop.
+# RGSX is a download into the player's home (catalog "rgsx", retroforge-emu): without it, nothing
+# to run, and a start is a clean no-op rather than a failure.
+ConditionPathExists=/home/player/roms/ports/RGSX/rgsx_web.py
+After=network.target
+
+[Service]
+Type=simple
+# player, not root: it listens on the LAN (port 5000, all addresses) and writes into the player's
+# ~/roms and ~/.config/rgsx, as RGSX itself does.
+User=player
+WorkingDirectory=/home/player/roms/ports/RGSX
+# The paths emulators/rgsx/emulator.json gives the app, so the server and the app share one
+# settings folder (history, queue, API keys) and one ~/roms: RGSX's "docker" paths.
+Environment=RGSX_CONFIG_DIR=/home/player/.config/rgsx
+Environment=RGSX_DATA_DIR=/home/player
+# The app's own copy (RGSX starts one beside its UI) finds port 5000 taken and exits; this one
+# keeps serving. RGSX's port-freeing step runs lsof, which the image does not carry, so it never
+# kills this one.
+ExecStart=/usr/bin/python3 /home/player/roms/ports/RGSX/rgsx_web.py
+NoNewPrivileges=yes
+ProtectSystem=full
+Restart=on-failure
+RestartSec=5
+
+# Deliberately NO [Install] section: the server is the player's choice and nothing in the image
+# enables it; the plugin starts it at session start when the switch is on (tests/test-catalog.sh).
