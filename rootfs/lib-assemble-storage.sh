@@ -128,27 +128,62 @@ HOME_PART=$(readlink -f "$HOME_DEV")
 #    "Cannot determine correct backing block device". That was the flaky red boot error ("Failed to
 #    start ... grow of /home"); deriving the disk from the home partition sidesteps root entirely.
 #    Non-fatal: log and press on to resize2fs rather than throwing a boot error if it ever fails.
+# The ext4's size and the partition's, in bytes. dumpe2fs -h reads only the superblock.
+fs_bytes() {
+  dumpe2fs -h "$HOME_PART" 2>/dev/null \
+    | awk -F: '/^Block count:/ {c=$2} /^Block size:/ {b=$2} END {if (c && b) printf "%d\n", c * b}'
+}
+part_bytes() { blockdev --getsize64 "$HOME_PART" 2>/dev/null || echo 0; }
+
 DISK=$(lsblk -no pkname "$HOME_PART" 2>/dev/null | head -n1)
+grown=1
+before=$(part_bytes)
 if [ -n "${DISK:-}" ] && [ -b "/dev/${DISK}" ]; then
-  systemd-repart --dry-run=no "/dev/${DISK}" \
-    || echo "[retroforge-grow-home] systemd-repart on /dev/${DISK} failed (non-fatal; resize2fs still runs)" >&2
+  systemd-repart --dry-run=no "/dev/${DISK}" || {
+    grown=0
+    echo "[retroforge-grow-home] systemd-repart on /dev/${DISK} failed (non-fatal; resize2fs still runs)" >&2
+  }
 else
+  grown=0
   echo "[retroforge-grow-home] could not resolve parent disk of ${HOME_PART} — skipping partition grow" >&2
 fi
 
-# Let udev settle so the enlarged partition's size is current before resize2fs.
-udevadm settle 2>/dev/null || true
+# Settle only if repart actually moved the partition, and never for longer than a few seconds. An
+# unconditional, unbounded settle here waited out the whole boot-time coldplug on every boot that
+# reached this line (most of the 1.9s measured 2026-12-21 on an installed device). The kernel's
+# size is current the moment repart's BLKPG resize returns; settle is only for the udev db.
+after=$(part_bytes)
+[ "$after" = "$before" ] || udevadm settle --timeout=5 2>/dev/null || true
 
-# 2. Grow the ext4 to fill the (now enlarged) partition. No-op once it already fills it; non-fatal so
-#    a not-cleanly-unmounted fs can't block boot (x-systemd.growfs is the fallback).
-if resize2fs "$HOME_PART"; then
-  # The crumb retroforge-grow-home.service is conditioned on: once /home fills the device there is
-  # nothing to grow again, so later boots skip the unit outright. It is on /var (mounted by the
-  # initramfs, so present when the condition is read), which an OTA copies to the new slot and a
-  # reflash starts without.
+# 2. Grow the ext4 to fill the partition, only when it does not already. "Already fills it" is
+#    judged by size, NOT by resize2fs's exit status: an OFFLINE resize2fs refuses with "Please run
+#    'e2fsck -f' first" (exit 1) whenever the fs was mounted since its last full check -- i.e. on
+#    every boot after the first -- and it refuses BEFORE it gets to "Nothing to do". So the crumb,
+#    when it waited on resize2fs succeeding, was never written on a device installed before the
+#    crumb existed (2026-12-16), and this unit ran repart + settle + resize2fs on every boot.
+#    Non-fatal: a resize that is refused is left to x-systemd.growfs, which grows the fs online at
+#    mount (online resize needs no fsck), and the next boot then sees it full and writes the crumb.
+#    A gap under 1 MiB is alignment slack the ext4 cannot use, not room to grow into.
+fs=$(fs_bytes)
+if [ "$after" -le 0 ]; then
+  grown=0
+  echo "[retroforge-grow-home] could not read the size of ${HOME_PART} — not growing it" >&2
+elif [ -n "$fs" ] && [ $((after - fs)) -ge 1048576 ]; then
+  resize2fs "$HOME_PART" || {
+    grown=0
+    echo "[retroforge-grow-home] resize2fs skipped/failed (non-fatal; x-systemd.growfs grows it at mount)" >&2
+  }
+elif [ -z "$fs" ]; then
+  grown=0
+  echo "[retroforge-grow-home] could not read the ext4 size on ${HOME_PART} — not growing it" >&2
+fi
+
+# The crumb retroforge-grow-home.service is conditioned on: once the partition is grown and /home
+# fills it there is nothing to grow again, so later boots skip the unit outright. It is on /var
+# (mounted by the initramfs, so present when the condition is read), which an OTA copies to the new
+# slot and a reflash starts without.
+if [ "$grown" = 1 ]; then
   mkdir -p /var/lib/retroforge && : >/var/lib/retroforge/home-grown
-else
-  echo "[retroforge-grow-home] resize2fs skipped/failed (non-fatal)" >&2
 fi
 GROW
 chmod 0755 "$stage/usr/lib/retroforge/grow-home.sh"
