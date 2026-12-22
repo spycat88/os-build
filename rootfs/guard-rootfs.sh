@@ -878,7 +878,7 @@ done
 [ "$x86_binfmt_bad" = 0 ] && echo "    ok  no binfmt.d entry registers x86 binaries"
 
 # ------------------------------------------------------------------------------------------
-# 9b. The shell is there, and its self-updater is not.
+# 9b. The shell and its RetroForge plugin are there, and its self-updater is not.
 #
 # OpenGamepadUI arrives as an overlay package (packages/opengamepadui: upstream's aarch64 release
 # with a patched, rebuilt pck); a packaging mistake builds fine while the shell lands somewhere
@@ -904,7 +904,12 @@ for f in usr/lib/systemd/user/systemd-sysext-updater.service usr/share/opengamep
          usr/share/polkit-1/actions/org.shadowblip.setcap.policy; do
   [ -e "$STAGE/$f" ] && { shell_ok=0; bad "/$f survived the trim — OGUI's self-updater must not ship"; }
 done
-[ "$shell_ok" = 1 ] && echo "    ok  OpenGamepadUI present and executable, its self-updater absent"
+# The RetroForge plugin (ROM library, Main menu > Apps): OGUI patch 0133 mounts it in place from here
+# (rootfs/lib-assemble-plugin.sh). Without it the shell starts with no ROM tabs.
+[ -s "$STAGE/usr/share/retroforge/opengamepadui/plugins/retroforge.zip" ] || {
+  shell_ok=0; bad "/usr/share/retroforge/opengamepadui/plugins/retroforge.zip is missing — OGUI starts without the RetroForge plugin"
+}
+[ "$shell_ok" = 1 ] && echo "    ok  OpenGamepadUI and its RetroForge plugin present, its self-updater absent"
 
 # ------------------------------------------------------------------------------------------
 # 9c. The accessibility bus is not activatable.

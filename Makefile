@@ -326,9 +326,11 @@ MESA_X86_SRC   := $(wildcard packages/mesa-x86/*.sh packages/mesa-x86/*.pin) pac
                   $(wildcard packages/gamescope/patches/*.patch)
 MESA_X86_DEP   := $(if $(filter 0,$(RETROFORGE_X86_MESA)),,$(MESA_X86_STAMP))
 # The RetroForge OpenGamepadUI plugin (apps/ogui-retroforge-plugin): a reproducible zip of plugin/, shipped
-# read-only in the root and copied into the player's plugins folder by retroforge-session.
+# read-only in the root, where OGUI mounts it in place (rootfs/lib-assemble-plugin.sh). The folder is a
+# prerequisite too: its mtime moves when a file is deleted or renamed, which no remaining file's does.
 PLUGIN_ZIP   := $(OUT)/plugins/retroforge.zip
-PLUGIN_SRC   := apps/ogui-retroforge-plugin/build.sh $(wildcard apps/ogui-retroforge-plugin/plugin/*)
+PLUGIN_SRC   := apps/ogui-retroforge-plugin/build.sh apps/ogui-retroforge-plugin/plugin \
+                $(wildcard apps/ogui-retroforge-plugin/plugin/*)
 
 # Repo sources the rootfs assembler reads directly (itself + the unified rootfs/overlay/ payload tree
 # it copies in wholesale). find recurses, so files added under rootfs/overlay/ are tracked
@@ -532,7 +534,6 @@ test: verify-lock ## Run every offline suite (host, no build needed)
 	bash $(TESTS_DIR)/test-plugin.sh
 	bash $(TESTS_DIR)/test-jpeg-decoder.sh
 	bash $(TESTS_DIR)/test-devtools-pack.sh
-	bash $(TESTS_DIR)/test-plugin-install.sh
 	bash $(TESTS_DIR)/test-ogui-patches.sh
 	bash $(TESTS_DIR)/test-steam-direct.sh
 	bash $(TESTS_DIR)/test-steam-library.sh

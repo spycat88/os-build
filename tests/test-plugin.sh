@@ -1303,6 +1303,19 @@ want=(); for f in "$SRC"/*; do want+=("plugins/retroforge/$(basename "$f")"); do
 [ "$(sha256sum "$T/retroforge.zip" | cut -d' ' -f1)" = "$sum1" ] \
   && ok "rebuilding gives the same bytes (store sha256 stays valid)" || bad "the zip changes between builds"
 
+CASE="image"
+# The assembler puts the zip where OGUI patch 0133 mounts system plugins from.
+mkdir -p "$T/stage" "$T/out/plugins"
+cp "$T/retroforge.zip" "$T/out/plugins/retroforge.zip"
+(stage="$T/stage"; ROOT="$ROOT"; OUT="$T/out"; . "$ROOT/rootfs/lib-assemble-plugin.sh") >/dev/null \
+  && ok "lib-assemble-plugin.sh stages the plugin" || bad "lib-assemble-plugin.sh failed"
+staged="$T/stage/usr/share/retroforge/opengamepadui/plugins/retroforge.zip"
+cmp -s "$T/retroforge.zip" "$staged" && [ "$(stat -c %a "$staged")" = 644 ] \
+  && ok "the image holds the zip at plugins/retroforge.zip, byte for byte, mode 644" || bad "staged zip differs or missing"
+grep -q 'SYSTEM_PLUGINS_DIR = "/usr/share/retroforge/opengamepadui/plugins"' \
+  "$ROOT/packages/opengamepadui/patches/0133-plugin-loader-system-plugins-mount-in-place-from-the-image.patch" \
+  && ok "OGUI 0133 mounts plugins from the folder the image puts it in" || bad "0133's SYSTEM_PLUGINS_DIR is not the staged folder"
+
 # install_pause.gd on a stock Godot: the list survives a reload from its file, one entry per game, newest
 # first, and remove says whether it was there.
 CASE="paused downloads"

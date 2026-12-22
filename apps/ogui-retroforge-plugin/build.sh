@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pack the RetroForge OpenGamepadUI plugin: plugin/* -> <out>/retroforge.zip as plugins/retroforge/*, the
-# layout OGUI's PluginLoader reads from user://plugins/<id>.zip (plugin.json found under plugins/).
+# layout OGUI's PluginLoader reads (plugin.json found under plugins/). The image ships it at
+# /usr/share/retroforge/opengamepadui/plugins/retroforge.zip, where OGUI mounts it in place (patch 0133).
 #
 #   apps/ogui-retroforge-plugin/build.sh [out-dir]    # default: out/plugins
 set -euo pipefail

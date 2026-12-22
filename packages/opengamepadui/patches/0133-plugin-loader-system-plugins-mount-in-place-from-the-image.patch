@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 20:30:00 +0000
+Subject: [PATCH] feat(PluginLoader): mount the plugin zips the OS ships in
+ place
+
+RetroForge ships its plugin zip in the image, read-only, under
+/usr/share/retroforge/opengamepadui/plugins/. The loader mounts the zips
+there before user://plugins, without copying or extracting them, so
+nothing of them is written to the home and an OS update always brings
+the plugin it was built with, whatever its version says. A user://plugins
+zip with the same id is neither mounted nor extracted.
+---
+ core/global/plugin_loader.gd | 34 +++++++++++++++++++++++++++-------
+ 1 file changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/core/global/plugin_loader.gd b/core/global/plugin_loader.gd
+index 7dd739e..a2655d3 100644
+--- a/core/global/plugin_loader.gd
++++ b/core/global/plugin_loader.gd
+@@ -21,6 +21,10 @@ const PLUGIN_STORE_URL = "https://raw.githubusercontent.com/ShadowBlip/OpenGamep
+ const PLUGIN_API_VERSION = "2.0.0"
+ const PLUGINS_DIR = "user://plugins"
+ const LOADED_PLUGINS_DIR = "res://plugins"
++## Plugin zips the OS image ships, read-only. They are mounted from here in place, never copied into
++## user://plugins or extracted, so an OS update always brings the plugin it was built with. One found
++## here wins over a user://plugins zip of the same id.
++const SYSTEM_PLUGINS_DIR = "/usr/share/retroforge/opengamepadui/plugins"
+ const REQUIRED_META = ["plugin.name", "plugin.version", "plugin.min-api-version", "entrypoint"]
+ 
+ #TODO: Document these.
+@@ -40,6 +44,8 @@ var parent: PluginManager
+ var logger := Log.get_logger("PluginLoader", Log.LEVEL.INFO)
+ ## Dictionary of installed plugins on the root file system.
+ var plugins := {} # {plugin_id: {plugin.name: "name", plugin.id: "id", store.tags: ["quick_bar", "steam"], ...}
++## Ids of the plugins loaded from SYSTEM_PLUGINS_DIR.
++var system_plugins: Array[String] = []
+ ## Dictionary of instantiated plugins.
+ var plugin_nodes := {}
+ ## Dictionary of available plugins in the defualt plugin store. Similair data
+@@ -75,6 +81,7 @@ func _on_install_plugin(_plugin_id: String, status: int) -> void:
+ # Loads and initializes all plugins
+ func _load_and_init_plugins() -> void:
+ 	logger.info("Loading plugins")
++	_load_plugins(SYSTEM_PLUGINS_DIR)
+ 	_load_plugins()
+ 	logger.info("Done loading plugins")
+ 	logger.info("Initializing plugins")
+@@ -395,9 +402,10 @@ func initialize_plugin(plugin_id) -> int:
+ 	return OK
+ 
+ 
+-# Looks in the user plugins directory for plugin json files and loads them.
+-func _load_plugins() -> void:
+-	var dir = DirAccess.open(PLUGINS_DIR)
++# Looks in the user plugins directory (or the given one) for plugin json files and loads them.
++func _load_plugins(plugins_dir: String = PLUGINS_DIR) -> void:
++	var system := plugins_dir == SYSTEM_PLUGINS_DIR
++	var dir = DirAccess.open(plugins_dir)
+ 	if not dir:
+ 		logger.debug("Unable to open plugin directory!")
+ 		return
+@@ -413,7 +421,7 @@ func _load_plugins() -> void:
+ 
+ 		# Read the plugin metadata
+ 		logger.debug("Found plugin: " + file_name)
+-		var meta = _load_plugin_meta("/".join([PLUGINS_DIR, file_name]))
++		var meta = _load_plugin_meta("/".join([plugins_dir, file_name]))
+ 		if meta == null:
+ 			logger.warn("%s failed to load" % file_name)
+ 			file_name = dir.get_next()
+@@ -431,6 +439,14 @@ func _load_plugins() -> void:
+ 			file_name = dir.get_next()
+ 			continue
+ 
++		# The OS ships this plugin: the image's zip runs, and this one (such as a copy an older image
++		# left in the home) is neither mounted nor extracted.
++		if meta["plugin.id"] in system_plugins:
++			if not system:
++				logger.info("%s: the system copy of %s is used instead" % [file_name, meta["plugin.id"]])
++			file_name = dir.get_next()
++			continue
++
+ 		# Check if the plugin is already loaded
+ 		if is_loaded(meta["plugin.id"]):
+ 
+@@ -443,8 +459,9 @@ func _load_plugins() -> void:
+ 			# Uninitialize and unload old version
+ 			unload_plugin(meta["plugin.id"])
+ 
+-		# Extract the plugin to allow accessing plugin assets outside Godot
+-		if not is_extracted(meta):
++		# Extract the plugin to allow accessing plugin assets outside Godot. Not a system plugin's:
++		# its assets are in its zip, and nothing of it is written to the home.
++		if not system and not is_extracted(meta):
+ 			var extracted_dir := "/".join([PLUGINS_DIR, meta["plugin.id"]])
+ 			if DirAccess.dir_exists_absolute(extracted_dir):
+ 				OS.move_to_trash(ProjectSettings.globalize_path(extracted_dir))
+@@ -452,12 +469,15 @@ func _load_plugins() -> void:
+ 
+ 		# Load the plugin, this will also replace the existing instance of the resource.
+ 		# for an updated plugin.
+-		if not ProjectSettings.load_resource_pack("/".join([PLUGINS_DIR, file_name])):
++		if not ProjectSettings.load_resource_pack("/".join([plugins_dir, file_name])):
+ 			logger.warn("%s failed to load" % file_name)
+ 
+ 		# Register the plugin
+ 		var plugin_name: String = meta["plugin.id"]
+ 		plugins[plugin_name] = meta
++		if system:
++			system_plugins.append(plugin_name)
++			logger.info("Loaded system plugin %s %s from %s" % [plugin_name, meta["plugin.version"], plugins_dir])
+ 		plugin_loaded.emit(plugin_name)
+ 		file_name = dir.get_next()
+ 

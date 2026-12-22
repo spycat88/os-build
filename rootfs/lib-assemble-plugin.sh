@@ -9,9 +9,10 @@
 # (repo root), $OUT (build outputs).
 
 # STAGE ogui-plugin — the RetroForge OpenGamepadUI plugin (ROM library, Main menu > Apps), read-only
-# in the image. OGUI only loads plugins from the player's home, so retroforge-session copies it there
-# at every start when it is missing or of another version (/usr/lib/retroforge/install-ogui-plugin): a
-# fresh card works offline, and after an OS update or a channel switch the plugin matches the image.
+# in the image at /usr/share/retroforge/opengamepadui/plugins/retroforge.zip. OGUI mounts it from there
+# in place (packages/opengamepadui patch 0133), never from a copy in the player's home, so after an OS
+# update or a channel switch the plugin is always the one the image was built with, whatever its
+# plugin.version says.
 #
 # Built by `make plugin` (a $(ROOTFS) prerequisite). Missing means a stale invocation bypassed make;
 # fail rather than assemble an image whose library has no ROM tabs.
@@ -20,6 +21,6 @@ plugin_zip="$OUT/plugins/retroforge.zip"
   echo "plugin payload missing: ${plugin_zip#"$ROOT"/} (run: make plugin)" >&2
   exit 1
 }
-echo "  injecting RetroForge OGUI plugin -> /usr/share/retroforge/opengamepadui/retroforge.zip"
-install -D -m 0644 "$plugin_zip" "$stage/usr/share/retroforge/opengamepadui/retroforge.zip"
+echo "  injecting RetroForge OGUI plugin -> /usr/share/retroforge/opengamepadui/plugins/retroforge.zip"
+install -D -m 0644 "$plugin_zip" "$stage/usr/share/retroforge/opengamepadui/plugins/retroforge.zip"
 unset plugin_zip
