@@ -1,0 +1,58 @@
+From 30519b24913d301721d8cd791a79c4ec2f0e1a32 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:00:54 +0000
+Subject: [PATCH] pstore/ram: reboot warm after a panic
+
+ramoops keeps its records in RAM, but arm64 resets cold after a panic by
+default, and a cold reset can lose what is in RAM. The crash log is then
+gone by the time the bootloader or the next kernel looks for it.
+
+Once ramoops has its memory, make a warm reset the default after a panic,
+as reboot=panic_warm does. A reboot=panic_* on the command line still
+wins, and a normal reboot isn't changed. ramoops can be a module, so
+export panic_reboot_mode, as reboot_mode already is.
+---
+ fs/pstore/ram.c | 8 ++++++++
+ kernel/reboot.c | 1 +
+ 2 files changed, 9 insertions(+)
+
+diff --git a/fs/pstore/ram.c b/fs/pstore/ram.c
+index aa056d0..a1268c5 100644
+--- a/fs/pstore/ram.c
++++ b/fs/pstore/ram.c
+@@ -21,6 +21,7 @@
+ #include <linux/of.h>
+ #include <linux/of_address.h>
+ #include <linux/mm.h>
++#include <linux/reboot.h>
+ 
+ #include "internal.h"
+ #include "ram_internal.h"
+@@ -871,6 +872,13 @@ static int ramoops_probe(struct platform_device *pdev)
+ 		cxt->size, (unsigned long long)cxt->phys_addr,
+ 		cxt->ecc_info.ecc_size);
+ 
++	/*
++	 * A cold reset can clear the memory the crash was just saved to, so
++	 * reboot warm after a panic unless reboot=panic_* says otherwise.
++	 */
++	if (panic_reboot_mode == REBOOT_UNDEFINED)
++		panic_reboot_mode = REBOOT_WARM;
++
+ 	return 0;
+ 
+ fail_buf:
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index fe7973b..a49261d 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -37,6 +37,7 @@ struct pid __rcu *cad_pid;
+ enum reboot_mode reboot_mode DEFAULT_REBOOT_MODE;
+ EXPORT_SYMBOL_GPL(reboot_mode);
+ enum reboot_mode panic_reboot_mode = REBOOT_UNDEFINED;
++EXPORT_SYMBOL_GPL(panic_reboot_mode);
+ 
+ static enum hw_protection_action hw_protection_action = HWPROT_ACT_SHUTDOWN;
+ 
+-- 
+2.43.0
