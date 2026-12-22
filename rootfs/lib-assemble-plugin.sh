@@ -5,21 +5,22 @@
 #
 # Runs on EVERY build, release included.
 #
-# Reads the assembler's globals rather than taking arguments -- $stage (the staged tree), $ROOT
-# (repo root), $OUT (build outputs).
+# Reads the assembler's globals rather than taking arguments -- $stage (the staged tree) and $ROOT
+# (repo root).
 
-# STAGE ogui-plugin — the RetroForge OpenGamepadUI plugin (ROM library, Main menu > Apps), read-only
-# in the image. OGUI only loads plugins from the player's home, so retroforge-session copies it there
-# at every start when it is missing or of another version (/usr/lib/retroforge/install-ogui-plugin): a
-# fresh card works offline, and after an OS update or a channel switch the plugin matches the image.
-#
-# Built by `make plugin` (a $(ROOTFS) prerequisite). Missing means a stale invocation bypassed make;
-# fail rather than assemble an image whose library has no ROM tabs.
-plugin_zip="$OUT/plugins/retroforge.zip"
-[ -s "$plugin_zip" ] || {
-  echo "plugin payload missing: ${plugin_zip#"$ROOT"/} (run: make plugin)" >&2
+# STAGE ogui-plugin — the RetroForge OpenGamepadUI plugin (ROM library, Main menu > Apps), copied as
+# it is from apps/ogui-retroforge-plugin/plugin/ to /usr/share/retroforge/opengamepadui/plugins/
+# retroforge/, read-only. OGUI loads it from there in place (packages/opengamepadui patch 0133),
+# never from a copy in the player's home, so after an OS update or a channel switch the plugin is
+# always the one the image was built with, whatever its plugin.version says.
+plugin_src="$ROOT/apps/ogui-retroforge-plugin/plugin"
+plugin_dst="$stage/usr/share/retroforge/opengamepadui/plugins/retroforge"
+[ -f "$plugin_src/plugin.json" ] || {
+  echo "plugin sources missing: ${plugin_src#"$ROOT"/}/plugin.json" >&2
   exit 1
 }
-echo "  injecting RetroForge OGUI plugin -> /usr/share/retroforge/opengamepadui/retroforge.zip"
-install -D -m 0644 "$plugin_zip" "$stage/usr/share/retroforge/opengamepadui/retroforge.zip"
-unset plugin_zip
+echo "  injecting RetroForge OGUI plugin -> /usr/share/retroforge/opengamepadui/plugins/retroforge/"
+rm -rf "$plugin_dst"
+install -d -m 0755 "$plugin_dst"
+install -m 0644 -t "$plugin_dst" "$plugin_src"/*
+unset plugin_src plugin_dst

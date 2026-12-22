@@ -6,7 +6,7 @@ extends Library
 
 const LAUNCHER := "/usr/bin/retroforge-launch"
 
-# Relative to this script, so it resolves under res://plugins/retroforge/ once the zip is loaded.
+# Relative to this script, so it resolves in the plugin's own folder, wherever OGUI loads it from.
 const RomNames := preload("rom_names.gd")
 const LaunchArgs := preload("launch_args.gd")
 const GameDirs := preload("game_dirs.gd")

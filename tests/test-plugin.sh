@@ -16,14 +16,13 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/apps/ogui-retroforge-plugin/plugin"
-BUILD="$ROOT/apps/ogui-retroforge-plugin/build.sh"
 OGUI_API="2.0.0"   # PluginLoader.PLUGIN_API_VERSION in the pinned OGUI (packages/opengamepadui)
 
 PASS=0; FAIL=0; CASE=""
 ok()  { PASS=$((PASS+1)); printf '  ok   %s -- %s\n' "$CASE" "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  FAIL %s -- %s\n' "$CASE" "$1"; }
 
-[ -f "$SRC/plugin.json" ] && [ -x "$BUILD" ] || { echo "missing plugin sources or build.sh" >&2; exit 1; }
+[ -f "$SRC/plugin.json" ] || { echo "missing plugin sources" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 T="$(mktemp -d)" && [ -d "$T" ] || { echo "mktemp -d failed" >&2; exit 1; }
 trap 'rm -rf "$T"' EXIT
@@ -36,7 +35,7 @@ python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$SRC/plugin.json" 2>
 for field in plugin.id plugin.name plugin.version plugin.min-api-version entrypoint; do
   [ -n "$(meta "$field")" ] && ok "has $field (PluginLoader requires it)" || bad "lacks $field: OGUI skips the plugin"
 done
-[ "$(meta plugin.id)" = retroforge ] && ok "id is retroforge (the zip must be retroforge.zip)" || bad "id is '$(meta plugin.id)'"
+[ "$(meta plugin.id)" = retroforge ] && ok "id is retroforge (the image's folder is plugins/retroforge)" || bad "id is '$(meta plugin.id)'"
 [[ $(meta plugin.version) =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && ok "version is semver (upgrades compare it)" || bad "version '$(meta plugin.version)' is not x.y.z"
 # SemanticVersion.is_feature_compatible: same major, and min-api minor/patch not above OGUI's.
 api="$(meta plugin.min-api-version)"
@@ -1291,17 +1290,19 @@ for patch in ["0099-launch-manager-a-games-own-gamepad-type-and-the-gamepads-own
 PYCTL
 
 # =================================================================================================
-CASE="zip"
-"$BUILD" "$T" >/dev/null && [ -f "$T/retroforge.zip" ] && ok "build.sh writes retroforge.zip" || bad "build.sh failed"
-sum1="$(sha256sum "$T/retroforge.zip" | cut -d' ' -f1)"
-mapfile -t files < <(python3 -c 'import sys,zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$T/retroforge.zip")
-want=(); for f in "$SRC"/*; do want+=("plugins/retroforge/$(basename "$f")"); done
-[ "$(printf '%s\n' "${files[@]}" | sort)" = "$(printf '%s\n' "${want[@]}" | sort)" ] \
-  && ok "holds exactly plugin/* under plugins/retroforge/ (where PluginLoader looks)" \
-  || bad "zip contents: ${files[*]}"
-"$BUILD" "$T" >/dev/null
-[ "$(sha256sum "$T/retroforge.zip" | cut -d' ' -f1)" = "$sum1" ] \
-  && ok "rebuilding gives the same bytes (store sha256 stays valid)" || bad "the zip changes between builds"
+CASE="image"
+# The assembler copies plugin/ as it is to where OGUI patch 0133 loads system plugins from.
+mkdir -p "$T/stage/usr/share/retroforge/opengamepadui/plugins/retroforge"
+touch "$T/stage/usr/share/retroforge/opengamepadui/plugins/retroforge/stale.gd"
+(stage="$T/stage"; ROOT="$ROOT"; . "$ROOT/rootfs/lib-assemble-plugin.sh") >/dev/null \
+  && ok "lib-assemble-plugin.sh stages the plugin" || bad "lib-assemble-plugin.sh failed"
+dst="$T/stage/usr/share/retroforge/opengamepadui/plugins/retroforge"
+diff -r "$SRC" "$dst" >/dev/null && ok "the image holds exactly plugin/, byte for byte (a file from an older one is gone)" \
+  || bad "the staged plugin differs: $(diff -rq "$SRC" "$dst" | head -3)"
+[ -z "$(find "$dst" -type f ! -perm 0644)" ] && ok "files are mode 644" || bad "modes: $(find "$dst" -type f ! -perm 0644 | head -3)"
+grep -q 'SYSTEM_PLUGINS_DIR = "/usr/share/retroforge/opengamepadui/plugins"' \
+  "$ROOT/packages/opengamepadui/patches/0133-plugin-loader-system-plugins-load-in-place-from-the-image.patch" \
+  && ok "OGUI 0133 loads plugins from the folder the image puts it in" || bad "0133's SYSTEM_PLUGINS_DIR is not the staged folder"
 
 # install_pause.gd on a stock Godot: the list survives a reload from its file, one entry per game, newest
 # first, and remove says whether it was there.

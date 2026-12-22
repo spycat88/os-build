@@ -30,7 +30,7 @@ var _rows := {}    # row key -> row container
 var _timer: Timer
 
 
-## Load the reader from the plugin's own folder (OGUI mounts the plugin zip at res://plugins/<id>).
+## Load the reader from the plugin's own folder (plugin_base: the image's copy, loaded in place).
 func setup(plugin_base: String, hw_root: String = "") -> void:
 	info = load(plugin_base.path_join("hardware_info.gd")).new()
 	if hw_root != "":

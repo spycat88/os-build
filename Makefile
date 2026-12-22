@@ -325,10 +325,10 @@ MESA_X86_SRC   := $(wildcard packages/mesa-x86/*.sh packages/mesa-x86/*.pin) pac
                   packages/gamescope/source.pin packages/gamescope/PKGBUILD \
                   $(wildcard packages/gamescope/patches/*.patch)
 MESA_X86_DEP   := $(if $(filter 0,$(RETROFORGE_X86_MESA)),,$(MESA_X86_STAMP))
-# The RetroForge OpenGamepadUI plugin (apps/ogui-retroforge-plugin): a reproducible zip of plugin/, shipped
-# read-only in the root and copied into the player's plugins folder by retroforge-session.
-PLUGIN_ZIP   := $(OUT)/plugins/retroforge.zip
-PLUGIN_SRC   := apps/ogui-retroforge-plugin/build.sh $(wildcard apps/ogui-retroforge-plugin/plugin/*)
+# The RetroForge OpenGamepadUI plugin (apps/ogui-retroforge-plugin/plugin): copied as it is into the
+# root, read-only, where OGUI loads it in place (rootfs/lib-assemble-plugin.sh). Nothing to build.
+# The folder itself too: its mtime moves when a file is deleted or renamed, which no file's does.
+PLUGIN_SRC   := apps/ogui-retroforge-plugin/plugin $(wildcard apps/ogui-retroforge-plugin/plugin/*)
 
 # Repo sources the rootfs assembler reads directly (itself + the unified rootfs/overlay/ payload tree
 # it copies in wholesale). find recurses, so files added under rootfs/overlay/ are tracked
@@ -411,7 +411,7 @@ KERNEL_TMPFS_ARGS := --tmpfs /ktree:rw,exec,size=16g -e RETROFORGE_KTREE=/ktree
 # ==============================================================================
 .PHONY: help all image toolchain kernel fw-linux fw-qcom base overlay verify-lock check-hw-paths \
         rootfs relock mirror-lock mirror-sync \
-        initramfs splash plugin gptk-interpose jpeg mesa-x86 bootdata sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
+        initramfs splash gptk-interpose jpeg mesa-x86 bootdata sdcard verify-card test test-disk bundle sign-bundle publish-bundle renew-nightly-cert \
         clean clean-base clean-overlay clean-ccache clean-dlcache distclean
 
 # An always-out-of-date prerequisite, for rules that must re-evaluate their own inputs every run
@@ -440,7 +440,6 @@ base:      $(BASE_STAMP)   ## Bootstrap the aarch64 root from packages (host; do
 rootfs:    $(ROOTFS)       ## Assemble the read-only root + var images (in container)
 initramfs: $(INITRAMFS)    ## Build the initramfs that mounts ro-root + /etc overlay (in container)
 splash:    $(SPLASH_BIN) $(SPLASH_ASSET) ## Build the boot-splash drawer + flattened logo (in container)
-plugin:    $(PLUGIN_ZIP) ## Build the RetroForge OpenGamepadUI plugin zip (host, python3)
 mesa-x86:  $(MESA_X86_STAMP) ## Build our x86_64 + i686 Mesa for the FEX guest's overlay (x86_64 container)
 gptk-interpose: $(GPTK_LIB) ## Build PortMaster gptokeyb2's pad interposer (in container)
 jpeg:      $(JPEG_LIB)     ## Build the OGUI plugin's NEON JPEG decoder (in container)
@@ -532,7 +531,6 @@ test: verify-lock ## Run every offline suite (host, no build needed)
 	bash $(TESTS_DIR)/test-plugin.sh
 	bash $(TESTS_DIR)/test-jpeg-decoder.sh
 	bash $(TESTS_DIR)/test-devtools-pack.sh
-	bash $(TESTS_DIR)/test-plugin-install.sh
 	bash $(TESTS_DIR)/test-ogui-patches.sh
 	bash $(TESTS_DIR)/test-steam-direct.sh
 	bash $(TESTS_DIR)/test-steam-library.sh
@@ -831,7 +829,7 @@ $(SSHKEY_STAMP):
 # /usr/lib/retroforge/boot data the RAUC hook writes the slot's entry FROM.
 # That is what makes "this root and the software that boots it came from one build" true by
 # construction. No cycle: the initramfs is built from work/base, never from the assembled root.
-$(ROOTFS): $(KERNEL) $(INITRAMFS) $(BOOTDATA) boot/splash-dtbs.sh $(BASE_STAMP) $(FW_LINUX) $(FW_QCOM) $(PLUGIN_ZIP) $(GPTK_LIB) $(JPEG_LIB) $(MESA_X86_DEP) $(ASSEMBLE_SRC) $(MODE_STAMP) $(VERSION_STAMP) $(SCRAPER_STAMP) $(SSHKEY_STAMP) $(DEV_CA) | $(BUILD_STAMP)
+$(ROOTFS): $(KERNEL) $(INITRAMFS) $(BOOTDATA) boot/splash-dtbs.sh $(BASE_STAMP) $(FW_LINUX) $(FW_QCOM) $(PLUGIN_SRC) $(GPTK_LIB) $(JPEG_LIB) $(MESA_X86_DEP) $(ASSEMBLE_SRC) $(MODE_STAMP) $(VERSION_STAMP) $(SCRAPER_STAMP) $(SSHKEY_STAMP) $(DEV_CA) | $(BUILD_STAMP)
 	$(ROOTFS_DIR)/fetch-chromium.sh   # the browser's pinned packages (host, idempotent): STAGE chromium unpacks them
 	$(DOCKER) $(DEV_ENV) $(SCRAPER_ENV) $(ID_ENV) -e RETROFORGE_DEBUG -e RETROFORGE_X86_MESA $(BUILD_IMG) \
 	  $(ROOTFS_DIR)/assemble-rootfs.sh /src/work/base
@@ -847,9 +845,6 @@ $(INITRAMFS): $(IMAGE_DIR)/mkinitramfs.sh $(IMAGE_DIR)/initramfs/init $(IMAGE_DI
 # The boot splash: a static aarch64 drawer plus the flattened logo. Both are initramfs payload,
 # which is why they are prerequisites of it rather than of the rootfs alone — a theme or binary
 # change that did not rebuild the cpio would leave the OLD splash on the card with no sign of it.
-$(PLUGIN_ZIP): $(PLUGIN_SRC)
-	apps/ogui-retroforge-plugin/build.sh $(OUT)/plugins
-
 $(SPLASH_BIN): $(SPLASH_SRC) | $(BUILD_STAMP)
 	$(INBUILD) -c 'make -C apps/retroforge-splash'
 
