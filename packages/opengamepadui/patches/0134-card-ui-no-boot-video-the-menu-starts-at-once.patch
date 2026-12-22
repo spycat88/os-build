@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 22:15:00 +0000
+Subject: [PATCH] CardUI: no boot video, the menu starts at once
+
+The card UI played assets/videos/boot.ogv, an animation with its own
+sound, before it entered the menu: the home screen (or first boot) came
+up only once the video had finished.
+
+The menu now starts as soon as the scene is ready, fading in from the
+backdrop as it did after the video. The video player goes, and the
+aarch64 export leaves assets/videos/ out of the pck.
+---
+diff --git a/core/ui/card_ui/card_ui.gd b/core/ui/card_ui/card_ui.gd
+index 1b2f4dc..ece9542 100644
+--- a/core/ui/card_ui/card_ui.gd
++++ b/core/ui/card_ui/card_ui.gd
+@@ -30,7 +30,6 @@ var overlay_window_id := 0
+ 
+ @onready var panel := $%Panel as Panel
+ @onready var ui_container := $%MenuContent as MarginContainer
+-@onready var boot_video := $%BootVideoPlayer as VideoStreamPlayer
+ @onready var fade_transition := $%FadeTransitionPlayer as AnimationPlayer
+ @onready var fade_texture := $%FadeTexture as TextureRect
+ @onready var power_timer := $%PowerTimer as Timer
+@@ -107,7 +106,9 @@ func _ready() -> void:
+ 	# Set bg to transparent
+ 	get_tree().get_root().transparent_bg = true
+ 	fade_texture.visible = true
+-	boot_video.finished.connect(_on_boot_video_player_finished)
++	# No boot video: the menu starts as soon as the scene is ready, fading in
++	# from the backdrop.
++	_start_menu.call_deferred()
+ 
+ 	# Configure the locale
+ 	var locale := settings_manager.get_value("general", "locale", "en_US") as String
+@@ -291,10 +292,9 @@ func _set_blur(mode: int) -> void:
+ 		OS.delay_msec(try)
+ 
+ 
+-## Invoked when the boot video finishes playing
+-func _on_boot_video_player_finished() -> void:
++## Fades in the menu and enters its first state
++func _start_menu() -> void:
+ 	fade_transition.play("fade")
+-	boot_video.visible = false
+ 
+ 	# Set the initial global state
+ 	state_machine.push_state(menu_state)
+diff --git a/core/ui/card_ui/card_ui.tscn b/core/ui/card_ui/card_ui.tscn
+index fcae063..8cfd882 100644
+--- a/core/ui/card_ui/card_ui.tscn
++++ b/core/ui/card_ui/card_ui.tscn
+@@ -1,4 +1,4 @@
+-[gd_scene load_steps=48 format=3 uid="uid://fhriwlhm0lcj"]
++[gd_scene load_steps=47 format=3 uid="uid://fhriwlhm0lcj"]
+ 
+ [ext_resource type="PackedScene" uid="uid://n83wlhmmsu3j" path="res://core/systems/input/input_manager.tscn" id="1_34t85"]
+ [ext_resource type="Script" uid="uid://dcv2u3sn10dg5" path="res://core/ui/card_ui/card_ui.gd" id="1_f8851"]
+@@ -36,7 +36,6 @@
+ [ext_resource type="PackedScene" uid="uid://doft5r1y37j1" path="res://core/ui/components/volume_indicator.tscn" id="18_g4maw"]
+ [ext_resource type="PackedScene" uid="uid://bbcd5tclmp2ux" path="res://core/ui/card_ui/navigation/library_loading_notification.tscn" id="20_7tnsn"]
+ [ext_resource type="PackedScene" uid="uid://lfm3ps837gy5" path="res://core/ui/card_ui/power/power_menu.tscn" id="20_noim3"]
+-[ext_resource type="VideoStream" uid="uid://cmr347tr6p6ot" path="res://assets/videos/boot.ogv" id="21_s3peg"]
+ [ext_resource type="PackedScene" uid="uid://b1kist0rarpcy" path="res://core/ui/common/game/game_loading.tscn" id="22_morxu"]
+ [ext_resource type="PackedScene" uid="uid://ccwn4n40imfg8" path="res://core/ui/components/containers/overlay_container.tscn" id="23_h8glb"]
+ [ext_resource type="PackedScene" uid="uid://bw8113ocotx2r" path="res://core/systems/effects/fade_effect.tscn" id="27_jq430"]
+@@ -352,24 +351,6 @@ libraries = {
+ &"": SubResource("AnimationLibrary_06k1n")
+ }
+ 
+-[node name="BootVideoPlayer" type="VideoStreamPlayer" parent="."]
+-unique_name_in_owner = true
+-z_index = 21
+-layout_mode = 1
+-anchors_preset = 8
+-anchor_left = 0.5
+-anchor_top = 0.5
+-anchor_right = 0.5
+-anchor_bottom = 0.5
+-offset_left = -960.0
+-offset_top = -544.0
+-offset_right = 960.0
+-offset_bottom = 544.0
+-grow_horizontal = 2
+-grow_vertical = 2
+-stream = ExtResource("21_s3peg")
+-autoplay = true
+-
+ [node name="PowerSaver" parent="." instance=ExtResource("8_hyc1j")]
+ 
+ [node name="InputManager" parent="." instance=ExtResource("1_34t85")]
+diff --git a/export_presets.cfg b/export_presets.cfg
+index fb9c025..abc3e8d 100644
+--- a/export_presets.cfg
++++ b/export_presets.cfg
+@@ -163,7 +163,7 @@ dedicated_server=false
+ custom_features=""
+ export_filter="all_resources"
+ include_filter="*.ini,*.profile,*.pub"
+-exclude_filter="rootfs,sandbox,plugins,*_test.tscn,*_test.gd,*.key,addons/gut/*,node_modules/*"
++exclude_filter="rootfs,sandbox,plugins,*_test.tscn,*_test.gd,*.key,addons/gut/*,node_modules/*,assets/videos/*"
+ export_path="build/opengamepad-ui.aarch64"
+ patches=PackedStringArray()
+ patch_delta_encoding=false
