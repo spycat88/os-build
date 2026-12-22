@@ -7,11 +7,12 @@
 # WHY THIS EXISTS. OGUI only loads plugins from the player's ~/.local/share/opengamepadui/plugins,
 # so a fresh card has no ROM library and no Emulators page until something copies the image's copy
 # there. The rules, each of which goes wrong silently:
-#   - install when missing, or when the installed copy's version DIFFERS from the image's: an OS
-#     update brings a newer plugin, and a beta -> stable channel switch an OLDER one that must win
-#     too (the image is the plugin's only source; a newer copy left behind calls tools the stable
-#     image does not have);
-#   - never rewrite a copy of the same version;
+#   - install when missing, or when the installed copy DIFFERS from the image's in any byte, whatever
+#     the versions say: an OS update brings a newer plugin, a beta -> stable channel switch an OLDER
+#     one that must win too (the image is the plugin's only source; a newer copy left behind calls
+#     tools the stable image does not have), and a development build may change the plugin without
+#     bumping plugin.version;
+#   - never rewrite a byte-identical copy;
 #   - an unreadable installed zip counts as missing (it would never load);
 #   - the copy is atomic: OGUI must never find a half-written retroforge.zip;
 #   - a broken image copy is an error, not an install.
@@ -28,13 +29,13 @@ bad() { FAIL=$((FAIL+1)); printf '  FAIL %s -- %s\n' "$CASE" "$1"; }
 T="$(mktemp -d)" && [ -d "$T" ] || { echo "mktemp -d failed" >&2; exit 1; }
 trap 'rm -rf "$T"' EXIT
 
-mkzip() {  # mkzip <path> <version>: a plugin zip as build.sh lays it out
-  python3 - "$1" "$2" <<'PY'
+mkzip() {  # mkzip <path> <version> [plugin.gd body]: a plugin zip as build.sh lays it out
+  python3 - "$1" "$2" "${3:-extends Plugin}" <<'PY'
 import json, sys, zipfile
-path, version = sys.argv[1:3]
+path, version, body = sys.argv[1:4]
 with zipfile.ZipFile(path, "w") as z:
     z.writestr("plugins/retroforge/plugin.json", json.dumps({"plugin.id": "retroforge", "plugin.version": version}))
-    z.writestr("plugins/retroforge/plugin.gd", "extends Plugin\n")
+    z.writestr("plugins/retroforge/plugin.gd", body + "\n")
 PY
 }
 version_of() { python3 -c 'import json,sys,zipfile; print(json.loads(zipfile.ZipFile(sys.argv[1]).read("plugins/retroforge/plugin.json"))["plugin.version"])' "$1" 2>/dev/null; }
@@ -60,7 +61,13 @@ cmp -s "$SRC" "$DST" && ok "the installed zip is byte-identical to the image's" 
 CASE="same version"
 touch -d '2001-01-01' "$DST"; before="$(stat -c %Y "$DST")"
 run
-[ "$RC" = 0 ] && [ "$(stat -c %Y "$DST")" = "$before" ] && ok "same version: left alone" || bad "rewritten (rc=$RC)"
+[ "$RC" = 0 ] && [ "$(stat -c %Y "$DST")" = "$before" ] && ok "byte-identical copy: left alone" || bad "rewritten (rc=$RC)"
+
+CASE="same version, changed contents"
+mkzip "$SRC" 0.2.0 "extends Plugin # dev change, version not bumped"
+run
+[ "$RC" = 0 ] && cmp -s "$SRC" "$DST" && ok "same plugin.version but different bytes: replaced" || bad "not replaced (rc=$RC)"
+[ "$(ls -A "$DST_DIR")" = retroforge.zip ] && ok "no temporary file left beside it" || bad "left: $(ls -A "$DST_DIR")"
 
 CASE="OS update brings a newer plugin"
 mkzip "$SRC" 0.10.0
