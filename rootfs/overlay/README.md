@@ -100,6 +100,8 @@ this image `/etc/passwd` and `/var` are *build products* rather than device stat
   with zstd level 1 (lz4 first ran Hades out of memory on the 3.5 GB Air X; the file says why).
   **Coupled to the kernel:** it needs `CONFIG_ZRAM` + the zstd backend, which `kernel/build.sh`
   asserts, because without them there is no `zram0`, no swap, and no error.
+  Switched on by `retroforge-zram-swap.service` (multi-user), not the generator's `dev-zram0.swap`:
+  the generator is masked in `etc/systemd/system-generators/` so swap stays off sysinit's critical path.
 
 **PortMaster's `/roms` — `roms -> /home/player/roms`**
 The only top-level symlink in the tree. PortMaster (downloaded into the player's home from

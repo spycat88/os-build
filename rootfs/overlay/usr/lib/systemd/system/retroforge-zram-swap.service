@@ -1,0 +1,33 @@
+# retroforge zram swap, switched on beside the boot instead of in front of it.
+#
+# zram-generator's own swap unit (dev-zram0.swap) is WantedBy=swap.target, and sysinit.target waits
+# for swap.target, as every tmpfs mount does. So the whole boot queued behind it: on a 2026-12-22
+# critical chain, zram0 was set up by 855ms, the swap unit did not start until 1.245s, and
+# sysinit.target followed it at 1.376s. Nothing at boot needs swap -- it is there for a game's
+# loading burst minutes later (see /usr/lib/systemd/zram-generator.conf) -- so it should not hold
+# up sysinit, basic.target or the session behind them.
+#
+# The generator is masked (/etc/systemd/system-generators/zram-generator -> /dev/null), so no
+# dev-zram0.swap is generated and swap.target is empty. The device itself is still made by
+# zram-generator: systemd-zram-setup@zram0.service runs `zram-generator --setup-device zram0`,
+# which reads zram-generator.conf (size, zstd level 1) and runs mkswap. zram0 exists without the
+# generator's modprobe because CONFIG_ZRAM=y (kernel/kernel.config, asserted by kernel/build.sh).
+#
+# This unit then swapons it directly, at the priority zram-generator.conf names (swap-priority=100).
+# No ExecStop: zram is RAM, and swapping a full device back in at shutdown is only a delay; the
+# shutdown's own swapoff handles it.
+[Unit]
+Description=retroforge zram swap (off the boot's critical path)
+Documentation=man:zram-generator.conf(5)
+DefaultDependencies=no
+Requires=systemd-zram-setup@zram0.service
+After=systemd-zram-setup@zram0.service
+ConditionPathExists=/usr/lib/systemd/zram-generator.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/swapon --priority 100 /dev/zram0
+
+[Install]
+WantedBy=multi-user.target
