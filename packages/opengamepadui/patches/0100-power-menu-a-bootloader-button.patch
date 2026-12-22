@@ -1,48 +1,46 @@
-From 10983136518cf006bbe9fcfbb4cd244f96ba76c3 Mon Sep 17 00:00:00 2001
+From 9bd714a1c02632579320b3e7c55075b7f914c533 Mon Sep 17 00:00:00 2001
 From: spycat88 <spycat88@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 12:59:01 +0000
-Subject: [PATCH] power menu: Android and Bootloader buttons
+Subject: [PATCH] power menu: a Bootloader button
 
-After Shutdown, behind a separator, two reboots with a reboot argument,
-as systemctl reboot --reboot-argument=android / =bootloader give it:
-OpenABL boots Android once on "android" and opens its menu on
-"bootloader". systemctl writes /run/systemd/reboot-param itself, which
-the session user may not, so the argument is set through logind's
-SetRebootParameter (polkit set-reboot-parameter, allowed for an active
-session) and then systemctl reboot runs.
+After Shutdown, behind a separator: a reboot with "bootloader" as the
+reboot argument, as systemctl reboot --reboot-argument=bootloader gives
+it, which opens OpenABL's menu. systemctl writes
+/run/systemd/reboot-param itself, which the session user may not, so the
+argument is set through logind's SetRebootParameter (polkit
+set-reboot-parameter, allowed for an active session) and then systemctl
+reboot runs.
 ---
- core/ui/card_ui/power/power_menu.gd   | 26 ++++++++++++++++++++++++++
- core/ui/card_ui/power/power_menu.tscn | 15 +++++++++++++++
- 2 files changed, 41 insertions(+)
+ core/ui/card_ui/power/power_menu.gd   | 24 ++++++++++++++++++++++++
+ core/ui/card_ui/power/power_menu.tscn |  9 +++++++++
+ 2 files changed, 33 insertions(+)
 
 diff --git a/core/ui/card_ui/power/power_menu.gd b/core/ui/card_ui/power/power_menu.gd
-index 7d51a64..d178570 100644
+index 7d51a64..c280dd7 100644
 --- a/core/ui/card_ui/power/power_menu.gd
 +++ b/core/ui/card_ui/power/power_menu.gd
-@@ -10,6 +10,8 @@ var logger := Log.get_logger("PowerMenu")
+@@ -10,6 +10,7 @@ var logger := Log.get_logger("PowerMenu")
  @onready var suspend_button := $%SuspendButton
  @onready var reboot_button := $%RebootButton
  @onready var shutdown_button := $%ShutdownButton
-+@onready var android_button := $%AndroidButton
 +@onready var bootloader_button := $%BootloaderButton
  @onready var exit_button := $%ExitButton
  @onready var cancel_button := $%CancelButton
  
-@@ -20,6 +22,13 @@ func _ready() -> void:
+@@ -20,6 +21,12 @@ func _ready() -> void:
  	suspend_button.button_down.connect(_on_systemctl_cmd.bind("suspend"))
  	shutdown_button.button_down.connect(_on_systemctl_cmd.bind("poweroff"))
  	reboot_button.button_down.connect(_on_systemctl_cmd.bind("reboot"))
-+	# Android and Bootloader reboot with "android" / "bootloader" as the reboot argument
-+	# (LINUX_REBOOT_CMD_RESTART2), as `systemctl reboot --reboot-argument=...` gives it. The
-+	# device tree's reboot-mode turns it into the reboot reason OpenABL reads: Android once, or
-+	# its menu. systemctl writes the argument itself, which only root may, so the session user
-+	# asks logind for it (polkit: set-reboot-parameter) and then reboots.
-+	android_button.button_down.connect(_on_reboot_with_parameter.bind("android"))
++	# Bootloader reboots with "bootloader" as the reboot argument (LINUX_REBOOT_CMD_RESTART2), as
++	# `systemctl reboot --reboot-argument=bootloader` gives it: the device tree's reboot-mode turns
++	# it into the reboot reason that opens OpenABL's menu. systemctl writes the argument itself,
++	# which only root may, so the session user asks logind for it (polkit: set-reboot-parameter)
++	# and then reboots.
 +	bootloader_button.button_down.connect(_on_reboot_with_parameter.bind("bootloader"))
  	exit_button.button_down.connect(_on_exit)
  	cancel_button.button_up.connect(_on_cancel)
  
-@@ -38,6 +47,23 @@ func _on_systemctl_cmd(command: String) -> void:
+@@ -38,6 +45,23 @@ func _on_systemctl_cmd(command: String) -> void:
  	exec.call_deferred()
  
  
@@ -67,21 +65,15 @@ index 7d51a64..d178570 100644
  	get_tree().quit()
  
 diff --git a/core/ui/card_ui/power/power_menu.tscn b/core/ui/card_ui/power/power_menu.tscn
-index a2bcb3a..138d2a8 100644
+index a2bcb3a..f4f138d 100644
 --- a/core/ui/card_ui/power/power_menu.tscn
 +++ b/core/ui/card_ui/power/power_menu.tscn
-@@ -126,6 +126,21 @@ layout_mode = 2
+@@ -126,6 +126,15 @@ layout_mode = 2
  text = "Shutdown"
  click_focuses = false
  
 +[node name="HSeparator3" type="HSeparator" parent="PanelContainer/MarginContainer/VBoxContainer"]
 +layout_mode = 2
-+
-+[node name="AndroidButton" parent="PanelContainer/MarginContainer/VBoxContainer" instance=ExtResource("12_2pwjc")]
-+unique_name_in_owner = true
-+layout_mode = 2
-+text = "Android"
-+click_focuses = false
 +
 +[node name="BootloaderButton" parent="PanelContainer/MarginContainer/VBoxContainer" instance=ExtResource("12_2pwjc")]
 +unique_name_in_owner = true
