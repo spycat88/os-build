@@ -88,6 +88,7 @@ var _osk_nav: RefCounted  # osk_navigation.gd
 var _touch_keyboard: RefCounted  # touch_keyboard.gd
 var _osk_haptics: RefCounted  # osk_haptics.gd: Settings > Controllers > Keyboard vibration
 var _osk_sounds: RefCounted  # osk_sounds.gd: Settings > Controllers > Keyboard sounds
+var _music: RefCounted  # background_music.gd: Settings > Audio > Background music
 var _buttons: RefCounted  # button_layout.gd
 var _pause: RefCounted  # pause_on_menu.gd: Settings > Games > Pause game in menus
 var _cloud: RefCounted  # cloud_conflict.gd: which saves to keep when Steam Cloud's and this device's differ
@@ -212,6 +213,10 @@ func _ready() -> void:
 	_osk_sounds = load(plugin_base.path_join("osk_sounds.gd")).new().setup(get_tree())
 	if not _osk_sounds.attach():
 		logger.warn("no keyboard key_sounds or OGUI controller settings layout not found; no Keyboard sounds row")
+	await get_tree().process_frame
+	_music = load(plugin_base.path_join("background_music.gd")).new().setup(get_tree())
+	if not _music.attach():
+		logger.warn("OGUI audio settings layout not found; no Background music row (it plays as stored)")
 	await get_tree().process_frame
 	# Settings > Games and Developer (settings_layout.gd); without them the rows stay in General.
 	_layout = load(plugin_base.path_join("settings_layout.gd")).new().setup(get_tree())
@@ -372,6 +377,8 @@ func unload() -> void:
 		_osk_haptics.detach()
 	if _osk_sounds:
 		_osk_sounds.detach()
+	if _music:
+		_music.detach()
 	if _pause:
 		_pause.detach()
 	if _power_hold:
