@@ -179,8 +179,10 @@ The wizard replaces the rows while it runs, for the sticks and the triggers in o
 2. **Range**, one part at a time: left stick, right stick, left trigger, right trigger (those the
    pad has). Rotate the stick around its edge until its ring is full, or press the trigger fully.
    Only the part on screen records. Once it is done its outline turns green and OGUI's
-   `confirmation_002.ogg` plays; A moves on only then, and after the last part writes the
-   candidate. An axis not moved past half its current range refuses A and is named. The
+   `confirmation_002.ogg` plays. Letting go of a done part (its output back under 25 % through
+   its candidate) moves on by itself, and after the last part writes the candidate; A does the
+   same early, but only once the part is done. A failed write stays on the range step for A to
+   retry. An axis not moved past half its current range refuses A and is named. The
    recorded edges are pulled in 3 % so full output is reached without forcing the gate.
 3. **Test**: the candidate is written with `Preview`; the dots and bars show the output. A saves,
    Y retries, B cancels and reverts.

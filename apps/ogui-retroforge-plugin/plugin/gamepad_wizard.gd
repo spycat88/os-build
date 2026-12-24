@@ -6,7 +6,8 @@ extends VBoxContainer
 ##   2. Range, one part at a time (left stick, right stick, left trigger, right trigger): rotate
 ##      the stick around its edge (a ring fills as it is covered) or press the trigger all the
 ##      way; the extremes are recorded. The part's outline turns green and a chime plays once it
-##      is done, and A moves on only then.
+##      is done, and letting go of it moves on to the next part (after the last, to the test). A
+##      moves on early, but only once the part is done.
 ##   3. Test: the candidate is written with Preview, and the dots and bars show the pad's output.
 ##      A saves it, Y retries, B cancels (Revert).
 ##
@@ -35,6 +36,8 @@ const SAMPLE_S := 2.0
 const SECTORS := 24
 ## A sector of the ring counts as covered past this share of the current range.
 const COVER_RADIUS := 0.6
+## A done part counts as let go once its output, through its candidate, is back under this.
+const RELEASED := 0.25
 const ACCEPT := ["ogui_south", "ui_accept"]
 const CANCEL := ["ogui_east", "ui_cancel"]
 const RETRY := ["ogui_west"]  # Y; ogui_north is X
@@ -69,6 +72,7 @@ var _covered := {}  # stick -> PackedByteArray of SECTORS
 var _items: Array = []  # the range step's parts in order: "left", "right", "left_trigger", "right_trigger"
 var _item := 0  # the part the range step is on
 var _chimed := {}  # part -> true once its done sound played this run
+var _advanced := {}  # part -> true once letting go of it moved on (once: a failed Preview stays)
 var done_sounds := 0  # how many played, for the tests
 var _player: AudioStreamPlayer
 var _previewed := false
@@ -160,6 +164,7 @@ func _set_step(next: Step) -> void:
 		Step.RANGE:
 			_item = 0
 			_chimed = {}
+			_advanced = {}
 			_hint.text = _keys("{a} Next · {b} Cancel")
 			for axis in _axes:
 				_low[axis] = _rest[axis]
@@ -196,7 +201,9 @@ func _process(delta: float) -> void:
 		Step.RANGE:
 			_track_range()
 			_chime_if_done()
-			_range_text()
+			_advance_if_released()
+			if step == Step.RANGE:
+				_range_text()
 	_view.queue_redraw()
 
 
@@ -247,6 +254,28 @@ func _chime_if_done() -> void:
 		_player.play()
 
 
+## A done part let go moves on by itself, once per part: as A would, to the next part or, after
+## the last, to the Preview. A Preview that fails leaves it on the range step for A to retry.
+func _advance_if_released() -> void:
+	var item: String = _items[_item]
+	if _advanced.has(item) or not item_done(item) or not item_released(item):
+		return
+	_advanced[item] = true
+	accept()
+
+
+## Whether a part is back at rest: its output through its candidate inside RELEASED.
+func item_released(item: String) -> bool:
+	for axis in _item_axes(item):
+		var r := _axis_candidate(axis)
+		if r.is_empty() or not _raw.has(axis):
+			return false
+		var out := GamepadMath.map_trigger(r, _raw[axis]) if GamepadMath.is_trigger(axis) else absf(GamepadMath.map_stick(r, _raw[axis]))
+		if out > RELEASED:
+			return false
+	return true
+
+
 static func _item_axes(item: String) -> Array:
 	return STICK_AXES[item] if item in STICK_AXES else [item]
 
@@ -273,11 +302,11 @@ func _range_text() -> void:
 	var title := "Calibrate · 2/3 %s (%d/%d)" % [name_, _item + 1, _items.size()]
 	var text: String
 	if item_done(item):
-		text = "%s done. Press {a} for the %s." % [name_, _item_name(_items[_item + 1]).to_lower() if _item + 1 < _items.size() else "test"]
+		text = "%s done. Let go for the %s." % [name_, _item_name(_items[_item + 1]).to_lower() if _item + 1 < _items.size() else "test"]
 	elif item in STICK_AXES:
-		text = "Rotate the %s slowly around its edge until the ring is full, then press {a}." % name_.to_lower()
+		text = "Rotate the %s slowly around its edge until the ring is full, then let go." % name_.to_lower()
 	else:
-		text = "Press the %s all the way and release it, then press {a}." % name_.to_lower()
+		text = "Press the %s all the way, then let go." % name_.to_lower()
 	text = _keys(text)
 	if _title.text != title:
 		_title.text = title

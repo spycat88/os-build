@@ -3144,8 +3144,8 @@ func to_range(w: GamepadWizard) -> void:
 const REST := [2085, 2105, 2000, 2110, 1758, 1740]
 
 ## One part of the range step: a stick rotated around its edge (and its corners for the extremes),
-## or a trigger pressed all the way; then back to rest.
-func move(w: GamepadWizard, item: String) -> void:
+## or a trigger pressed all the way; then back to rest, unless hold is set.
+func move(w: GamepadWizard, item: String, hold := false) -> void:
 	var rows := []
 	if item == "left" or item == "right":
 		var i := 0 if item == "left" else 2
@@ -3165,17 +3165,20 @@ func move(w: GamepadWizard, item: String) -> void:
 		var pressed: Array = REST.duplicate()
 		pressed[4 if item == "left_trigger" else 5] = 20 if item == "left_trigger" else 30
 		rows.append(pressed)
-	rows.append(REST)
+	if not hold:
+		rows.append(REST)
 	for r in rows:
 		raw(r)
 		w._process(0.016)
 
-## Every part in turn, A between them; the caller's A after it previews.
+## Every part in turn, each let go: that moves on, and after the last it previews.
 func sweep(w: GamepadWizard) -> void:
 	for item in ["left", "right", "left_trigger", "right_trigger"]:
 		move(w, item)
-		if item != "right_trigger":
-			w.accept()
+
+func let_go(w: GamepadWizard) -> void:
+	raw(REST)
+	w._process(0.016)
 
 func wizard() -> void:
 	var holder := Control.new()
@@ -3201,25 +3204,30 @@ func wizard() -> void:
 	move(w, "left_trigger")
 	w.accept()
 	check("a trigger pressed during the stick's turn does not move on", [w._item, w.done_sounds], [0, 0])
-	move(w, "left")
-	check("a full rotation completes the left stick, once chimed", [w._covered["left"].count(1), w.item_done("left"), w.done_sounds, w._text.text.contains("done")], [GamepadWizard.SECTORS, true, 1, true])
-	move(w, "left")
+	move(w, "left", true)
+	check("a full rotation completes the left stick, once chimed; still held, it stays", [w._item, w._covered["left"].count(1), w.item_done("left"), w.done_sounds, w._text.text], [0, GamepadWizard.SECTORS, true, 1, "Left stick done. Let go for the right stick."])
+	move(w, "left", true)
 	check("the chime plays once per part", w.done_sounds, 1)
-	w.accept()
-	check("A after it: the right stick", [w._item, w._title.text.contains("Right stick (2/4)")], [1, true])
+	let_go(w)
+	check("letting go of it moves on to the right stick", [w._item, w._title.text.contains("Right stick (2/4)")], [1, true])
 	w.accept()
 	check("A on an unfinished right stick: refused", [w._item, w._status.text.contains("right stick")], [1, true])
-	move(w, "right")
+	let_go(w)
+	check("an unfinished part let go stays", w._item, 1)
+	move(w, "right", true)
 	w.accept()
-	move(w, "left_trigger")
-	check("the left trigger done", [w._item, w.item_done("left_trigger"), w.done_sounds], [2, true, 3])
-	w.accept()
+	check("A on a done part still held moves on early", w._item, 2)
+	let_go(w)
+	check("letting go of it then leaves the next part alone", [w._item, w.done_sounds], [2, 2])
+	move(w, "left_trigger", true)
+	check("the left trigger done, still held", [w._item, w.item_done("left_trigger"), w.done_sounds], [2, true, 3])
+	let_go(w)
+	check("let go: the right trigger", [w._item, c.calls.size()], [3, 0])
 	w.accept()
 	check("A on an unpressed right trigger: refused, nothing written", [w._item, c.calls.size()], [3, 0])
 	move(w, "right_trigger")
 	check("every part chimed", w.done_sounds, 4)
-	w.accept()
-	check("A after the sweep previews the candidate", c.calls[0][0], "Preview")
+	check("letting go of the last part previews the candidate", c.calls[0][0], "Preview")
 	var req: Dictionary = c.calls[0][1]
 	check("the preview names the pad", req["device"], "mangmi,pocket-max-joypad")
 	check("the left x candidate", req["axes"]["left_x"], [742, 2085, 3360, 64])
@@ -3237,9 +3245,12 @@ func wizard() -> void:
 
 	to_range(w)
 	sweep(w)
-	w.accept()
 	c.replied.emit("Preview", {"error": "left_x rejected the write"})
 	check("a failed preview goes back to the range step with the reason", [w.step, w._status.text.contains("rejected")], [GamepadWizard.Step.RANGE, true])
+	var n_calls := c.calls.size()
+	let_go(w)
+	let_go(w)
+	check("a failed preview is not written again by itself", [c.calls.size(), w.step], [n_calls, GamepadWizard.Step.RANGE])
 	w.accept()
 	c.replied.emit("Preview", {"applied": {}})
 	w.accept()
@@ -3255,10 +3266,8 @@ func wizard() -> void:
 	w.start(pad())
 	check("letters swapped: B starts, A cancels", [w._text.text.ends_with("then press B."), w._hint.text], [true, "B Start · A Cancel"])
 	to_range(w)
-	check("letters swapped: the range step", [w._text.text.ends_with("then press B."), w._hint.text], [true, "B Next · A Cancel"])
+	check("letters swapped: the range step", [w._text.text.ends_with("then let go."), w._hint.text], [true, "B Next · A Cancel"])
 	sweep(w)
-	check("letters swapped: a part done", w._text.text, "Right Trigger done. Press B for the test.")
-	w.accept()
 	c.replied.emit("Preview", {"applied": {}})
 	check("letters swapped: the test step", w._hint.text, "B Save · X Retry · A Cancel")
 	w._input(released("ogui_north"))
@@ -3279,7 +3288,6 @@ func wizard() -> void:
 	w.start(pad())
 	to_range(w)
 	sweep(w)
-	w.accept()
 	check("a preview in flight", c.calls[-1][0], "Preview")
 	w.cancel()
 	check("B while the preview is in flight still reverts", [c.calls[-1][0], done], ["Revert", [true, false, false]])
@@ -3294,7 +3302,6 @@ func wizard() -> void:
 	w.start(pad())
 	to_range(w)
 	sweep(w)
-	w.accept()
 	c.replied.emit("Preview", {"applied": {}})
 	c.calls.clear()
 	menu.grab_focus()
