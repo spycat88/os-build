@@ -30,7 +30,8 @@ func request_status(measure: bool) -> bool:
 	return _start(["Status", "b", "true" if measure else "false"], status_received)
 
 
-## Trim the rate the panel is scanning now. False while another call is running.
+## Trim the rate the panel is scanning now (panel_settings.gd switches the rates around it). False
+## while another call is running.
 func request_calibrate() -> bool:
 	return _start(["Calibrate"], calibrated)
 
@@ -106,3 +107,39 @@ static func format_result(result: Dictionary) -> String:
 	if result.has("error"):
 		return "Calibration failed: %s" % result["error"]
 	return "%d Hz calibrated: %.2f → %.2f Hz" % [int(result.get("rate", 0)), float(result.get("startHz", 0)), float(result.get("endHz", 0))]
+
+
+## The rates a calibration walks: those the panel has a knob for (status "rates") and gamescope offers
+## (screen_controls.gd), the one running now first, so the first needs no switch, then the rest
+## highest first. [0] when gamescope names no rates or none with a knob: then only what the panel is
+## scanning, unswitched (paneld says why when that has no knob).
+static func calibration_order(knob_rates: Array, offered: Array, current: int) -> Array:
+	if offered.is_empty():
+		return [0]
+	var order := []
+	for rate in offered:
+		if knob_rates.has(int(rate)) and int(rate) != current:
+			order.append(int(rate))
+	order.sort()
+	order.reverse()
+	if knob_rates.has(current) and offered.has(current):
+		order.push_front(current)
+	return order if not order.is_empty() else [0]
+
+
+## What a whole calibration did, one line per rate, for the line under the button.
+static func format_results(results: Array) -> String:
+	var lines := PackedStringArray()
+	for result in results:
+		lines.append(format_result(result))
+	return "\n".join(lines)
+
+
+## The toast at the end of a calibration: the rates it trimmed, or the first failure.
+static func toast_text(results: Array) -> String:
+	var done := PackedStringArray()
+	for result in results:
+		if result.has("error"):
+			return "Display calibration failed: %s" % result["error"]
+		done.append("%d Hz" % int(result.get("rate", 0)))
+	return "Display calibrated: %s" % ", ".join(done)

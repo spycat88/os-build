@@ -17,7 +17,7 @@ below is the floor-division failure itself), per rate, per unit.
 | `retroforge_panel.py` + `panel-calibration` CLI | `/usr/lib/retroforge/` | measure the real rate (DRM vblank timestamps, no DRM master needed), run the trim loop, persist |
 | `retroforge-panel-calibration.service` | preset-enabled oneshot | boot-time re-apply of persisted values; Condition-gated, a no-op on boards without knobs |
 | `retroforge-paneld` | `org.retroforge.Panel1` on the system bus, D-Bus activated | the root side of the Settings rows: `Status(b measure)` and `Calibrate()`, each the module's JSON; exits when idle |
-| Settings > Display (end of Screen) | plugin `panel_settings.gd` + `panel_client.gd` | Refresh rate, the measured rate, on every board; Panel calibration, its state and a Calibrate button, where the knobs exist |
+| Settings > Display (end of Screen) | plugin `panel_settings.gd` + `panel_client.gd` | Refresh rate, the measured rate, on every board; Panel calibration, its state and a Calibrate button that trims every rate, where the knobs exist |
 
 ## Rules of the design
 
@@ -31,8 +31,14 @@ below is the floor-division failure itself), per rate, per unit.
 - **Stamped to the unit.** `/var/lib/retroforge/panel-calibration.json` is keyed by the SoC
   serial; two boards of the same model hold separate entries, and a card moved to a unit that
   never calibrated applies nothing there.
-- **Calibrates the rate the panel is scanning now.** gamescope owns mode choice; to calibrate
-  the other rate, switch the refresh rate and run `calibrate` again.
+- **`calibrate` trims the rate the panel is scanning now; the Settings button walks them all.**
+  gamescope owns mode choice, so the switching is the shell's: Calibrate on Settings > Display
+  trims the rate running first, then switches gamescope (`gamescopectl refresh_rate`, not stored in
+  `display.conf`) to each other rate the panel has a knob for, highest first, waits until paneld
+  measures the panel scanning it (up to 10 s, so a slow panel is not calibrated at the old rate)
+  and calibrates it, then switches back to the rate it started at. A toast names
+  each rate as it starts and the outcome at the end. Over SSH, switch the refresh rate and
+  run `calibrate` again for each rate.
 
 ## Adding a board
 

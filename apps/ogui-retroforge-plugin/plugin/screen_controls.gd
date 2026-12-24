@@ -215,20 +215,24 @@ func _show_rates(found: Dictionary) -> void:
 	rates_changed.emit()
 
 
-## Runs the screen at `rate` and keeps it for the next start. The lists then show what gamescope
-## made of it: a rate the display refuses is not kept.
-func pick(screen: String, rate: int) -> void:
+## Runs the screen at `rate` and, with `keep`, keeps it for the next start. The lists then show what
+## gamescope made of it: a rate the display refuses is not kept. Without `keep` the rate only runs
+## (panel_settings.gd's calibration walks every rate and comes back to the one picked). True when the
+## screen runs at `rate`.
+func pick(screen: String, rate: int, keep := true) -> bool:
 	var out := []
 	var rc := OS.execute(gamescope_tool, [SCREENS[screen][0], str(rate)], out, true)
 	var now := _read_rates()
-	if rc != 0 or not screen in now or now[screen]["current"] != rate:
+	var ok: bool = rc == 0 and screen in now and now[screen]["current"] == rate
+	if not ok:
 		logger.warn("%s screen: %d Hz not set: %s" % [screen, rate, "".join(out).strip_edges()])
 	else:
 		logger.info("%s screen: %d Hz" % [screen, rate])
-		var err := DisplayConf.write(SCREENS[screen][1], str(rate))
+		var err: Error = DisplayConf.write(SCREENS[screen][1], str(rate)) if keep else OK
 		if err != OK:
 			logger.warn("could not write %s: %s" % [DisplayConf.path(), error_string(err)])
 	_show_rates(now if not now.is_empty() else rates)
+	return ok
 
 
 ## The main screen's list on Settings > Display while it is offered, else null (panel_settings.gd

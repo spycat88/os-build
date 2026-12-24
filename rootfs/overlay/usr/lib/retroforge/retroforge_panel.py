@@ -19,8 +19,10 @@ separate entry for each and never applies one unit's trim to the other. apply() 
 nothing for a serial with no entry.
 
 WHAT THIS DOES NOT DO: switch display modes. The calibrate entry point trims the RATE THE PANEL
-IS SCANNING NOW — gamescope owns the DRM master, so mode choice stays with the session.
-Calibrating the other rate is "switch the refresh rate, run calibrate again".
+IS SCANNING NOW — gamescope owns the DRM master, so mode choice stays with the session. Settings >
+Display's Calibrate (the plugin's panel_settings.gd) walks every rate: it switches gamescope to
+each, calls calibrate once per rate, and switches back. Over SSH, calibrating the other rate is
+"switch the refresh rate, run calibrate again".
 
 Measurement is DRM_IOCTL_WAIT_VBLANK timestamps — needs no DRM master and works as any user with
 /dev/dri access; only the sysfs knob writes need root.
