@@ -75,6 +75,28 @@ CI is just this directory and its stamps in `actions/cache` — no registry, pin
 costs a gamescope build and nothing else. Change a `source.pin`, a patch or a `PKGBUILD` and the next
 `make overlay` rebuilds that package; change nothing and it does nothing.
 
+**On an x86 dev box, Rust packages compile natively.** Everything else in the overlay builds under
+arm64 qemu, which for a large Rust crate is the entire cost: inputplumber was 53 min under qemu on a
+4-core box and is 6-8 min with the compile moved out, powerstation 3 min, scx-scheds 5 min. A
+PKGBUILD that defines `_rf_cross_build()` is prepared and packaged in the arm64 builder as always,
+and compiled in between by [`cross-rust.sh`](cross-rust.sh) in an x86_64 Arch container
+([`build/cross-rust.pin`](../build/cross-rust.pin)) with the builder's own rustc release and the
+builder rootfs as the sysroot. Any failure falls back to the qemu compile; `RETROFORGE_CROSS_RUST=0`
+turns it off, and aarch64 hosts (CI) never use it. See "Cross-compiling Rust" in `build-overlay.sh`.
+
+**Shared PKGBUILD helpers live in `packages/lib/`.** The three Rust packages source
+[`lib/rust.sh`](lib/rust.sh) (crate fetch, thin LTO, the kept target dir, the cross compile) by
+naming it in their `source.pin`:
+
+```
+pkgbuild_libs: rust.sh
+```
+
+`build-overlay.sh` stages it beside the PKGBUILD (makepkg's `$startdir`) and `inputhash.sh` hashes it
+as an input of exactly the packages that name it, so editing it moves their lock rows and rebuilds
+them, and touches no other package (the rule in "CPU baseline" below). CI selects those packages
+when it changes, and its overlay cache keys include `packages/lib/`.
+
 `retroforge.db` is deliberately **not** pinned: `repo-add` is not byte-reproducible either, so a pin on
 it could never hold. Nothing installs *from* the db in a locked build — `fetchlock.sh` hands pacman an
 explicit file list — so it is an index, not an input.

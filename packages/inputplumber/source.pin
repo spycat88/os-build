@@ -88,3 +88,4 @@ name: inputplumber
 pkgbuild_local: PKGBUILD
 patches: 0001-feat-Input-Layers-add-input-layers-to-map-button-com.patch 0002-feat-Input-Layers-emit-events-when-a-layer-activatio.patch 0003-fix-Input-Layers-release-layer-outputs-before-loadin.patch 0004-fix-DBus-threshold-axis-and-trigger-input-a-profile-translated.patch 0005-perf-wait-for-input-instead-of-polling-source-and-target-devices.patch 0006-feat-SSC-Qualcomm-Sensor-Core-accelerometer-and-gyro.patch 0007-feat-Gyro-a-device-profile-can-aim-with-the-gyro-as-a-stick-or-the-mouse.patch 0008-fix-Input-Layers-handle-a-layer-activation-first-in-its-frame.patch
 pkgrel_suffix: 1
+pkgbuild_libs: rust.sh

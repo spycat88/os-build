@@ -33,3 +33,4 @@ name: powerstation
 pkgbuild_local: PKGBUILD
 patches: 0001-fix-CPU-do-not-halve-the-cores-of-CPUs-without-SMT.patch 0002-feat-GPU-support-devfreq-scaled-GPUs-that-are-not-PC.patch 0003-fix-CPU-return-from-set_online_async-once-the-core-h.patch 0004-fix-CPU-keep-the-fastest-cores-online-first.patch 0005-feat-GPU-cap-the-automatic-devfreq-range-with-POWERS.patch 0006-fix-GPU-keep-the-devfreq-range-that-was-asked-for-no.patch 0007-fix-GPU-write-the-startup-range-once-the-GPU-has-bee.patch
 pkgrel_suffix: 1
+pkgbuild_libs: rust.sh

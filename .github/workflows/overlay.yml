@@ -46,6 +46,7 @@ on:
       - 'packages/*/source.pin'
       - 'packages/*/patches/**'
       - 'packages/*/PKGBUILD'
+      - 'packages/lib/**'
       - 'packages/build-overlay.sh'
       - 'packages/inputhash.sh'
       - 'build/builder.pin'
@@ -57,6 +58,7 @@ on:
       - 'packages/*/source.pin'
       - 'packages/*/patches/**'
       - 'packages/*/PKGBUILD'
+      - 'packages/lib/**'
       - 'packages/build-overlay.sh'
       - 'packages/inputhash.sh'
       - 'build/builder.pin'
@@ -155,6 +157,10 @@ jobs:
             else
               for d in "${!NAMEOF[@]}"; do
                 printf '%s\n' "$changed" | grep -q "^$d/" && sel+="${NAMEOF[$d]}"$'\n'
+                # A shared PKGBUILD library (packages/lib/) selects the packages that name it.
+                for lib in $(sed -n 's/^pkgbuild_libs:[[:space:]]*//p' "$d/source.pin" | head -1); do
+                  printf '%s\n' "$changed" | grep -qx "packages/lib/$lib" && sel+="${NAMEOF[$d]}"$'\n'
+                done
               done
               why="changed since origin/$BASE_REF"
             fi
@@ -236,7 +242,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: work/repo/aarch64
-          key: overlay-aarch64-${{ hashFiles('packages/*/source.pin', 'packages/*/patches/**', 'packages/*/PKGBUILD', 'build/builder.pin', 'build/snapshot.pin') }}
+          key: overlay-aarch64-${{ hashFiles('packages/*/source.pin', 'packages/*/patches/**', 'packages/*/PKGBUILD', 'packages/lib/**', 'build/builder.pin', 'build/snapshot.pin') }}
           restore-keys: overlay-aarch64-
 
       - name: build the overlay packages

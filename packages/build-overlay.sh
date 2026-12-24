@@ -124,6 +124,18 @@ fi
 #   <snapshot>-<builder sha12>/sync    -> /var/lib/pacman/sync    the package databases
 #   go                                 -> /gocache                GOMODCACHE (modules and toolchains)
 #                                                                 and GOCACHE (compile cache)
+#   cargo                              -> /cargohome              CARGO_HOME (crates and git deps)
+#   <snapshot>-<builder sha12>/cargo-target -> /cargotarget       per package, the cargo target dir
+#                                                                 a Rust PKGBUILD links in as ./target
+#                                                                 (RF_CARGO_TARGET_DIR; inputplumber)
+#   cross-x86/pacman                   -> the cross container's /var/cache/pacman/pkg (see below)
+#
+# The cargo target dir is what makes a patch-only rebuild of a Rust package cheap: the ~320
+# dependency crates are reused and only the package's own crate and the link run again. Cargo
+# fingerprints dependencies by version, features, flags and rustc, so reuse is safe; the PKGBUILD
+# touches its own sources so that its crate is always rebuilt (a dropped patch puts files back to
+# the tarball's older mtimes, which cargo alone would take as unchanged). Keyed on the builder like
+# the pacman folders, since a new rustc invalidates it anyway.
 # None is an input of inputhash.sh: like ccache they change how fast a package builds, never what
 # it is built from. Off on CI (a runner's cache dies with it) unless RETROFORGE_DLCACHE=1;
 # RETROFORGE_DLCACHE=0 turns them off locally.
@@ -158,11 +170,71 @@ if [ "$USE_DLCACHE" != 0 ]; then
       rm -rf "$old" || echo "[overlay] could not remove $old; make clean-dlcache clears it" >&2
     done
   fi
-  mkdir -p "$DLCACHE_HOST/$pkgcache/pacman" "$DLCACHE_HOST/$pkgcache/sync" "$DLCACHE_HOST/go"
+  mkdir -p "$DLCACHE_HOST/$pkgcache/pacman" "$DLCACHE_HOST/$pkgcache/sync" "$DLCACHE_HOST/go" \
+           "$DLCACHE_HOST/$pkgcache/cargo-target" "$DLCACHE_HOST/cargo" "$DLCACHE_HOST/cross-x86/pacman"
   DLCACHE_MOUNT=(-v "$DLCACHE_HOST/$pkgcache/pacman":/var/cache/pacman/pkg
+                 -v "$DLCACHE_HOST/$pkgcache/cargo-target":/cargotarget
+                 -v "$DLCACHE_HOST/cargo":/cargohome
                  -v "$DLCACHE_HOST/$pkgcache/sync":/var/lib/pacman/sync
                  -v "$DLCACHE_HOST/go":/gocache)
 fi
+
+# --- Cross-compiling Rust --------------------------------------------------------------------
+# On an x86_64 host every arm64 build runs under qemu, and for a big Rust crate that is the whole
+# cost: inputplumber took 53 min on a 4-core x86 box against 3 min for the same compile run
+# natively there. So a Rust package whose PKGBUILD defines _rf_cross_build() is built in three
+# steps, the middle one native:
+#
+#   1. the arm64 builder runs `makepkg -o` with RF_CROSS=1: sources fetched, extracted and patched,
+#      crates fetched (prepare() also saves makepkg's CFLAGS and RUSTFLAGS for step 2). It then
+#      leaves .rf-cross-request in the staging dir (its `pacman -Q rust` and makepkg's uid) and waits.
+#   2. packages/cross-rust.sh, in the x86_64 build/cross-rust.pin container, compiles the tree in
+#      place with `cargo --target aarch64-unknown-linux-gnu`. Its rustc must be the builder's own
+#      release (Arch's rust + rust-aarch64-gnu at the same pkgver), and its sysroot is the builder
+#      rootfs tarball itself (work/builder/, build/builder.pin): the same headers, glibc, libudev
+#      and gcc runtime a native build links. clang compiles the C (the cc crate) and links (lld).
+#   3. the builder runs `makepkg -e` with RF_CROSS_BUILT=1: build() only places the binary, and
+#      package() runs as it always does.
+#
+# If step 2 fails for any reason (a rust version the pin does not match, no tarball, a compile
+# error), it says so and step 3 runs without RF_CROSS_BUILT: the package compiles under qemu as
+# before. Off on aarch64 hosts (CI) and with RETROFORGE_CROSS_RUST=0. Not an input of inputhash.sh:
+# the rustc release and flags are the builder's and only the C compiler differs (clang for gcc, for
+# hidapi's hid.c), the same class as ccache: a dev box's build, not what a release (CI, native
+# arm64) is built with. Cross builds run one at a time (they use every core).
+CROSS_RUST=0
+if [ "$(uname -m)" = x86_64 ] && [ "${RETROFORGE_CROSS_RUST:-1}" != 0 ]; then
+  CROSS_RUST=1
+  CROSS_IMAGE="$(pin_field "$ROOT/build/cross-rust.pin" image)"
+  CROSS_SNAPSHOT="$(pin_field "$ROOT/build/cross-rust.pin" snapshot)"
+  : "${CROSS_IMAGE:?build/cross-rust.pin: missing image}" "${CROSS_SNAPSHOT:?build/cross-rust.pin: missing snapshot}"
+fi
+
+# Step 2 for one package. Returns non-zero on any failure, and the caller falls back to qemu.
+cross_one() {
+  local name="$1" req="$STAGE/$1/.rf-cross-request" want uid tarball m e
+  want="$(sed -n 1p "$req")"; uid="$(sed -n 2p "$req")"
+  tarball="$ROOT/work/builder/system.rootfs.$(pins_builder_sha).zst"
+  [ -f "$tarball" ] || { echo "[overlay] $name: no builder tarball at ${tarball#"$ROOT"/} to cross-compile against" >&2; return 1; }
+  m=(-v "$ROOT":/repo:ro -v "$STAGE/$name":"/stage/$name" -v "$tarball":/builder.rootfs.zst:ro)
+  e=(-e PKG="$name" -e SNAPSHOT="$CROSS_SNAPSHOT" -e WANT_RUST="$want" -e BUILDER_UID="$uid")
+  if [ "$USE_DLCACHE" != 0 ]; then
+    # The same host directories at the same paths as in the builder, so the target-dir symlink
+    # in the prepared tree resolves in both.
+    m+=(-v "$DLCACHE_HOST/cargo":/cargohome -v "$DLCACHE_HOST/$pkgcache/cargo-target":/cargotarget
+        -v "$DLCACHE_HOST/cross-x86/pacman":/var/cache/pacman/pkg)
+    e+=(-e CARGO_HOME=/cargohome -e RF_CARGO_TARGET_DIR="/cargotarget/$name-cross")
+  else
+    e+=(-e CARGO_HOME="/stage/$name/cargohome")
+  fi
+  echo "[overlay] $name: cross-compiling natively in ${CROSS_IMAGE%%@*} (snapshot $CROSS_SNAPSHOT)" >&2
+  # flock on a descriptor, not `flock FILE ctr ...`: that would exec containerd's own `ctr` binary,
+  # not the ctr() runtime wrapper.
+  (
+    if command -v flock >/dev/null 2>&1; then flock 8; fi
+    ctr run --rm --platform linux/amd64 "${e[@]}" "${m[@]}" "$CROSS_IMAGE" bash /repo/packages/cross-rust.sh
+  ) 8>"$STAGE/.rf-cross.lock"
+}
 
 # --- decide which packages need a (re)build ------------------------------------------------
 # A package is up-to-date when its stored input hash matches AND every artifact it last produced
@@ -262,6 +334,12 @@ for pin in "${PINS[@]}"; do
     for f in $(pin_field "$pin" local_sources); do
       [ -f "$pdir/$f" ] || { echo "[overlay] $name: missing local source $pdir/$f" >&2; exit 1; }
       cp "$pdir/$f" "$bd/"
+    done
+    # The shared helpers it sources from makepkg's $startdir (source.pin pkgbuild_libs, from
+    # packages/lib/, e.g. rust.sh). Hashed by inputhash.sh.
+    for f in $(pin_field "$pin" pkgbuild_libs); do
+      [ -f "$ROOT/packages/lib/$f" ] || { echo "[overlay] $name: missing PKGBUILD library packages/lib/$f" >&2; exit 1; }
+      cp "$ROOT/packages/lib/$f" "$bd/"
     done
   else
     : "${repo:?$pin: missing pkgbuild_repo}"
@@ -489,7 +567,8 @@ handback_shared() {
   [ ${#CCACHE_MOUNT[@]} -eq 0 ] || m+=(-v "$CCACHE_HOST":/hb/ccache)
   if [ ${#DLCACHE_MOUNT[@]} -gt 0 ]; then
     m+=(-v "$DLCACHE_HOST/$pkgcache/pacman":/hb/pacman -v "$DLCACHE_HOST/$pkgcache/sync":/hb/sync
-        -v "$DLCACHE_HOST/go":/hb/go)
+        -v "$DLCACHE_HOST/go":/hb/go -v "$DLCACHE_HOST/$pkgcache/cargo-target":/hb/cargotarget
+        -v "$DLCACHE_HOST/cargo":/hb/cargohome -v "$DLCACHE_HOST/cross-x86":/hb/cross-x86)
   fi
   [ ${#m[@]} -gt 0 ] || return 0
   ctr run --rm --platform linux/arm64 -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" \
@@ -504,10 +583,13 @@ mkdir -p "$LOGS"
 
 # One package: its own fresh container, then its stamps. Runs in the background (a subshell), so it
 # touches nothing but its own files: /stage/<name>, its artifacts in /repo, .stamps/<name>.*.
-build_one() {
-  local name="$1" start=$SECONDS
+# The builder container for one package (build_one below). CROSS=1 runs makepkg in the two halves
+# around a cross compile (see "Cross-compiling Rust").
+builder_run() {
+  local name="$1" cross="$2"
   ctr run --rm --platform linux/arm64 \
     -e HOSTUID="${HOST_OWNER%%:*}" -e HOSTGID="${HOST_OWNER#*:}" -e PKG="$name" -e USE_CCACHE="$USE_CCACHE" \
+    -e CROSS="$cross" \
     -e USE_DLCACHE="$USE_DLCACHE" -e BUILDER_SHA="$(pins_builder_sha)" -e THREADS="$THREADS" \
     -v "$STAGE":/stage -v "$REPO_DIR":/repo "${CCACHE_MOUNT[@]}" "${DLCACHE_MOUNT[@]}" "$DEVEL_REF" \
     bash -euo pipefail -c '
@@ -625,9 +707,15 @@ build_one() {
       # win over the GOPATH="$srcdir/gopath" the Go PKGBUILDs export, so those need no change.
       dl_env=()
       if [ "$USE_DLCACHE" != 0 ]; then
-        mkdir -p /gocache/mod /gocache/build
+        mkdir -p /gocache/mod /gocache/build "/cargotarget/$PKG"
         chown_shared /gocache
-        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build)
+        chown_shared /cargohome
+        chown_shared "/cargotarget/$PKG"
+        dl_env=(GOMODCACHE=/gocache/mod GOCACHE=/gocache/build
+                CARGO_HOME=/cargohome RF_CARGO_TARGET_DIR="/cargotarget/$PKG")
+      elif [ "$CROSS" = 1 ]; then
+        # The cross container reads the crates prepare() fetches, so they go where both can see.
+        dl_env=(CARGO_HOME="/stage/$PKG/cargohome")
       fi
       # Parallel make (see THREADS in the host script). Written into makepkg.conf as well as the
       # environment, because makepkg.conf is read after the environment and would win if it set
@@ -655,15 +743,59 @@ build_one() {
       #
       # MAKEFLAGS (jobs_env above): makepkg.conf in this image leaves it unset, so a make-built package
       # compiled one file at a time (ffmpeg was still compiling after 50 min under qemu on a 16-core host).
-      ( cd "/stage/$PKG" && sudo -u builder \
-          env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" "${dl_env[@]}" "${jobs_env[@]}" \
-              GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 \
-          makepkg -sf --holdver --noconfirm --nocheck --skipinteg --noprogressbar )
+      #
+      # run_makepkg [VAR=value ...] -- [makepkg flags]: the extra variables go to makepkg alone.
+      run_makepkg() {
+        local envs=()
+        while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
+        ( cd "/stage/$PKG" && sudo -u builder \
+            env PKGDEST="/stage/$PKG/out" "${ccache_env[@]}" "${dl_env[@]}" "${jobs_env[@]}" \
+                GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 "${envs[@]}" \
+            makepkg --holdver --noconfirm --nocheck --skipinteg --noprogressbar "$@" )
+      }
+      if [ "$CROSS" = 1 ]; then
+        # Cross-compiling Rust (host script): prepare here, compile natively on the host, package here.
+        run_makepkg RF_CROSS=1 -- -sfo
+        printf "%s\n%s\n" "$(pacman -Q rust)" "$(id -u builder)" > "/stage/$PKG/.rf-cross-request"
+        echo "[overlay] $PKG: sources prepared, waiting for the x86 cross compile" >&2
+        while [ ! -e "/stage/$PKG/.rf-cross-ok" ] && [ ! -e "/stage/$PKG/.rf-cross-fail" ]; do sleep 2; done
+        if [ -e "/stage/$PKG/.rf-cross-ok" ]; then
+          run_makepkg RF_CROSS_BUILT=1 -- -sfe
+        else
+          echo "[overlay] $PKG: the cross compile failed, compiling under qemu instead" >&2
+          run_makepkg -- -sfe
+        fi
+      else
+        run_makepkg -- -sf
+      fi
       cp "/stage/$PKG/out"/*.pkg.tar.zst /repo/
       if [ "$USE_CCACHE" != 0 ]; then
         sudo -u builder env "${ccache_env[@]}" ccache --show-stats >&2
       fi
     '
+}
+
+build_one() {
+  local name="$1" start=$SECONDS cross=0 cpid f
+  if [ "$CROSS_RUST" = 1 ] && grep -q '^_rf_cross_build()' "$STAGE/$name/PKGBUILD"; then cross=1; fi
+  for f in request ok fail; do rm -f "${STAGE:?}/${name:?}/.rf-cross-$f"; done
+  if [ "$cross" = 0 ]; then
+    builder_run "$name" 0
+  else
+    # The builder runs in the background and asks for the cross compile with .rf-cross-request;
+    # the answer is .rf-cross-ok or .rf-cross-fail. If it exits first (a failed prepare), its status
+    # is the build's.
+    builder_run "$name" 1 &
+    cpid=$!
+    while kill -0 "$cpid" 2>/dev/null; do
+      if [ -e "$STAGE/$name/.rf-cross-request" ] && [ ! -e "$STAGE/$name/.rf-cross-ok" ] \
+         && [ ! -e "$STAGE/$name/.rf-cross-fail" ]; then
+        if cross_one "$name"; then touch "$STAGE/$name/.rf-cross-ok"; else touch "$STAGE/$name/.rf-cross-fail"; fi
+      fi
+      sleep 2
+    done
+    wait "$cpid"
+  fi
 
   # Record this package's artifacts and purge any it produced last time but no longer does
   # (e.g. a pkgver/pkgrel bump renamed the file) so stale versions never linger in the repo.

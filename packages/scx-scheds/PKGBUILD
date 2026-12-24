@@ -49,7 +49,11 @@ license=(GPL-2.0-only)
 # archive libbpf-sys produces drops the libbpf symbols the build scripts need — the build dies
 # linking scx_arena's build script with `undefined symbol: bpf_linker__new` / `bpf_object__open_mem`
 # despite libbpf being installed. Arch's own scx-scheds carries the same `options=(!lto)`.
-options=(!lto)
+#
+# !debug: makepkg's debug option adds -C debuginfo=2 to RUSTFLAGS: full DWARF for every crate of the
+# workspace, stripped again into a -debug package nothing installs (inputplumber's PKGBUILD has the
+# measurement). Upstream's release profile is already thin LTO, so it is left as it is.
+options=(!lto !debug)
 
 # Runtime deps, derived from what the three shipped binaries actually link — NOT from Arch's
 # recipe, which lists the whole upstream workspace's needs. The schedulers embed their BPF
@@ -93,6 +97,10 @@ _commit=9ffc8c742d121e871a0ea5195e426e3cfa81d754
 # below cannot drift apart.
 _scheds=(scx_lavd scx_bpfland scx_rusty)
 
+# Shared Rust helpers (packages/lib/rust.sh, source.pin pkgbuild_libs): fetch, the kept target dir,
+# and the x86 cross compile.
+. "$startdir/rust.sh"
+
 prepare() {
   # build-overlay.sh runs makepkg with --skipinteg (it has to, for the patch sources it injects
   # into other packages), so the sha256sums array above is never actually checked. Assert the
@@ -123,12 +131,30 @@ prepare() {
   # Pre-fetch every crate now so build() can run --frozen. Valve's tree vendors them (vendor/ +
   # .cargo/config.toml source replacement), so this resolves offline and only proves Cargo.lock
   # and vendor/ agree; it fails here, with a clearer error than deep in a compile.
-  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+  rf_cargo_fetch
+}
+
+# Called by packages/cross-rust.sh in an x86_64 container on an x86 host (build-overlay.sh,
+# "Cross-compiling Rust"); build() then only places the binaries. The BPF programs are compiled by
+# the container's clang for the bpf target, which is the same for every host; scx_cargo picks the
+# aarch64 vmlinux.h and -D__TARGET_ARCH_arm64 from cargo's target, not from the host. Its system
+# include dirs are the container's (clang -v), where a native build has the builder's; the BPF code
+# reaches them only for errno.h, limits.h and stdbool.h, which are the same on both (asm-generic
+# errno). No qemu shim: the `disable_rustfmt` sentinel below fails to spawn natively, as upstream
+# expects.
+_rf_cross_build() {
+  cd "$srcdir/scx-$pkgver"
+  local args=() s
+  for s in "${_scheds[@]}"; do args+=(-p "$s"); done
+  rf_cargo_cross_build "${args[@]}"
 }
 
 build() {
   cd "scx-$pkgver"
-  export CARGO_TARGET_DIR=target
+  if [ -n "${RF_CROSS_BUILT:-}" ]; then
+    rf_cargo_build
+    return 0
+  fi
 
   # Give the `disable_rustfmt` sentinel a real binary, or nothing here builds under emulation.
   #
@@ -176,7 +202,7 @@ SHIM
   local args=()
   local s
   for s in "${_scheds[@]}"; do args+=(-p "$s"); done
-  cargo build --release --frozen "${args[@]}"
+  rf_cargo_build "${args[@]}"
 }
 
 package() {

@@ -75,6 +75,13 @@ if [ -n "$local_pb" ]; then
     [ -f "$DIR/$f" ] || { echo "$name: missing local source $DIR/$f (declared in $PIN)" >&2; exit 1; }
     inputs+=("$DIR/$f")
   done
+  # The shared PKGBUILD helpers it sources (source.pin pkgbuild_libs, files in packages/lib/),
+  # staged beside it too, in declared order. Hashed here so a change to one moves the row of every
+  # package that names it and no other. A package without any adds nothing and keeps its digest.
+  for f in $(pin_field "$PIN" pkgbuild_libs); do
+    [ -f "$DIR/../lib/$f" ] || { echo "$name: missing PKGBUILD library packages/lib/$f (declared in $PIN)" >&2; exit 1; }
+    inputs+=("$DIR/../lib/$f")
+  done
 fi
 
 # The BUILDER is an input too, and the one the file list above cannot see: it is the compiler, the

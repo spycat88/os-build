@@ -149,3 +149,4 @@
 name: scx-scheds
 pkgbuild_local: PKGBUILD
 pkgrel_suffix: 1
+pkgbuild_libs: rust.sh

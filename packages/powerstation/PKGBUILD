@@ -33,8 +33,16 @@ makedepends=(
   pkgconf       # the udev crate finds libudev through pkg-config
   git           # cargo fetches the rog_platform (asusctl) git dependency
 )
+# !debug: makepkg's debug option adds -C debuginfo=2 to RUSTFLAGS, which beats the profile's
+# `debug = false`: full DWARF for the whole program, thrown away by `strip = true` and packed into a
+# -debug package nothing installs (inputplumber's PKGBUILD has the measurement).
+options=(!debug)
 source=("$pkgname-$_commit.tar.gz::$url/archive/$_commit.tar.gz")
 sha256sums=('6ffeb325891fcd5813b42b2f3e1461409abd26ce441b0d8c6f524a3d47c246ce')
+
+# Shared Rust helpers (packages/lib/rust.sh, source.pin pkgbuild_libs): fetch, thin LTO, the
+# kept target dir, and the x86 cross compile.
+. "$startdir/rust.sh"
 
 prepare() {
   # build-overlay.sh runs makepkg with --skipinteg (for the patch sources it injects), so the
@@ -43,16 +51,22 @@ prepare() {
   cd "PowerStation-$_commit"
   # build-overlay.sh injects `patch -p1 < "$srcdir/<patch>"` for each source.pin `patches:` entry
   # right here, after the first `cd`. Keep this `cd` as the first statement in prepare().
-  #
-  # Fetch every crate now so build() can run --frozen: this is the one step that needs the
-  # network, and failing here is clearer than failing mid-compile.
-  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+  rf_cargo_fetch
+}
+
+# Upstream's release profile is InputPlumber's (lto = true, codegen-units = 1), so the same thin
+# LTO (rf_cargo_thin_lto in rust.sh). Called by packages/cross-rust.sh in an x86_64 container on an
+# x86 host (build-overlay.sh, "Cross-compiling Rust"); build() then only places the binary.
+_rf_cross_build() {
+  cd "$srcdir/PowerStation-$_commit"
+  rf_cargo_thin_lto
+  rf_cargo_cross_build
 }
 
 build() {
   cd "PowerStation-$_commit"
-  export CARGO_TARGET_DIR=target
-  cargo build --frozen --release
+  rf_cargo_thin_lto
+  rf_cargo_build
 }
 
 package() {
