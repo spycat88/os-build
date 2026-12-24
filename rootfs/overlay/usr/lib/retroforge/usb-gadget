@@ -32,11 +32,8 @@ setup() {
     echo 0xEF   > "$G/bDeviceClass"    # IAD, so Windows binds the NCM function
     echo 0x02   > "$G/bDeviceSubClass"
     echo 0x01   > "$G/bDeviceProtocol"
-    # High speed, not SuperSpeed: umtprd's release build carries FS/HS descriptors only (its SS set
-    # is a compile-time option upstream leaves off), and at SuperSpeed the kernel would hand the PC
-    # those HS bulk endpoints (512-byte packets, no companion descriptors), which a host may reject
-    # for the WHOLE device, NCM included. 480 Mbit/s is plenty for ssh and ~35 MB/s over MTP.
-    echo high-speed > "$G/max_speed"
+    # No max_speed: the UDC's own (SuperSpeed on the boards' dwc3). umtprd is built with its USB 3
+    # descriptors (packages/umtp-responder), so both functions enumerate correctly at either speed.
     echo "$h"          > "$G/strings/0x409/serialnumber"
     echo "RetroForge"  > "$G/strings/0x409/manufacturer"
     echo "RetroForge"  > "$G/strings/0x409/product"
@@ -79,6 +76,7 @@ usb_dev_path   "$FFS/ep0"
 usb_epin_path  "$FFS/ep1"
 usb_epout_path "$FFS/ep2"
 usb_epint_path "$FFS/ep3"
+# HS bulk size; only the fallback, the patched umtprd takes the link speed from the UDC.
 usb_max_packet_size 0x200
 EOF
     mv "$CONF.tmp" "$CONF"

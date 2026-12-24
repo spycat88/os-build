@@ -13,6 +13,14 @@
 # WHY LOCAL AND NOT FETCHED: not in the holo repo or the upstream aarch64 base; AUR only
 # (`umtp-responder`). Written here rather than copied, same as packages/f3.
 #
+# SuperSpeed: upstream builds FS/HS descriptors only; CONFIG_USB_SS_SUPPORT (a commented-out line in
+# inc/buildconf.h, in every release) adds the USB 3 set. Without it the kernel offers the HS
+# descriptors on a USB 3 link, 512-byte bulk packets and no companion descriptors, which a host may
+# refuse for the whole composite device, NCM included. patches/0001 fixes the two things the SS
+# build still gets wrong in 1.8.1: the interrupt endpoint companion said wBytesPerInterval 0, and
+# the ZLP rule used one configured packet size whatever speed the host picked (1024 at SS, 512 at
+# HS), so a ZLP went missing or extra. It now reads the UDC current_speed when the host enables us.
+#
 # SYSTEMD=1 builds in sd_notify(READY=1), sent once the USB descriptors are written to ep0. That is
 # what lets retroforge-mtp.service be Type=notify and the gadget bind ordered after it: the UDC
 # bind fails while an ffs function in the config has no descriptors yet.
@@ -28,8 +36,14 @@ depends=('glibc' 'systemd-libs')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/umtprd-${pkgver}.tar.gz")
 sha256sums=('6f57f61a1993059bcdd5f598d8c2a3888991497ef42ba3594947f00bd7746b1f')
 
+# build-overlay.sh applies source.pin's patches right after this cd.
+prepare() {
+  cd "uMTP-Responder-umtprd-${pkgver}"
+}
+
 build() {
   # The Makefile appends to CFLAGS/LDFLAGS (`+=`), so makepkg's flags are kept.
+  CFLAGS+=" -DCONFIG_USB_SS_SUPPORT=1"
   make -C "uMTP-Responder-umtprd-${pkgver}" SYSTEMD=1
 }
 

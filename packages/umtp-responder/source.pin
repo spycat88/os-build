@@ -12,9 +12,11 @@
 #   name           pkgname (must match the PKGBUILD); also the work/ build-dir + repo entry
 #   pkgbuild_local path (relative to this dir) to the checked-in PKGBUILD to build
 #   pkgrel_suffix  numeric suffix appended to the PKGBUILD's pkgrel so pacman prefers our build
+#   patches        applied in prepare(); 0001 makes the SuperSpeed build correct (see the PKGBUILD)
 #
 # To bump: edit pkgver + sha256sums in the PKGBUILD, and re-check the config keys the image writes
 # (default_uid/default_gid, the storage line's uid=/gid= options, usb_functionfs_mode) still exist.
 name: umtp-responder
 pkgbuild_local: PKGBUILD
 pkgrel_suffix: 1
+patches: 0001-usb-SuperSpeed-interrupt-companion-and-per-link-ZLP-packet-size.patch

@@ -1,0 +1,96 @@
+From 882a7071ab066e3835bbedeee6dc44fb9f4e0baa Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 05:21:13 +0000
+Subject: [PATCH] usb: SuperSpeed interrupt companion and per-link ZLP packet
+ size
+
+With CONFIG_USB_SS_SUPPORT the interrupt endpoint's SuperSpeed companion
+descriptor carried wBytesPerInterval 0, and the ZLP decision used the
+configured usb_max_packet_size whatever speed the host enumerated at.
+Set wBytesPerInterval to the endpoint's wMaxPacketSize, and take the bulk
+packet size from the UDC's current_speed at FUNCTIONFS_ENABLE.
+---
+ src/usb_gadget.c | 46 ++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 46 insertions(+)
+
+diff --git a/src/usb_gadget.c b/src/usb_gadget.c
+index c4b31b9..ef6e7b9 100644
+--- a/src/usb_gadget.c
++++ b/src/usb_gadget.c
+@@ -48,6 +48,7 @@
+ #ifdef CONFIG_USB_NON_BLOCKING_WRITE
+ #include <poll.h>
+ #endif
++#include <glob.h>
+ 
+ #include "fs_handles_db.h"
+ #include "mtp.h"
+@@ -249,6 +250,11 @@ void fill_ep_descriptor(mtp_ctx * ctx, usb_gadget * usbctx,struct usb_endpoint_d
+ 
+ 		ss_descriptor->ep_desc_comp.bLength = sizeof(struct usb_ss_ep_comp_descriptor);
+ 		ss_descriptor->ep_desc_comp.bDescriptorType = USB_DT_SS_ENDPOINT_COMP;
++
++		// A periodic endpoint must say how many bytes it moves per service interval
++		// (USB 3.2 9.6.7); 0 there is a descriptor a strict host may refuse.
++		if( !(flags & EP_BULK_MODE) )
++			ss_descriptor->ep_desc_comp.wBytesPerInterval = htole16(desc->wMaxPacketSize);
+ 	}
+ #endif
+ 
+@@ -729,6 +735,43 @@ end:
+ }
+ 
+ // Function FS mode handler
++// The bulk max packet size of the link the host enumerated us at, from the UDC's
++// current_speed. check_and_send_USB_ZLP() needs the real one: with SuperSpeed descriptors
++// built in, one binary serves 1024-byte packets on a USB 3 link and 512-byte ones on a
++// USB 2 link, and a ZLP decided against the wrong size is either missing (the host waits)
++// or extra (the host reads it as the next transfer).
++static uint32_t link_max_packet_size(uint32_t fallback)
++{
++	glob_t g;
++	char speed[32];
++	uint32_t size = fallback;
++	size_t i;
++
++	if( glob("/sys/class/udc/*/current_speed", 0, NULL, &g) )
++		return fallback;
++
++	for( i = 0; i < g.gl_pathc && size == fallback; i++ )
++	{
++		FILE * f = fopen(g.gl_pathv[i], "r");
++		if( !f )
++			continue;
++
++		if( fgets(speed, sizeof(speed), f) )
++		{
++			if( !strncmp(speed, "super-speed", 11) )
++				size = 1024;
++			else if( !strncmp(speed, "high-speed", 10) )
++				size = 512;
++			else if( !strncmp(speed, "full-speed", 10) )
++				size = 64;
++		}
++		fclose(f);
++	}
++
++	globfree(&g);
++	return size;
++}
++
+ int handle_ffs_ep0(usb_gadget * ctx)
+ {
+ 	struct timeval timeout;
+@@ -783,6 +826,9 @@ int handle_ffs_ep0(usb_gadget * ctx)
+ 			case FUNCTIONFS_ENABLE:
+ 				PRINT_DEBUG("EP0 FFS ENABLE");
+ 
++				mtp_context->max_packet_size = link_max_packet_size(mtp_context->usb_cfg.usb_max_packet_size);
++				PRINT_MSG("USB link max packet size : %d bytes", mtp_context->max_packet_size);
++
+ 				if (ctx->ep_handles[EP_DESCRIPTOR_IN] <= 0)
+ 				{
+ 					status = init_eps(ctx,1);
+-- 
+2.43.0
+
