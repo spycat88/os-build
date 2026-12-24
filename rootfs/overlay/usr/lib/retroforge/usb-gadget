@@ -3,10 +3,13 @@
 # MTP (/home/player as a drive). See retroforge-usb-gadget.service for the why. Idempotent.
 #   usb-gadget setup   build the configfs gadget, mount FunctionFS, write umtprd's config
 #   usb-gadget bind    setup, then bind the gadget to the UDC (with MTP if umtprd is up)
+#   usb-gadget sdcard mount|unmount|sync
+#                      show or hide the "sdcard" MTP storage (the SD card, when one is mounted)
 set -eu
 G=/sys/kernel/config/usb_gadget/retroforge
 FFS=/dev/ffs-mtp
 CONF=/run/retroforge/umtprd.conf
+SD=/run/retroforge/sdcard
 
 # The bind runs from two units (the udev-started oneshot and umtprd's ExecStartPost/StopPost), which
 # can overlap; one at a time.
@@ -62,6 +65,9 @@ wait 0x1
 default_uid $uid
 default_gid $gid
 storage "/home/player" "player" "rw,uid=$uid,gid=$gid"
+# The SD card, where usr/lib/retroforge/storage/automount.sh mounts it (the same folder as the
+# [sdcard] network share). Hidden until a card is there: "usb-gadget sdcard" shows and hides it.
+storage "$SD" "sdcard" "rw,removable,notmounted,uid=$uid,gid=$gid"
 manufacturer "RetroForge"
 product "RetroForge"
 serial "$h"
@@ -104,8 +110,29 @@ bind() {
   fi
 }
 
+# The SD card storage follows the card. mount/unmount come from retroforge-sdcard-share.service,
+# which starts with the card mount and stops before its unmount; sync comes from umtprd's own
+# start, for a card that was already in. "unmount" also drops umtprd's inotify watches on the card,
+# which would otherwise keep a pulled card's filesystem alive under its lazy unmount. The PC is
+# told (MTP StoreAdded/StoreRemoved), so Explorer adds or drops the drive without a replug.
+sdcard() {
+  case "${1:-}" in
+    sync)
+      mountpoint -q "$SD" || return 0
+      action=mount ;;
+    mount | unmount)
+      # umtprd -cmd: STARTS a responder with the default config when none is running, so only ask
+      # a running one. Its own start runs sync.
+      systemctl -q is-active retroforge-mtp.service || return 0
+      action=$1 ;;
+    *) echo "usage: $0 sdcard mount|unmount|sync" >&2; exit 2 ;;
+  esac
+  /usr/bin/umtprd "-cmd:$action:sdcard"
+}
+
 case "${1:-bind}" in
-  setup) setup ;;
-  bind)  bind ;;
-  *) echo "usage: $0 setup|bind" >&2; exit 2 ;;
+  setup)  setup ;;
+  bind)   bind ;;
+  sdcard) sdcard "${2:-}" ;;
+  *) echo "usage: $0 setup|bind|sdcard mount|unmount|sync" >&2; exit 2 ;;
 esac

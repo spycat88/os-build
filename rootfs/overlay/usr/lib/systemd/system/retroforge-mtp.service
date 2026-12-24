@@ -13,6 +13,7 @@ RequiresMountsFor=/home/player
 Type=notify
 ExecStartPre=/usr/lib/retroforge/usb-gadget setup
 ExecStart=/usr/bin/umtprd -conf /run/retroforge/umtprd.conf
+ExecStartPost=-/usr/lib/retroforge/usb-gadget sdcard sync
 ExecStartPost=-/usr/lib/retroforge/usb-gadget bind
 # Stopped or crashed: put NCM back on its own (the bind drops ffs.mtp once its endpoints are gone).
 ExecStopPost=-/usr/lib/retroforge/usb-gadget bind

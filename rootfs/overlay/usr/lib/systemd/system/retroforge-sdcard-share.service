@@ -1,5 +1,7 @@
 # The [sdcard] network share follows the card (etc/ksmbd/ksmbd.conf): ksmbd is restarted when the
-# card is mounted and when it goes, so connected clients reconnect to what is there now.
+# card is mounted and when it goes, so connected clients reconnect to what is there now. The
+# "sdcard" storage of the USB gadget MTP drive follows it the same way (usr/lib/retroforge/usb-gadget
+# sdcard): shown when the card is mounted, hidden before it is unmounted.
 #
 # WHY A RESTART. A client with the share open holds the share's folder in ksmbd. With the card
 # pulled out its mount is detached lazily (run-retroforge-sdcard.mount, LazyUnmount=yes), and that
@@ -22,4 +24,6 @@ After=run-retroforge-sdcard.mount
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/systemctl --no-block try-restart ksmbd.service
+ExecStart=-/usr/lib/retroforge/usb-gadget sdcard mount
 ExecStop=/usr/bin/systemctl --no-block try-restart ksmbd.service
+ExecStop=-/usr/lib/retroforge/usb-gadget sdcard unmount
