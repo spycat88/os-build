@@ -1,19 +1,18 @@
-# The x86_64 Arch container that cross-compiles Rust overlay packages for aarch64 on an x86 dev box
+# The Rust toolchain that cross-compiles Rust overlay packages for aarch64 on an x86 dev box
 # (packages/cross-rust.sh, started by packages/build-overlay.sh; see "Cross-compiling Rust" there).
 #
-# NOT build/builder.pin: that is the arm64 holo builder, which every package is still configured,
-# packaged and (on CI, and wherever this path is off or fails) compiled in. This container only runs
-# cargo, natively, against that builder's own root as the sysroot.
+# The container itself is the buildroot's one pinned x86_64 Arch: packages/mesa-x86/builder.pin's
+# archlinux:base-devel image, moved to that pin's Arch Linux Archive snapshot. clang, lld, llvm,
+# pkgconf and elfutils come from that snapshot (clang/lld/llvm 22.1.8, the versions the arm64
+# builder snapshot mash-20260901.2.pvt ships).
 #
-#   image     docker.io archlinux:base-devel, pinned by digest. The same one packages/mesa-x86 uses,
-#             so a box that builds both pulls it once.
-#   snapshot  Arch Linux Archive date the container's pacman is moved to. It must carry `rust` and
-#             `rust-aarch64-gnu` at EXACTLY the builder snapshot's `rust` version (pacman -Q rust in
-#             the builder): cross-rust.sh compares the two and refuses, so the build falls back to
-#             qemu, rather than compile with another rustc. 2026/08/25 has rust 1:1.98.0-1, clang,
-#             lld and llvm 22.1.8, the versions mash-20260901.2.pvt ships.
+# Only rust differs, because it must be EXACTLY the arm64 builder's own release, and that snapshot
+# carries 1:1.97.1-1 where the builder has 1:1.98.0-1. So these two packages are installed over it,
+# by file, from the Arch Linux Archive, sha256-checked. cross-rust.sh also compares the installed
+# `pacman -Q rust` with the builder's and refuses (the build falls back to qemu) on any difference.
 #
-# On a builder snapshot bump that moves rust, set snapshot to an archive date carrying the new
-# version: https://archive.archlinux.org/packages/r/rust/ lists each version's date.
-image: archlinux:base-devel-20260809.0.570793@sha256:ee205c220399524a683cf495d411691b921baed8ab47cdc6d732efa782fae484
-snapshot: 2026/08/25
+# Each line: <sha256> <url>. On a builder snapshot bump that moves rust, point both at the new
+# version (https://archive.archlinux.org/packages/r/rust/ and .../r/rust-aarch64-gnu/), or drop them
+# once packages/mesa-x86/builder.pin's snapshot carries the builder's version itself.
+rust: ca3690cc59585810c5a6f30693471091da10626d4f7b590b78c6129274ba2147 https://archive.archlinux.org/packages/r/rust/rust-1%3A1.98.0-1-x86_64.pkg.tar.zst
+rust-aarch64-gnu: 7286776ba0476f09c5b589279c32fb61865315dc18262b5044bc6f18914bab14 https://archive.archlinux.org/packages/r/rust-aarch64-gnu/rust-aarch64-gnu-1%3A1.98.0-1-x86_64.pkg.tar.zst

@@ -188,7 +188,8 @@ fi
 #   1. the arm64 builder runs `makepkg -o` with RF_CROSS=1: sources fetched, extracted and patched,
 #      crates fetched (prepare() also saves makepkg's CFLAGS and RUSTFLAGS for step 2). It then
 #      leaves .rf-cross-request in the staging dir (its `pacman -Q rust` and makepkg's uid) and waits.
-#   2. packages/cross-rust.sh, in the x86_64 build/cross-rust.pin container, compiles the tree in
+#   2. packages/cross-rust.sh, in the buildroot's pinned x86_64 Arch container
+#      (packages/mesa-x86/builder.pin, with build/cross-rust.pin's rust over it), compiles the tree in
 #      place with `cargo --target aarch64-unknown-linux-gnu`. Its rustc must be the builder's own
 #      release (Arch's rust + rust-aarch64-gnu at the same pkgver), and its sysroot is the builder
 #      rootfs tarball itself (work/builder/, build/builder.pin): the same headers, glibc, libudev
@@ -205,9 +206,13 @@ fi
 CROSS_RUST=0
 if [ "$(uname -m)" = x86_64 ] && [ "${RETROFORGE_CROSS_RUST:-1}" != 0 ]; then
   CROSS_RUST=1
-  CROSS_IMAGE="$(pin_field "$ROOT/build/cross-rust.pin" image)"
-  CROSS_SNAPSHOT="$(pin_field "$ROOT/build/cross-rust.pin" snapshot)"
-  : "${CROSS_IMAGE:?build/cross-rust.pin: missing image}" "${CROSS_SNAPSHOT:?build/cross-rust.pin: missing snapshot}"
+  CROSS_IMAGE="$(pin_field "$ROOT/packages/mesa-x86/builder.pin" image)"
+  CROSS_SNAPSHOT="$(pin_field "$ROOT/packages/mesa-x86/builder.pin" snapshot)"
+  CROSS_RUST_PKG="$(pin_field "$ROOT/build/cross-rust.pin" rust)"
+  CROSS_RUST_STD="$(pin_field "$ROOT/build/cross-rust.pin" rust-aarch64-gnu)"
+  : "${CROSS_IMAGE:?packages/mesa-x86/builder.pin: missing image}"
+  : "${CROSS_SNAPSHOT:?packages/mesa-x86/builder.pin: missing snapshot}"
+  : "${CROSS_RUST_PKG:?build/cross-rust.pin: missing rust}" "${CROSS_RUST_STD:?build/cross-rust.pin: missing rust-aarch64-gnu}"
 fi
 
 # Step 2 for one package. Returns non-zero on any failure, and the caller falls back to qemu.
@@ -217,7 +222,8 @@ cross_one() {
   tarball="$ROOT/work/builder/system.rootfs.$(pins_builder_sha).zst"
   [ -f "$tarball" ] || { echo "[overlay] $name: no builder tarball at ${tarball#"$ROOT"/} to cross-compile against" >&2; return 1; }
   m=(-v "$ROOT":/repo:ro -v "$STAGE/$name":"/stage/$name" -v "$tarball":/builder.rootfs.zst:ro)
-  e=(-e PKG="$name" -e SNAPSHOT="$CROSS_SNAPSHOT" -e WANT_RUST="$want" -e BUILDER_UID="$uid")
+  e=(-e PKG="$name" -e SNAPSHOT="$CROSS_SNAPSHOT" -e WANT_RUST="$want" -e BUILDER_UID="$uid"
+     -e RUST_PKG="$CROSS_RUST_PKG" -e RUST_STD_PKG="$CROSS_RUST_STD")
   if [ "$USE_DLCACHE" != 0 ]; then
     # The same host directories at the same paths as in the builder, so the target-dir symlink
     # in the prepared tree resolves in both.

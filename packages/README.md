@@ -79,9 +79,10 @@ costs a gamescope build and nothing else. Change a `source.pin`, a patch or a `P
 arm64 qemu, which for a large Rust crate is the entire cost: inputplumber was 53 min under qemu on a
 4-core box and is 6-8 min with the compile moved out, powerstation 3 min, scx-scheds 5 min. A
 PKGBUILD that defines `_rf_cross_build()` is prepared and packaged in the arm64 builder as always,
-and compiled in between by [`cross-rust.sh`](cross-rust.sh) in an x86_64 Arch container
-([`build/cross-rust.pin`](../build/cross-rust.pin)) with the builder's own rustc release and the
-builder rootfs as the sysroot. Any failure falls back to the qemu compile; `RETROFORGE_CROSS_RUST=0`
+and compiled in between by [`cross-rust.sh`](cross-rust.sh) in the buildroot's pinned x86_64 Arch
+container ([`mesa-x86/builder.pin`](mesa-x86/builder.pin)), with the builder's own rust release
+installed over it ([`build/cross-rust.pin`](../build/cross-rust.pin)) and the builder rootfs as the
+sysroot. Any failure falls back to the qemu compile; `RETROFORGE_CROSS_RUST=0`
 turns it off, and aarch64 hosts (CI) never use it. See "Cross-compiling Rust" in `build-overlay.sh`.
 
 **Shared PKGBUILD helpers live in `packages/lib/`.** The three Rust packages source

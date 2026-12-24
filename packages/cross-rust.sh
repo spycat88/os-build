@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cross-compile one Rust overlay package for aarch64, natively on x86_64. Runs INSIDE the
-# build/cross-rust.pin image, started by packages/build-overlay.sh between the package's
+# packages/mesa-x86/builder.pin image, started by packages/build-overlay.sh between the package's
 # `makepkg -o` (download, extract, patch, cargo fetch: in the arm64 builder under qemu) and its
 # `makepkg -e` (build and package, same builder). Only the compile moves here: the PKGBUILD's
 # _rf_cross_build() is sourced and run against the extracted, patched tree in /stage/$PKG/src,
@@ -9,7 +9,8 @@
 #
 # Expects, in the environment:
 #   PKG            the package (its staging dir is /stage/$PKG)
-#   SNAPSHOT       build/cross-rust.pin's Arch Linux Archive date
+#   SNAPSHOT       packages/mesa-x86/builder.pin's Arch Linux Archive date
+#   RUST_PKG, RUST_STD_PKG  build/cross-rust.pin's rust and rust-aarch64-gnu: "<sha256> <url>"
 #   WANT_RUST      the builder's `pacman -Q rust`, e.g. "rust 1:1.98.0-1": ours must equal it
 #   BUILDER_UID    the uid makepkg runs as in the builder, to hand the tree back to
 #   CARGO_HOME     the cargo home the builder's prepare() fetched into (mounted here as well)
@@ -32,10 +33,20 @@ trap handback EXIT
 # --- toolchain ------------------------------------------------------------------------------------
 /repo/packages/mesa-x86/pacman-snapshot.sh "$SNAPSHOT" >/dev/null
 # elfutils: libelf headers for the x86_64 copy of libbpf-sys that scx-scheds' build scripts link.
-pacman -S --needed --noconfirm rust rust-aarch64-gnu clang lld llvm pkgconf elfutils >/dev/null
+pacman -S --needed --noconfirm clang lld llvm pkgconf elfutils >/dev/null
+# rust from build/cross-rust.pin, by file over the snapshot: it has to be the builder's release.
+fetch_pkg() {
+  local sha="${1%% *}" url="${1#* }" out="/tmp/${2}.pkg.tar.zst"
+  curl -fsSL --retry 3 -o "$out" "$url" || { log "could not fetch $url"; return 1; }
+  printf '%s  %s
+' "$sha" "$out" | sha256sum -c --quiet - || { log "sha256 mismatch: $url"; return 1; }
+}
+fetch_pkg "$RUST_PKG" rust
+fetch_pkg "$RUST_STD_PKG" rust-aarch64-gnu
+pacman -U --needed --noconfirm /tmp/rust.pkg.tar.zst /tmp/rust-aarch64-gnu.pkg.tar.zst >/dev/null
 have="$(pacman -Q rust)"
 if [ "$have" != "$WANT_RUST" ]; then
-  log "this snapshot ($SNAPSHOT) has $have, the builder has $WANT_RUST: not cross-compiling (bump build/cross-rust.pin)"
+  log "build/cross-rust.pin installs $have, the builder has $WANT_RUST: not cross-compiling (bump build/cross-rust.pin)"
   exit 3
 fi
 [ "$(pacman -Q rust-aarch64-gnu | cut -d' ' -f2)" = "${have#rust }" ] \
