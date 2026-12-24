@@ -1,0 +1,111 @@
+#!/bin/sh
+# retroforge usb-gadget — the USB gadget every build binds: NCM (ssh over USB at 10.55.0.1) +
+# MTP (/home/player as a drive). See retroforge-usb-gadget.service for the why. Idempotent.
+#   usb-gadget setup   build the configfs gadget, mount FunctionFS, write umtprd's config
+#   usb-gadget bind    setup, then bind the gadget to the UDC (with MTP if umtprd is up)
+set -eu
+G=/sys/kernel/config/usb_gadget/retroforge
+FFS=/dev/ffs-mtp
+CONF=/run/retroforge/umtprd.conf
+
+# The bind runs from two units (the udev-started oneshot and umtprd's ExecStartPost/StopPost), which
+# can overlap; one at a time.
+mkdir -p /run/retroforge
+exec 9>/run/retroforge/usb-gadget.lock
+flock 9
+
+setup() {
+  # Stable serial and MACs from the machine-id, so the PC keeps one device (and its settings) per
+  # handheld.
+  h=$(sha256sum /etc/machine-id | cut -c1-10)
+  if [ ! -d "$G" ]; then
+    mac() { printf '%s:%s:%s:%s:%s:%s' "$1" "$(echo "$h" | cut -c1-2)" "$(echo "$h" | cut -c3-4)" \
+            "$(echo "$h" | cut -c5-6)" "$(echo "$h" | cut -c7-8)" "$(echo "$h" | cut -c9-10)"; }
+    mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" \
+             "$G/functions/ncm.usb0" "$G/functions/ffs.mtp"
+    echo 0x1d6b > "$G/idVendor"        # Linux Foundation
+    echo 0x0104 > "$G/idProduct"       # Multifunction Composite Gadget
+    echo 0x0200 > "$G/bcdUSB"
+    echo 0xEF   > "$G/bDeviceClass"    # IAD, so Windows binds the NCM function
+    echo 0x02   > "$G/bDeviceSubClass"
+    echo 0x01   > "$G/bDeviceProtocol"
+    # High speed, not SuperSpeed: umtprd's release build carries FS/HS descriptors only (its SS set
+    # is a compile-time option upstream leaves off), and at SuperSpeed the kernel would hand the PC
+    # those HS bulk endpoints (512-byte packets, no companion descriptors), which a host may reject
+    # for the WHOLE device, NCM included. 480 Mbit/s is plenty for ssh and ~35 MB/s over MTP.
+    echo high-speed > "$G/max_speed"
+    echo "$h"          > "$G/strings/0x409/serialnumber"
+    echo "RetroForge"  > "$G/strings/0x409/manufacturer"
+    echo "RetroForge"  > "$G/strings/0x409/product"
+    echo "NCM + MTP"   > "$G/configs/c.1/strings/0x409/configuration"
+    echo 250           > "$G/configs/c.1/MaxPower"
+    mac 06 > "$G/functions/ncm.usb0/dev_addr"
+    mac 0a > "$G/functions/ncm.usb0/host_addr"
+    ln -s "$G/functions/ncm.usb0" "$G/configs/c.1/"
+  fi
+
+  # The mount's source name is the ffs instance name: functions/ffs.mtp <-> "mtp".
+  if ! mountpoint -q "$FFS"; then
+    mkdir -p "$FFS"
+    mount -t functionfs mtp "$FFS"
+  fi
+
+  if [ ! -s "$CONF" ]; then
+    uid=$(id -u player) gid=$(id -g player)
+    cat > "$CONF.tmp" <<EOF
+# Written by /usr/lib/retroforge/usb-gadget. Keys: /usr/share/doc/umtp-responder/umtprd.conf.example
+# Exit rather than re-open ep0 in-process: closing ep0 unbinds the gadget, and only a fresh start
+# of retroforge-mtp.service re-runs the bind. "wait" keeps it from giving up after 40 s with no
+# host (umtprd's default), which would tear the gadget down the same way.
+loop_on_disconnect 0x0
+wait 0x1
+default_uid $uid
+default_gid $gid
+storage "/home/player" "player" "rw,uid=$uid,gid=$gid"
+manufacturer "RetroForge"
+product "RetroForge"
+serial "$h"
+firmware_version "RetroForge"
+interface "MTP"
+mtp_extensions "microsoft.com: 1.0; android.com: 1.0;"
+usb_functionfs_mode 0x1
+usb_dev_path   "$FFS/ep0"
+usb_epin_path  "$FFS/ep1"
+usb_epout_path "$FFS/ep2"
+usb_epint_path "$FFS/ep3"
+usb_max_packet_size 0x200
+EOF
+    mv "$CONF.tmp" "$CONF"
+  fi
+}
+
+bind() {
+  setup
+  udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+  [ -n "$udc" ] || { echo "usb-gadget: no UDC yet (host role?), waiting for udev" >&2; return 0; }
+
+  # ep1 appears once umtprd has written its descriptors, and goes when it closes ep0.
+  want=no; [ -e "$FFS/ep1" ] && want=yes
+  have=no; [ -L "$G/configs/c.1/ffs.mtp" ] && have=yes
+  if [ "$want" != "$have" ]; then
+    # A bound config cannot change: unbind (a second's NCM drop), relink, bind again below.
+    [ -z "$(cat "$G/UDC")" ] || echo "" > "$G/UDC"
+    if [ "$want" = yes ]; then
+      ln -s "$G/functions/ffs.mtp" "$G/configs/c.1/"
+    else
+      rm "$G/configs/c.1/ffs.mtp"
+    fi
+  fi
+
+  if [ -z "$(cat "$G/UDC")" ]; then
+    echo "$udc" > "$G/UDC"
+    mtp="without MTP (umtprd not up)"; [ "$want" = yes ] && mtp="with MTP"
+    echo "usb-gadget: bound to $udc ($(cat "$G/functions/ncm.usb0/ifname"), $mtp)"
+  fi
+}
+
+case "${1:-bind}" in
+  setup) setup ;;
+  bind)  bind ;;
+  *) echo "usage: $0 setup|bind" >&2; exit 2 ;;
+esac

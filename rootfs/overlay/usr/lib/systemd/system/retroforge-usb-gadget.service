@@ -1,0 +1,48 @@
+# retroforge: the USB gadget, on every build. Plug the device into a PC and it shows up twice: as a
+# network adapter (NCM: the device is 10.55.0.1, the PC gets DHCP; ssh root@10.55.0.1 with a paired
+# key) and as a drive (MTP: the player's home, /home/player). /usr/lib/retroforge/usb-gadget builds
+# and binds it; retroforge-mtp.service runs the MTP responder.
+#
+# NCM, not RNDIS/ECM: Linux, macOS and Windows 11 all bind it with their in-box drivers. The kernel
+# side is already there (USB_CONFIGFS_NCM=y and USB_CONFIGFS_F_FS=y from the arm64 defconfig, every
+# board's dwc3 is dr_mode=otg).
+#
+# MTP is the drive. Windows Explorer lists it under "This PC" with its in-box MTP driver, macOS
+# through Android File Transfer/OpenMTP, Linux file managers through gvfs/kio (libmtp). Not mass
+# storage: that hands the PC a block device, so /home would have to be unmounted on the device
+# while the PC has it. MTP serves files from the running system. The responder is umtprd
+# (packages/umtp-responder) on a FunctionFS function; it runs as root and does every file operation
+# as player (setfsuid/setfsgid, the storage line uid=/gid=), so the PC reaches exactly what player
+# can, and what it writes is owned by player.
+#
+# On every build, not only dev cards (decided 2026-12-24). What a PC on the cable can reach is what
+# the network already offers: sshd ships on and is key-only, keys only through pairing
+# (60-retroforge-sshd.preset), and the SMB shares are guest read-write by default
+# (60-retroforge-shares.preset). MTP adds the rest of /home/player to that, as player.
+#
+# Addressing: systemd-networkd, NOT NetworkManager, owns usb0 (50-retroforge-usb-gadget.network).
+# NM ipv4.method=shared needs dnsmasq, which the base does not carry; networkd has a DHCP server
+# built in. NM is told to leave usb0 alone and networkd only touches links its .network files
+# match, so the two never meet.
+#
+# The UDC can come and go with the dwc3 role switch, so the bind runs from a udev rule on every udc
+# add (90-retroforge-usb-gadget.rules; idempotent) rather than once at boot. Once bound, the gadget
+# bus re-binds it by UDC name on its own after a host<->device flip.
+#
+# Ordering. The UDC bind FAILS while any function in the config is an ffs one whose daemon has not
+# written its descriptors yet, so umtprd (retroforge-mtp.service, Type=notify) starts first and the
+# bind follows. NCM must not depend on MTP, so the bind links ffs.mtp into the config only while
+# umtprd is up (its endpoint files exist), and binds NCM alone otherwise.
+# Wants=, not Requires=: if umtprd cannot start, the bind still brings NCM up on its own.
+[Unit]
+Description=RetroForge USB gadget (NCM + MTP)
+Requires=sys-kernel-config.mount
+Wants=retroforge-mtp.service
+After=sys-kernel-config.mount systemd-machine-id-commit.service retroforge-mtp.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/retroforge/usb-gadget bind
+
+[Install]
+WantedBy=multi-user.target

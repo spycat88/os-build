@@ -55,7 +55,7 @@ just no longer one 1535-line file. Each is **sourced**, so it reads the assemble
 | `lib-assemble-boot.sh` | `rauc-boot-mirror` — RAUC keyring, the BLS boot data (`boards.tsv`, `cmdline`, `release`, `dtbs/`) under `/usr/lib/retroforge/boot`, the installer's `genpart.sh` + partition table + `lib-gpt.sh` | every build |
 | `lib-assemble-storage.sh` | `first-boot-storage` — the `/home` + `/esp` fstab rows and `grow-home.sh` | every build |
 | `lib-assemble-offload.sh` | `offload-mounts` — the offload bind mounts under `/home/.retroforge/offload` | every build |
-| `lib-assemble-devcard.sh` | `dev-wifi-ssh` + `dev-ota-channel` + `dev-usb-gadget` + `dev-ota-key` — Wi-Fi profile, OTA channel pin, root `authorized_keys`, USB Ethernet gadget, dev OTA CA | **`RETROFORGE_DEV=1` only** |
+| `lib-assemble-devcard.sh` | `dev-wifi-ssh` + `dev-ota-channel` + `dev-ota-key` — Wi-Fi profile, OTA channel pin, root `authorized_keys`, dev OTA CA | **`RETROFORGE_DEV=1` only** |
 | `lib-assemble-devpack.sh` | (no stage banner) — Settings > Developer > Developer tools: its units and the system-extension pack | **`RETROFORGE_DEV=1` only** |
 | `lib-assemble-splash.sh` | `boot-splash` — the splash drawer + its asset in the sealed root | every build |
 | `lib-assemble-plugin.sh` | `ogui-plugin` — the RetroForge OpenGamepadUI plugin, read-only in the image | every build |

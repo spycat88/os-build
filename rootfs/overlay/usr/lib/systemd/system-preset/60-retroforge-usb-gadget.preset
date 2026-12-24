@@ -1,0 +1,9 @@
+# retroforge: the USB gadget on every build (retroforge-usb-gadget.service): NCM + MTP, and
+# systemd-networkd, which serves DHCP on usb0 and manages no other link. /etc/machine-id is empty on
+# a fresh image so systemd runs preset-all on first boot, where the stock 99-default.preset is
+# "disable *"; this higher-priority preset (60 < 99) keeps them enabled. Build-time wants symlinks
+# ship alongside as the fallback. systemd-networkd-wait-online stays masked (customize-base.sh).
+enable retroforge-usb-gadget.service
+enable retroforge-mtp.service
+enable systemd-networkd.service
+enable systemd-networkd.socket

@@ -1,0 +1,23 @@
+# retroforge: the MTP half of the USB gadget (see retroforge-usb-gadget.service).
+# umtprd behind the gadget's ffs.mtp function: /home/player as an MTP drive on the PC. Type=notify:
+# READY comes once its USB descriptors are written, which is when the gadget can be bound with it.
+# Restarted when it exits, and every start and stop re-runs the bind, because an ffs daemon closing
+# ep0 unbinds the whole gadget.
+[Unit]
+Description=RetroForge USB gadget MTP responder (/home/player)
+Requires=sys-kernel-config.mount
+After=sys-kernel-config.mount systemd-machine-id-commit.service
+RequiresMountsFor=/home/player
+
+[Service]
+Type=notify
+ExecStartPre=/usr/lib/retroforge/usb-gadget setup
+ExecStart=/usr/bin/umtprd -conf /run/retroforge/umtprd.conf
+ExecStartPost=-/usr/lib/retroforge/usb-gadget bind
+# Stopped or crashed: put NCM back on its own (the bind drops ffs.mtp once its endpoints are gone).
+ExecStopPost=-/usr/lib/retroforge/usb-gadget bind
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

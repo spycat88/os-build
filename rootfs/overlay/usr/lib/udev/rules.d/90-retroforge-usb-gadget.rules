@@ -1,0 +1,2 @@
+# retroforge (retroforge-usb-gadget.service): (re)bind when a UDC appears.
+ACTION=="add", SUBSYSTEM=="udc", TAG+="systemd", ENV{SYSTEMD_WANTS}+="retroforge-usb-gadget.service"

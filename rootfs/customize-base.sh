@@ -132,6 +132,8 @@ BOOTSTRAP_PKGS=(base)
 #   zram-generator      the image's only swap device; needs CONFIG_ZRAM (kernel/kernel.config).
 #   udisks2             removable-media service behind the storage automount and format paths.
 #   f3                  f3probe, the counterfeit-card check before formatting an SD card. Overlay.
+#   umtp-responder      umtprd, the MTP half of the USB gadget: /home/player as a drive on the PC
+#                       (retroforge-mtp.service). Overlay.
 #   upower              battery service; needs kernel patches 0526/0527 for charge_full/charge_now.
 #                       D-Bus activated, so it needs no preset.
 #   brightnessctl       OpenGamepadUI's ONLY usable backlight provider (display_manager.gd picks it
@@ -238,7 +240,7 @@ BOOTSTRAP_PKGS=(base)
 #                       /usr/lib/retroforge/steamlink/lib, for Valve's Steam Link (Remote Play), which
 #                       retroforge-emu downloads from Valve. Overlay (packages/steamlink-libs). The rest
 #                       of what Steam Link links (Qt's xcb libraries, libinput, ...) is in the image.
-PKGS=(wpa_supplicant wireless-regdb openssh vulkan-icd-loader vulkan-freedreno vulkan-mesa-layers vulkan-tools retroforge-gpu-priority mesa gamescope seatd mangohud bluez bluez-utils networkmanager alsa-ucm-conf pipewire wireplumber pipewire-pulse pipewire-alsa rtkit e2fsprogs xorg-xwayland noto-fonts noto-fonts-emoji python python-gobject scx-scheds rauc btrfs-progs rsync gptfdisk dosfstools exfatprogs mtools parted earlyoom zram-generator udisks2 f3 upower libinput-tools brightnessctl opengamepadui powerstation inputplumber which fuse3 ksmbd-tools avahi sdl2_ttf sdl2_image sdl2_mixer squashfuse mesa-utils unzip openal libtheora rmtfs msm-firmware-loader hexagonrpcd xxhash fuse-overlayfs tailscale zlib-ng-compat upterm steamcli fossilize qcom-va-driver sunshine ffmpeg moonlight-qt tv-commander steamlink-libs)
+PKGS=(wpa_supplicant wireless-regdb openssh vulkan-icd-loader vulkan-freedreno vulkan-mesa-layers vulkan-tools retroforge-gpu-priority mesa gamescope seatd mangohud bluez bluez-utils networkmanager alsa-ucm-conf pipewire wireplumber pipewire-pulse pipewire-alsa rtkit e2fsprogs xorg-xwayland noto-fonts noto-fonts-emoji python python-gobject scx-scheds rauc btrfs-progs rsync gptfdisk dosfstools exfatprogs mtools parted earlyoom zram-generator udisks2 f3 umtp-responder upower libinput-tools brightnessctl opengamepadui powerstation inputplumber which fuse3 ksmbd-tools avahi sdl2_ttf sdl2_image sdl2_mixer squashfuse mesa-utils unzip openal libtheora rmtfs msm-firmware-loader hexagonrpcd xxhash fuse-overlayfs tailscale zlib-ng-compat upterm steamcli fossilize qcom-va-driver sunshine ffmpeg moonlight-qt tv-commander steamlink-libs)
 
 # Dev-only packages — installed ONLY under RETROFORGE_DEV=1, NEVER in a release base.
 # On-device bring-up tools: evtest reads raw /dev/input events; usbutils provides lsusb.
@@ -778,11 +780,13 @@ ctr run --rm --platform linux/arm64 -v "$PREBUILT_DIR":/prebuilt:ro \
   # (NM owns the links) yet its wait-online never reaches "configured" and pins
   # network-online.target until it times out EVERY boot, stalling anything ordered after it
   # (e.g. the gamescope session queued behind network-online.target). HW-confirmed 2026-06-27.
-  # Mask networkd + its socket + its wait-online so only NetworkManager-wait-online satisfies
-  # network-online.target. Masking (not disable) is preset-proof: nothing can socket-activate or
-  # Wants= them back. NM provides its own resolved/timesync paths; networkd is pure dead weight.
-  ln -sf /dev/null /target/etc/systemd/system/systemd-networkd.service
-  ln -sf /dev/null /target/etc/systemd/system/systemd-networkd.socket
+  # Mask the networkd wait-online so only NetworkManager-wait-online satisfies
+  # network-online.target. Masking (not disable) is preset-proof: nothing can Wants= it back.
+  # networkd ITSELF runs, for one link only: usb0, the NCM half of the USB gadget, where its
+  # built-in DHCP server hands the PC an address (rootfs/overlay retroforge-usb-gadget.service,
+  # 50-retroforge-usb-gadget.network, enabled by 60-retroforge-usb-gadget.preset). It touches
+  # only links a .network file matches, and NM is told to leave usb0 alone, so the two never meet.
+  # It was masked here until 2026-12-24, when the gadget moved from dev cards to every build.
   ln -sf /dev/null /target/etc/systemd/system/systemd-networkd-wait-online.service
 
   # ...and ENABLE NetworkManager for every build. The holo base ships NM installed-but-disabled;
