@@ -42,15 +42,29 @@ focus is only removed when there is none. remove_focus also leaves a
 focused window that is still there alone: it switched to
 new_windows[0], the lowest id, which picks a helper window.
 
+An override-redirect popup is never focusable either (a Qt menu or
+drop-down: gamescope leaves those out of GAMESCOPE_FOCUSABLE_WINDOWS).
+Had the first new window still got the focus when no new window was
+focusable, every popup an app opened would become the baselayer window:
+gamescope focuses an explicit baselayer window over its own rules, shows
+it over the whole screen, and the pointer, with the button that opened
+the menu still held, lands on one of its items (RPCS3's menu bar opened
+"Select Game Folder" 14 ms later; HW, KONKR Pocket FIT, 2026-11-26). So
+only a window gamescope lists is focused there. A window gamescope
+publishes a little after the app's windows are read (a dialog) gets the
+focus from the focusable-windows handler: a running app's window that
+has just become focusable is focused also when another window has it
+(with nothing focused is still how Steam's startup windows, never
+focusable, hand over to Big Picture).
 ---
- core/global/launch_manager.gd | 68 ++++++++++++++++++++++++++++-------
- 1 file changed, 56 insertions(+), 12 deletions(-)
+ core/global/launch_manager.gd | 70 +++++++++++++++++++++++++++++------
+ 1 file changed, 58 insertions(+), 12 deletions(-)
 
 diff --git a/core/global/launch_manager.gd b/core/global/launch_manager.gd
-index ee7775c..7ffb27d 100644
+index ee7775c..b30e59d 100644
 --- a/core/global/launch_manager.gd
 +++ b/core/global/launch_manager.gd
-@@ -129,12 +129,43 @@ func _init() -> void:
+@@ -129,12 +129,47 @@ func _init() -> void:
  		_xwayland_primary.focusable_apps_updated.connect(on_focusable_apps_changed)
  
  		# Listen for when focusable windows change
@@ -64,48 +78,54 @@ index ee7775c..7ffb27d 100644
  				_xwayland_primary.remove_baselayer_window()
 +				baselayer_window = 0
 +				dropped = true
-+			# With no window focused, a window of a running app that has just become focusable gets
-+			# the focus. An app whose first windows never become focusable (Steam's startup and
-+			# helper windows) otherwise leaves gamescope on our own layer: a black screen over a
-+			# running Steam.
-+			if baselayer_window > 0:
-+				return
-+			# And when the focused window has just gone (a launcher's splash or updater window that
-+			# had the focus), the newest window of a running app gamescope can focus gets it, even
-+			# one that was focusable before: Steam's Big Picture is, and gamescope was left with
-+			# nothing focused, OpenGamepadUI's loading screen over a running Steam (issue #29).
++			# A window of a running app that has just become focusable gets the focus, even with
++			# another one focused: a new window is only focused once gamescope lists it
++			# (switch_to_new_window), and it may list it after the app's windows were read (a
++			# dialog). With nothing focused this is also what keeps an app whose first windows never
++			# become focusable (Steam's startup and helper windows) from leaving gamescope on our
++			# own layer: a black screen over a running Steam.
 +			var running := _running.duplicate()
 +			running.reverse()
 +			for app in running:
++				for window in to:
++					if window in from or not window in app.window_ids:
++						continue
++					if window != baselayer_window:
++						# Deferred: this signal is emitted while GamescopeInstance is bound, and
++						# switch_window calls back into it (gamescope.get_xwayland), which godot-rust
++						# refuses there ("Gd<T>::bind() failed, already bound") and the switch is lost.
++						app.switch_window.call_deferred(window)
++					return
++			# When the focused window has just gone (a launcher's splash or updater window that had
++			# the focus), the newest window of a running app gamescope can focus gets it, even one
++			# that was focusable before: Steam's Big Picture is, and gamescope was left with nothing
++			# focused, OpenGamepadUI's loading screen over a running Steam (issue #29).
++			if not dropped:
++				return
++			for app in running:
 +				var newest := -1
 +				for window in to:
-+					if not window in app.window_ids:
-+						continue
-+					if window in from:
++					if window in app.window_ids:
 +						newest = maxi(newest, window)
-+						continue
-+					# Deferred: this signal is emitted while GamescopeInstance is bound, and
-+					# switch_window calls back into it (gamescope.get_xwayland), which godot-rust
-+					# refuses there ("Gd<T>::bind() failed, already bound") and the switch is lost.
-+					app.switch_window.call_deferred(window)
-+					return
-+				if dropped and newest > 0:
++				if newest > 0:
 +					app.switch_window.call_deferred(newest)
 +					return
  		_xwayland_primary.focusable_windows_updated.connect(on_focusable_windows_changed)
  
  	# Listen for signals from the secondary Gamescope XWayland
-@@ -233,28 +264,41 @@ func launch(app: LibraryLaunchItem) -> RunningApp:
+@@ -233,28 +268,39 @@ func launch(app: LibraryLaunchItem) -> RunningApp:
  			_execute_hooks(app, AppLifecycleHook.TYPE.EXIT)
  	running_app.state_changed.connect(on_app_state_changed)
  
 -	# Focus any new windows that get created
-+	# Focus any new windows that get created. One gamescope can focus first: window ids come sorted,
-+	# so a helper window with a lower id than the app's real one would otherwise win (Steam's Big
-+	# Picture window arrives together with such helpers).
++	# Focus a new window gamescope can focus. Only one it lists: window ids come sorted, so a helper
++	# window with a lower id than the app's real one would otherwise win (Steam's Big Picture window
++	# arrives together with such helpers), and an override-redirect popup (a Qt menu or drop-down)
++	# never becomes focusable. Made the baselayer window, a popup was shown over the whole screen
++	# under the pointer, and the click that opened it landed on one of its items. A window that only
++	# becomes focusable later gets the focus from on_focusable_windows_changed.
  	var switch_to_new_window := func(old_windows: PackedInt64Array, new_windows: PackedInt64Array):
 +		var focusable := _xwayland_primary.get_focusable_windows() if _xwayland_primary else PackedInt64Array()
-+		var first := -1
  		for window in new_windows:
  			if window in old_windows:
  				continue
@@ -114,10 +134,6 @@ index ee7775c..7ffb27d 100644
 +			if window in focusable:
 +				running_app.switch_window(window)
 +				return
-+			if first < 0:
-+				first = window
-+		if first >= 0:
-+			running_app.switch_window(first)
  	running_app.window_ids_changed.connect(switch_to_new_window)
  
 -	# Remove/restore focus if any windows get removed
@@ -150,4 +166,3 @@ index ee7775c..7ffb27d 100644
  	# Run the application
 -- 
 2.55.0
-

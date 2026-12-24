@@ -11,7 +11,7 @@ extends Library
 ## Signed out, the list is /usr/lib/retroforge/steam-library's (no arguments): the games installed in
 ## Steam's folder, from their app manifests, so they stay playable; an Install opens Settings > Stores
 ## and nothing uninstalls. The tab then also has one card, "Sign in to Steam" (SIGN_IN_ID): never installed, tagged "cloud" so
-## OGUI 0085 keeps it off Installed and All Games; pressing it opens Settings > Stores (plugin.gd
+## OGUI 0071 keeps it off Installed and All Games; pressing it opens Settings > Stores (plugin.gd
 ## _build_card, or install() here through sign_in_requested). Signing in reloads this library, and the
 ## card goes.
 
@@ -39,7 +39,7 @@ var steamcli_login := ""
 var _runs := {}  # provider_app_id -> Runner, an install or uninstall through steamcli
 var _cancelled := {}  # provider_app_id -> true: Main menu > Downloads' Cancel, no failure shown
 ## provider_app_id -> true: its last run was cancelled (or paused), what the game page's toast says
-## instead of "failed" (OGUI patch 0095). Cleared when the game's next run starts.
+## instead of "failed" (OGUI patch 0081). Cleared when the game's next run starts.
 var _was_cancelled := {}
 ## provider_app_id -> installed state its card had when the install or uninstall began, while it runs
 ## through steamcli. A rescan meanwhile keeps that card: steamcli writes the app manifest, so
@@ -416,7 +416,7 @@ func is_paused(item: LibraryLaunchItem) -> bool:
 	return InstallPause.has(library_id, item.provider_app_id)
 
 
-## Whether the game's last install or update was cancelled: the game page's toast (OGUI patch 0095).
+## Whether the game's last install or update was cancelled: the game page's toast (OGUI patch 0081).
 func was_cancelled(item: LibraryLaunchItem) -> bool:
 	return _was_cancelled.has(item.provider_app_id)
 
@@ -453,7 +453,7 @@ func discard(id: String, game: String) -> bool:
 	return true
 
 
-## The game page's bin on a paused install (OGUI 0098): as Downloads' Delete (InstallPause.ask_and_discard),
+## The game page's bin on a paused install (OGUI 0084): as Downloads' Delete (InstallPause.ask_and_discard),
 ## then the library read again.
 func discard_paused(item: LibraryLaunchItem, focus: Control) -> bool:
 	var done: bool = await InstallPause.ask_and_discard(self, item.provider_app_id, item.name, focus)

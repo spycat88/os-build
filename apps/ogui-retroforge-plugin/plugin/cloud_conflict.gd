@@ -8,7 +8,7 @@ extends RefCounted
 ## after a few minutes on this device's saves, nothing synced.
 ##
 ## The question comes during the launch, over OGUI's loading screen, and OGUI is in its in-game state
-## from the moment it launches: the game's gamepad profile is loaded (OGUI 0024) and OGUI's window has
+## from the moment it launches: the game's gamepad profile is loaded (OGUI 0017) and OGUI's window has
 ## no gamescope input focus, so the controller never reached the dialog (MANGMI Pocket Max, 2026-12-20,
 ## Megabonk). Over a game the question is a popup, as the power menu is: asking_state on OGUI's popup
 ## state machine puts OGUI in its popup state (its focus profile on the gamepads, the input focus on

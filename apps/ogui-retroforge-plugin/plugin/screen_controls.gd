@@ -9,7 +9,7 @@ extends RefCounted
 ## A screen with a single rate gets no list. The rates come from gamescope (`gamescopectl
 ## refresh_rates`, its patch 0068), which has them from the panel drivers. A rate picked goes to
 ## gamescope at once and to display.conf, which retroforge-session starts gamescope with. The levels
-## are the backlights' own: systemd-backlight keeps each over a reboot, and OGUI 0132 wakes each
+## are the backlights' own: systemd-backlight keeps each over a reboot, and OGUI 0117 wakes each
 ## screen from a dim to its own.
 ##
 ## The bottom panel is off while no window is on it. The kernel keeps a level written meanwhile, and

@@ -181,7 +181,7 @@ INSTALL_SETTLE = 1.0  # s to wait after an install step for OGUI's Exit to reach
 
 USAGE = "usage: retroforge-launch <system> <rom> | --gui <emulator> | --psn-install | --reset <emulator>"
 EMU_ID = re.compile(r"[a-z0-9_-]+")
-# Where OpenGamepadUI (its patch 0024) reads the running game's gamepad profile (gamepad_profile,
+# Where OpenGamepadUI (its patch 0017) reads the running game's gamepad profile (gamepad_profile,
 # below): the profile's path, then the pid owning the declaration. Same env knob for the tests.
 GAME_PROFILE_DECL = ENV.get("RETROFORGE_GAME_PROFILE",
                             os.path.join(ENV.get("XDG_RUNTIME_DIR") or "/tmp", "opengamepadui", "game_profile"))

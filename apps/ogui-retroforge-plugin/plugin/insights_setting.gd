@@ -1,7 +1,7 @@
 extends "conf_toggle.gd"
 ## Settings > Developer > "Usage data", the last row of the page: on, the once-per-boot anonymous
 ## device report runs (retroforge-insights, docs/insights.md); off, it never runs. Saved as
-## INSIGHTS=on|off in ~/.config/retroforge/insights.conf, which first boot's Finished page (OGUI 0088)
+## INSIGHTS=on|off in ~/.config/retroforge/insights.conf, which first boot's Finished page (OGUI 0074)
 ## writes first. No answer saved is on. A change starts retroforge-insights.path's unit, so switching
 ## it on reports in this boot.
 

@@ -1,6 +1,6 @@
 extends Library
 ## PlayStation Remote Play's card (.claude/plans/chiaki-ng.plan.md D1): one card, on OGUI's Installed tab
-## and the plugin's Apps tab (tagged "app": OGUI 0091 keeps it off All Games), while chiaki-ng is
+## and the plugin's Apps tab (tagged "app": OGUI 0077 keeps it off All Games), while chiaki-ng is
 ## installed (Apps > Download). It runs `retroforge-launch --gui chiaki-ng`,
 ## chiaki-ng's own UI, as Apps > chiaki-ng > Open does: the player pairs a console and streams from it
 ## there. Launched like any game, so chiaki-ng gets gamescope's focus, its gamepad profile and Exit.
@@ -30,7 +30,7 @@ func get_app_lifecycle_hooks() -> Array[AppLifecycleHook]:
 	return hooks
 
 
-## chiaki-ng's icon on OGUI's loading screen (patch 0055), as its Open has.
+## chiaki-ng's icon on OGUI's loading screen (patch 0043), as its Open has.
 func get_launcher_icon(_item: LibraryLaunchItem) -> String:
 	return LaunchArgs.emulator_icon(emulators_dir, APP)
 

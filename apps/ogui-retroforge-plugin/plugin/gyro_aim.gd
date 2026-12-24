@@ -4,11 +4,11 @@ extends RefCounted
 ## turns, or holds a stick where it is tilted (a cursor or crosshair a game moves with a stick: West of
 ## Loathing), always or with a back button (held, held to turn it off, or pressed to toggle it), at a
 ## sensitivity, inverted or not. Kept in OGUI's settings, in the game's section, under the keys OGUI
-## patch 0102 turns into the `gyro` block of the profile it loads (core/systems/launcher/
+## patch 0088 turns into the `gyro` block of the profile it loads (core/systems/launcher/
 ## gyro_settings.gd); InputPlumber patch 0007 does the aiming. Off by default (user decision
 ## 2026-12-20). No OGUI types: a stock Godot runs it (tests/test-plugin.sh).
 
-## OGUI patch 0102's keys (gyro_settings.gd).
+## OGUI patch 0088's keys (gyro_settings.gd).
 const OUTPUT := "gyro_output"
 const ACTIVATION := "gyro_activation"
 const BUTTON := "gyro_button"
@@ -17,7 +17,7 @@ const INVERT_X := "gyro_invert_x"
 const INVERT_Y := "gyro_invert_y"
 
 ## The Gyro row: [value of OUTPUT, label]; "" erases it, the default: off. A TILT output holds the
-## stick where the handheld points, its centre where it is when the gyro turns on (OGUI 0102 sends it
+## stick where the handheld points, its centre where it is when the gyro turns on (OGUI 0088 sends it
 ## as InputPlumber's position mode; user decision 2026-12-20).
 const MODES := [["", "Off"], ["right_stick", "Right stick"], ["left_stick", "Left stick"], ["mouse", "Mouse"],
 	["right_stick_tilt", "Right stick (tilt)"], ["left_stick_tilt", "Left stick (tilt)"]]
@@ -107,7 +107,7 @@ static func save_activation(config: Object, section: String, value: String) -> v
 
 ## With a TILT output always on, the button whose hold sets the tilt's centre again: the first of
 ## these back buttons (BACK_BUTTONS' order: the left back button on every board that has one), saved
-## as BUTTON beside no ACTIVATION, as OGUI 0102 reads it. Any other always-on gyro keeps no button.
+## as BUTTON beside no ACTIVATION, as OGUI 0088 reads it. Any other always-on gyro keeps no button.
 ## Call after Gyro or Gyro on is saved.
 static func save_recentre(config: Object, section: String, buttons: Array) -> void:
 	if not str(config.get_value(section, ACTIVATION, "")) in ["", "always"]:
@@ -134,7 +134,7 @@ static func invert_index(invert_x: bool, invert_y: bool) -> int:
 	return 0
 
 
-## OGUI's SettingsManager erases a missing key quietly (patch 0011); a plain ConfigFile complains.
+## OGUI's SettingsManager erases a missing key quietly (patch 0008); a plain ConfigFile complains.
 static func _erase(config: Object, section: String, key: String) -> void:
 	if config.has_method("has_section_key") and not config.has_section_key(section, key):
 		return

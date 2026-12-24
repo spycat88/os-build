@@ -4,7 +4,7 @@ Date: Fri, 27 Nov 2026 19:00:00 +0000
 Subject: [PATCH] fix(LaunchManager): a declared gamepad profile is for
  its launcher's app, a missing one is passed over
 
-The profile a launcher declares (0024) was loaded for whichever app had
+The profile a launcher declares (0017) was loaded for whichever app had
 the focus while that launcher ran: Hollow Knight, started beside a 3DS
 game, got Azahar's hotkey profile (MANGMI Air X, 2026-11-27). It is now
 loaded only for the app the launcher belongs to: the launcher's OGUI_ID

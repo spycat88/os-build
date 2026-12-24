@@ -46,7 +46,7 @@ VALIDATE=1
 DISCARD="nodiscard"
 # Bumped whenever an option is added here — the caller-visible way to tell what this understands.
 VERSION_NUMBER=2
-# --exfat (version 2): Settings > Disks formats a ROM card as exFAT (OGUI patch 0066).
+# --exfat (version 2): Settings > Disks formats a ROM card as exFAT (OGUI patch 0053).
 FSTYPE=ext4
 
 # TO THE JOURNAL AND TO STDERR, one line at a time, synchronously.

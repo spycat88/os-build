@@ -12,7 +12,7 @@ two threads, 15 s per run).
 |---|---|
 | CPU governor **ondemand** (retroforge-powerd) | 7.8 ms/frame, 1% missed, game threads on the A73s |
 | Stock scheduler (EEVDF), no sched_ext | see LAVD below |
-| **Animated Effects off** (OGUI, patch 0008) | the idle shell otherwise pins the GPU at 1050 MHz |
+| **Animated Effects off** (OGUI, patch 0005) | the idle shell otherwise pins the GPU at 1050 MHz |
 | `--composite-blit` + `--force-composition-rotation` (session.conf) | single layers and two layers (a HUD) scan out pre-rotated, UBWC, on the DPU planes; ~1.1 ms of GPU per layer per frame for the rotated copy |
 | `TU_DEBUG=noconform` (until Mesa 26.3) | turnip only offered Vulkan 1.3 on the A610 with it; 26.3 offers it on every a6xx and dropped noconform |
 | Mesa ISA floor `armv8-a+crc` + outline atomics | ARMv8.2 code SIGILLs here |
@@ -22,7 +22,7 @@ two threads, 15 s per run).
 | Pitfall | Measured | Guard |
 |---|---|---|
 | Touch on the SPI touchscreen | taps unrotated: axes swapped, scrolling inverted | gamescope patch 0033 |
-| OGUI home banner's animated god-rays shader | idle shell: 40 submits/s at 47 ms GPU each, GPU at 1050 MHz, ~20 fps; with it hidden: zero submits, GPU runtime-suspended at 320 MHz | OGUI patch 0008: Settings > Display > Effects > Animated Effects, default off |
+| OGUI home banner's animated god-rays shader | idle shell: 40 submits/s at 47 ms GPU each, GPU at 1050 MHz, ~20 fps; with it hidden: zero submits, GPU runtime-suspended at 320 MHz | OGUI patch 0005: Settings > Display > Effects > Animated Effects, default off |
 | **schedutil** turns on energy-aware scheduling | EAS packs game threads onto the A53s: 36 ms/frame, **95% missed** | retroforge-powerd writes `sched_energy_aware=0` after every governor change (`[cpu] energy_aware=off`). schedutil with EAS off: 7.8 ms, 1-2% missed, 15-20% lower average clocks than ondemand |
 | **scx_lavd** | puts one of two game threads on the A53s: 35-48 ms, 76-86% missed, under every governor | SM6115 profiles set `RETROFORGE_CPU_SCHEDULERS=none` |
 | OGUI **core count** slider | PowerStation offlined from the top: "4 cores" kept the four A53s | PowerStation patch 0004: fastest cores (cpu_capacity) kept online first |
@@ -30,8 +30,8 @@ two threads, 15 s per run).
 | Battery state in OGUI | 50% / charging on a full battery: UPower averaged in the charger's empty companion supply; also drove the docked/undocked performance profile | kernel patch 0967 (built, not yet booted) |
 | GPU load in OGUI / PowerStation | `gpu_busy_percent` "not supported" | kernel patch 0265 (built, not yet booted) |
 | Steam cards at Steam's own art size (600x900, 1200x1800 for `_2x`), one texture per card | idle shell with 67 Steam games: 373 MiB of GPU memory (DRM fdinfo), RAM it shares with the game | plugin 0.1.80: 300x450 card images, one texture per art file: 309 MiB (2026-10-24) |
-| Every card's art loaded when it was built, for every card of every library tab | idle shell with 1,000 games: 872 MiB of GPU memory, 843 MiB of RAM available | OGUI patch 0032: art only within a screen of what is shown, dropped 10 s after its tab hides: 310 MiB, 1,408 MiB available; switching tabs peaks at 359 MiB instead of 937 (2026-10-24) |
-| Switching library tabs with 1,000 games | ~140 ms frame on every switch, the same with and without 0032 (the tab's 1,000 cards laid out again) | none yet: plan Phase 4c, library scaling |
+| Every card's art loaded when it was built, for every card of every library tab | idle shell with 1,000 games: 872 MiB of GPU memory, 843 MiB of RAM available | OGUI patch 0024: art only within a screen of what is shown, dropped 10 s after its tab hides: 310 MiB, 1,408 MiB available; switching tabs peaks at 359 MiB instead of 937 (2026-10-24) |
+| Switching library tabs with 1,000 games | ~140 ms frame on every switch, the same with and without 0024 (the tab's 1,000 cards laid out again) | none yet: plan Phase 4c, library scaling |
 
 ## OpenGamepadUI's frame cost (why navigation lagged)
 
@@ -41,7 +41,7 @@ from a throwaway probe plugin, OGUI forced to redraw continuously, hiding one br
 | Change | GPU per frame | Menu navigation, frames on screen |
 |---|---|---|
 | stock, 1920x1080 | 19.6 ms | 27/s |
-| + banner collage clipped by scissor (OGUI patch 0009) | 13.9 ms | |
+| + banner collage clipped by scissor (OGUI patch 0006) | 13.9 ms | |
 | + rendered at the 1280x800 design size (`RETROFORGE_UI_VIEWPORT_RENDER=1`) | 7.9 ms | 34/s |
 | + low-processor mode off for 1.5 s after input (plugin) | 7.9 ms | **61/s** |
 
@@ -67,14 +67,14 @@ The Adreno 610 is fill-bound at about 1 Mpx per ms: every full 1422x800 layer co
 
 | Cost | GPU per frame | Fix |
 |---|---|---|
-| Cards' `clip_children` masks (a canvas group each) | 3.2 ms | OGUI patch 0036: the art rounds its own corners in a shader |
-| Card shadows filling the card behind the art twice | 2.1 ms | 0036: the shadow draws its ring only |
+| Cards' `clip_children` masks (a canvas group each) | 3.2 ms | OGUI patch 0026: the art rounds its own corners in a shader |
+| Card shadows filling the card behind the art twice | 2.1 ms | 0026: the shadow draws its ring only |
 | Godot's scaled copy of the 1422x800 render into the 1920x1080 window | 1.9 ms | plugin 0.1.85: Reduced UI shrinks the shell's own Xwayland; the panel plane scales it |
 | Full-screen background panel | 1.2 ms | none (an opaque clear instead saves only 0.5 ms and risks the in-game overlay) |
 
 Under OpenGL the canvas groups were the stutter: each flushes the frame, and the same page drew at
-31 fps with the GPU 42% busy (59 fps after 0036). Per-frame scripts (164 Buttons with an empty
-`_process`, ...) took the idle main thread to 12% of a core; OGUI patch 0037: 9.5%.
+31 fps with the GPU 42% busy (59 fps after 0026). Per-frame scripts (164 Buttons with an empty
+`_process`, ...) took the idle main thread to 12% of a core; OGUI patch 0027: 9.5%.
 
 | Before -> after (fps, p99 frame interval) | Vulkan (Forward+) | OpenGL |
 |---|---|---|

@@ -166,7 +166,7 @@ func _margin(horizontal: int, vertical: int) -> MarginContainer:
 	return margin
 
 
-## The D-pad moves between the list and the page, as in OGUI's Settings (its patch 0051): Right on
+## The D-pad moves between the list and the page, as in OGUI's Settings (its patch 0039): Right on
 ## an entry opens its page, as A does, and Left on the page goes back to the list, as Back does,
 ## wherever Left has nothing to do on the page (FocusGroup.leaves_by_left: not on a slider, a text
 ## field or a row with a left neighbour, nor in a dialog). Up, Down and Right stay in the page: past

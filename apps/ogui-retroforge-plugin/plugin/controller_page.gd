@@ -2,21 +2,21 @@ extends ScrollContainer
 
 ## Game settings > Controller: a game's pad, its gyro aiming and its button remapping, in one place
 ## (user decision 2026-12-20: one page, two ways in). The game page's Gamepad button, the running
-## game card's and the quick bar's open Game settings here (OGUI patch 0103 puts SECTION in the
+## game card's and the quick bar's open Game settings here (OGUI patch 0089 puts SECTION in the
 ## game-settings state's "section" meta); its own button sits in Game settings' list.
 ## - Controller, for a Steam, GOG or Epic game: the pad it sees (pad_types.gd), the Xbox 360 pad by
-##   default (OGUI patch 0101) or any other InputPlumber pad, kept as OGUI's per-game gamepad type,
-##   which LaunchManager applies while the game has the screen (patch 0099). A ROM gets none: its
+##   default (OGUI patch 0087) or any other InputPlumber pad, kept as OGUI's per-game gamepad type,
+##   which LaunchManager applies while the game has the screen (patch 0085). A ROM gets none: its
 ##   emulator's seeded mapping names the handheld's own DualSense Edge.
 ## - Gyro, Gyro on, Gyro sensitivity, Invert gyro, for such a game on a pad with a gyro (gyro_aim.gd;
-##   OGUI patch 0102 puts them in the game's profile, InputPlumber patch 0007 aims).
-## - Button remapping: OGUI's gamepad page for the game (its own pad type hidden, patch 0103), whose
+##   OGUI patch 0088 puts them in the game's profile, InputPlumber patch 0007 aims).
+## - Button remapping: OGUI's gamepad page for the game (its own pad type hidden, patch 0089), whose
 ##   Back returns here.
 ## Wired as game_settings_page.gd: the button replaces the game-settings state with this page's on
 ## focus and hands the page the focus when pressed; the page fades with its State.
 
 const TITLE := "Controller"
-## What OGUI patch 0103's Gamepad buttons put in the game-settings state's "section" meta.
+## What OGUI patch 0089's Gamepad buttons put in the game-settings state's "section" meta.
 const SECTION := "controller"
 const STEAM_LIBRARY_ID := "retroforge-steam"
 const STORE_LIBRARY_IDS := ["retroforge-gog", "retroforge-epic"]
@@ -178,7 +178,7 @@ func _build_button(buttons: Node, after: Control) -> void:
 ## Fill the rows for the game Game settings opened on; open this section when its opener asked.
 func _on_game_settings_entered(from: State) -> void:
 	if from == gamepad_settings_state:
-		# Back from Button remapping: OGUI patch 0103 keeps the game and this section
+		# Back from Button remapping: OGUI patch 0089 keeps the game and this section
 		_remap.grab_focus.call_deferred()
 		return
 	# Same lookup order as game_settings.gd, so the page always configures the titled game.
@@ -349,7 +349,7 @@ func _on_gyro_invert_selected(index: int) -> void:
 	GyroAim.save_value(_ogui_settings, _section, GyroAim.INVERT_Y, GyroAim.INVERTS[index][1])
 
 
-## OGUI's gamepad page for this game, over Game settings: Back returns here (OGUI patch 0103). It
+## OGUI's gamepad page for this game, over Game settings: Back returns here (OGUI patch 0089). It
 ## remaps the pad Settings > Controllers last opened while it is there, else the handheld's own
 ## (InputPlumber's first): the page needs one ("dbus_path"), which only that menu set, so after a
 ## boot it said "No gamepad to configure".

@@ -140,7 +140,7 @@ check "empty value = no answer: on once first boot finished" '[[ $rc == 0 ]]'
 rm "$F/home/settings.cfg"
 python3 "$CLIENT" enabled 2>/dev/null; rc=$?
 check "empty value, first boot not finished: off" '[[ $rc == 1 ]]'
-# What first boot's Finished page writes with its toggle on (OGUI 0088, finished_menu.gd), comment line included.
+# What first boot's Finished page writes with its toggle on (OGUI 0074, finished_menu.gd), comment line included.
 printf '# First boot > Finished, changed in Settings > Developer. INSIGHTS=off stops the report.\nINSIGHTS=on\n' >"$F/home/insights.conf"
 python3 "$CLIENT" enabled 2>/dev/null; rc=$?
 check "turned on at first boot: condition passes" '[[ $rc == 0 ]]'

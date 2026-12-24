@@ -217,7 +217,7 @@ DATA_HOME = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/shar
 CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
 DATA = os.environ.get("RETROFORGE_STORE_DATA") or os.path.join(DATA_HOME, "retroforge", "stores")
 PINS = os.environ.get("RETROFORGE_STORE_PINS", "/usr/share/retroforge/stores")
-# Where OGUI (its patch 0024) reads the gamepad profile of the app in front: the profile's path, then the
+# Where OGUI (its patch 0017) reads the gamepad profile of the app in front: the profile's path, then the
 # pid owning the declaration (retroforge-launch's GAME_PROFILE_DECL).
 GAME_PROFILE_DECL = os.environ.get("RETROFORGE_GAME_PROFILE",
                                    os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "opengamepadui", "game_profile"))

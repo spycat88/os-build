@@ -2,7 +2,7 @@ From: spycat88 <spycat88@users.noreply.github.com>
 Date: Thu, 17 Dec 2026 23:42:58 +0000
 Subject: [PATCH] game page: the bin beside Settings deletes a paused download
 
-A game whose store download is paused (0095) gets the bin beside Settings,
+A game whose store download is paused (0081) gets the bin beside Settings,
 which otherwise shows only for an installed game. Pressing it asks, then
 deletes what was downloaded (RetroForge's libraries: discard_paused); the
 button then hides and the focus goes back to the launch button.

@@ -129,7 +129,7 @@ static func load_image(path: String) -> Image:
 	return image if err == OK and not image.is_empty() else null
 
 
-## An art file as load_image() decodes it, marked for OGUI's loading screen (patch 0055), which draws
+## An art file as load_image() decodes it, marked for OGUI's loading screen (patch 0043), which draws
 ## lossy art less enlarged and takes a logo with no transparency for key art: meta "lossy" (a JPEG
 ## or lossy WebP) and "opaque" (no transparent pixel). Worker-thread safe.
 static func load_art(path: String) -> Image:

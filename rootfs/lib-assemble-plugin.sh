@@ -10,7 +10,7 @@
 
 # STAGE ogui-plugin — the RetroForge OpenGamepadUI plugin (ROM library, Main menu > Apps), read-only
 # in the image at /usr/share/retroforge/opengamepadui/plugins/retroforge.zip. OGUI mounts it from there
-# in place (packages/opengamepadui patch 0133), never from a copy in the player's home, so after an OS
+# in place (packages/opengamepadui patch 0118), never from a copy in the player's home, so after an OS
 # update or a channel switch the plugin is always the one the image was built with, whatever its
 # plugin.version says.
 #

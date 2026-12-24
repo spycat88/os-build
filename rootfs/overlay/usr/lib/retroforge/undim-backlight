@@ -6,7 +6,7 @@
 # SSH, a crash, any session stop. systemd-backlight@ then saved 10% at shutdown and restored it at
 # every boot, so the brightness came back as 10 whatever the player had set (user, 2026-11-26).
 #
-# PowerSaver (opengamepadui patch 0058) keeps the brightness from before the dim in
+# PowerSaver (opengamepadui patch 0046) keeps the brightness from before the dim in
 # ~player/.local/share/opengamepadui/undim-brightness while dimmed, one "<backlight>\t<fraction>"
 # line per backlight. retroforge-session.service runs this as ExecStopPost, as root, so the
 # backlight holds the player's level again before systemd-backlight@ saves it: the session is

@@ -628,7 +628,7 @@ game. HW 2026-10-23, MANGMI Air X, SuperTux (native, FEX) started from the Steam
 opened: with the atoms copied to `:1` by hand, Steam logged `game window type: AppID 1572920` and
 its virtual pad (`28de:11ff`) carried 6 button / 179 axis events where it had 0. Steam's window
 under OGUI's id gave a "Last Resort" gamepad config for app 1984639; under 769 it gave `ClientUI`.
-Needs OGUI patch 0025 (a game Steam starts keeps its own `STEAM_GAME`).
+Needs OGUI patch 0018 (a game Steam starts keeps its own `STEAM_GAME`).
 
 `0050` — **the boot splash stays up until the shell draws.** gamescope takes DRM master at
 its start (~9 s into a boot on the MANGMI Air X) and commits nothing until the shell's first frame

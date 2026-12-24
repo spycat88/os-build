@@ -1,6 +1,6 @@
 extends RefCounted
 ## Settings > Controllers > "Keyboard sounds": whether a key press of the on-screen keyboard clicks
-## (OGUI patch 0079: a click as a key goes down, no sound on focus moves). On by default. Sets the
+## (OGUI patch 0065: a click as a key goes down, no sound on focus moves). On by default. Sets the
 ## keyboard's key_sounds; without the patch there is none and the row is not added.
 ## Stored in OGUI's settings, section "retroforge", key "keyboard_sounds".
 

@@ -25,7 +25,7 @@ pkgname=opengamepadui
 pkgver=0.47.0
 pkgrel=1
 _godot=4.7.1-stable
-# google/fonts at this commit: the RetroForge theme's fonts (patch 0090), retroforge.org's own.
+# google/fonts at this commit: the RetroForge theme's fonts (patch 0076), retroforge.org's own.
 _gfonts=4662aa00aa3cbe69de11428b65ead922c2ab9683
 _gfonts_url="https://raw.githubusercontent.com/google/fonts/${_gfonts}/ofl"
 pkgdesc='Open source gamepad-native game launcher (pck rebuilt with RetroForge patches)'
@@ -48,7 +48,7 @@ source=("${pkgname}-${pkgver}-aarch64.tar.gz::${url}/releases/download/v${pkgver
 # The Godot zip was checked against Godot's own SHA512-SUMS.txt for 4.7.1-stable.
 # The fonts and their licences: measured by us at the pinned google/fonts commit (2026-12-05).
 # retro-city-background.jpg is ours, beside this PKGBUILD (source.pin local_sources): the Retro City
-# theme's backdrop (patch 0092), the user's 1920x1080 JPEG as given (2026-12-07).
+# theme's backdrop (patch 0078), the user's 1920x1080 JPEG as given (2026-12-07).
 sha256sums=('423537c2564267da079a55ad7c17d1b45ee77593ed38a4479071d1af0f6438f7'
             '4e8e05793a7fa30cf0bd5fde2e8ede043d2c975f32e5bbb22cc33aed8f0ef3b8'
             '8f527179cd4ae58b402fa265fe817dc505e5b6b14574f309efe57113be562ac1'
@@ -72,10 +72,10 @@ prepare() {
   # export resolves linux.release.arm64; give it the same upstream core under both names.
   install -Dm755 "${srcdir}/opengamepadui/usr/share/opengamepadui/${_core}" "addons/core/bin/${_core}"
   ln -sf "${_core}" "addons/core/bin/${_core/template_release/template_debug}"
-  # The theme's fonts, where patch 0090's FontVariation resources look for them.
+  # The theme's fonts, where patch 0076's FontVariation resources look for them.
   install -Dm644 "${srcdir}/SpaceGrotesk-Variable-${_gfonts:0:8}.ttf" assets/fonts/SpaceGrotesk-Variable.ttf
   install -Dm644 "${srcdir}/PlusJakartaSans-Variable-${_gfonts:0:8}.ttf" assets/fonts/PlusJakartaSans-Variable.ttf
-  # The Retro City theme's backdrop, where patch 0092's backdrop.tres looks for it.
+  # The Retro City theme's backdrop, where patch 0078's backdrop.tres looks for it.
   install -Dm644 "${srcdir}/retro-city-background.jpg" assets/images/retro_city/background.jpg
 }
 

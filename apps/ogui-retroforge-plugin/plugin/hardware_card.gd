@@ -63,7 +63,7 @@ func _ready() -> void:
 	add_child(_timer)
 	visibility_changed.connect(refresh)
 	# Filled once before it is ever shown: the card opens to the size of the rows this board has
-	# (OGUI 0118), not of every row, and a value has no width to wrap at until it is laid out.
+	# (OGUI 0103), not of every row, and a value has no width to wrap at until it is laid out.
 	for value in _values.values():
 		value.size.x = WRAP_WIDTH
 	_fill()

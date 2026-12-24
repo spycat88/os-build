@@ -216,7 +216,7 @@ setup = s[s.index("func _setup_input_boost()"):s.index("func _watch_input_plumbe
 assert "window_input.connect(_keep_frame_cap)" in setup
 assert setup.count("connect(_on_running_changed)") == 2
 PYCAP
-# OGUI's loading screen (patch 0055) shows the icon of the emulator a launch runs in when the game has no
+# OGUI's loading screen (patch 0043) shows the icon of the emulator a launch runs in when the game has no
 # art: a game's from launch.conf, an emulator's Open (apps_page.gd: `--gui <id>`) by its id.
 grep -q '^func get_launcher_icon(item: LibraryLaunchItem) -> String:' "$SRC/library_roms.gd" \
   && grep -q 'item.args\[0\] == "--gui"' "$SRC/library_roms.gd" && grep -q 'emulator = emulator_of(item)' "$SRC/library_roms.gd" \
@@ -385,16 +385,16 @@ grep -q 'LibraryRoms.LaunchFailure.new()' "$SRC/library_playstation.gd" \
   && ok "PlayStation: no tab of its own, the card is an app (Installed and Apps tabs, not All Games), listed again when chiaki-ng is installed or removed" \
   || bad "PlayStation: the card must not get its own tab (no PLAYSTATION_TAB), be tagged retroforge + app, and be relisted"
 # The Apps tab (user request 2026-12-07): Moonlight, TV Commander and PlayStation Remote Play, on the
-# Apps and Installed tabs, not All Games. OGUI 0091 leaves a game whose launch items are all tagged
+# Apps and Installed tabs, not All Games. OGUI 0077 leaves a game whose launch items are all tagged
 # "app" out of All Games only; the plugin tags the image's two desktop apps as OGUI lists them and
 # fills the tab from the tag, refilled when the desktop library or the PlayStation card is listed again.
-O="$ROOT/packages/opengamepadui/patches/0091-library-apps-stay-off-all-games.patch"
-grep -q ' 0091-library-apps-stay-off-all-games.patch' "$ROOT/packages/opengamepadui/source.pin" \
+O="$ROOT/packages/opengamepadui/patches/0077-library-apps-stay-off-all-games.patch"
+grep -q ' 0077-library-apps-stay-off-all-games.patch' "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+	var available := library_manager.get_library_items(\[_without_cloud, _without_apps, library_manager.sort_by_name\])$' "$O" \
   && grep -q '^+			if app and not cloud:$' "$O" \
   && ! grep -A4 'filter_installed,' "$O" | grep -q '_without_apps' \
-  && ok "OGUI 0091: an app-tagged game stays off All Games and keeps its Installed card" \
-  || bad "OGUI 0091 must keep app-tagged games off All Games only (Installed keeps them: user, 2026-12-07)"
+  && ok "OGUI 0077: an app-tagged game stays off All Games and keeps its Installed card" \
+  || bad "OGUI 0077 must keep app-tagged games off All Games only (Installed keeps them: user, 2026-12-07)"
 for desktop in com.moonlight_stream.Moonlight tv-commander; do
   grep -q "\"/usr/share/applications/$desktop.desktop\"," "$SRC/plugin.gd" || bad "Apps tab: $desktop.desktop is not one of APP_DESKTOP_FILES"
   [ -f "$ROOT/rootfs/overlay/usr/share/retroforge/desktop-art/$desktop/portrait.png" ] || bad "Apps tab: $desktop has no art in the image"
@@ -421,14 +421,14 @@ awk '/^func _on_library_loaded/,/^func _drop_steam_shortcut/' "$SRC/plugin.gd" |
   && ok "startup: a step a frame, library tabs queued until setup is done and built CARDS_USEC_PER_FRAME a frame, once per queue" \
   || bad "startup: a library's load builds its tab at once, before setup is done or in one go, or startup holds the main thread"
 # Home gives the focus back to the card that had it (issue #81: back from a recent game's page, Home went
-# to its first card): OGUI 0097. A game that starts clears it, so after playing Home starts at that game.
-O="$ROOT/packages/opengamepadui/patches/0097-home-back-from-a-game-page-returns-to-its-card.patch"
-grep -q ' 0097-home-back-from-a-game-page-returns-to-its-card.patch' "$ROOT/packages/opengamepadui/source.pin" \
+# to its first card): OGUI 0083. A game that starts clears it, so after playing Home starts at that game.
+O="$ROOT/packages/opengamepadui/patches/0083-home-back-from-a-game-page-returns-to-its-card.patch"
+grep -q ' 0083-home-back-from-a-game-page-returns-to-its-card.patch' "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+	_last_card = card$' "$O" \
   && grep -q '^+		_last_card.grab_focus.call_deferred()$' "$O" \
   && grep -q '^+	LaunchManager.app_launched.connect(on_app_launched)$' "$O" \
-  && ok "OGUI 0097: Home gives the focus back to its last card (Back from a game's page, the main menu closed), the first after a game starts" \
-  || bad "OGUI 0097 is missing or not listed, or Home does not give the focus back to the card that had it"
+  && ok "OGUI 0083: Home gives the focus back to its last card (Back from a game's page, the main menu closed), the first after a game starts" \
+  || bad "OGUI 0083 is missing or not listed, or Home does not give the focus back to the card that had it"
 for f in portrait landscape hero logo; do
   [ -f "$ROOT/rootfs/overlay/usr/share/retroforge/stores/art/playstation-remoteplay/$f.png" ] || bad "PlayStation art: no $f.png in the image"
 done
@@ -655,10 +655,10 @@ done
 # Pause (user, 2026-12-09: "Can we add a pause install button?", and on the game page): a store download
 # stops as Cancel stops it and is remembered (install_pause.gd, downloads-paused.json); Downloads shows it
 # under Paused with Resume (its install or update queued again: the tools resume from disk) and X drops
-# it; the game page's button says Pause while it downloads and Resume once paused (OGUI patch 0095); a
+# it; the game page's button says Pause while it downloads and Resume once paused (OGUI patch 0081); a
 # pause is no failure in Finished or a notification.
 python3 - "$SRC" "$ROOT/packages/opengamepadui" <<'PYPAUSE' \
-  && ok "Pause: Downloads' Pause / Paused / Resume / X (Delete on a paused Steam or GOG install), the libraries' pause_install and discard, the game page's Pause and Resume (0095)" \
+  && ok "Pause: Downloads' Pause / Paused / Resume / X (Delete on a paused Steam or GOG install), the libraries' pause_install and discard, the game page's Pause and Resume (0081)" \
   || bad "a download cannot be paused, resumed, or dropped from Paused, or the game page has no Pause"
 import os, sys
 src, pkg = sys.argv[1], sys.argv[2]
@@ -698,7 +698,7 @@ assert '"x": "Delete" if deletable else ""' in page and '_discard.bind(p["librar
 disc = page[page.index("func _discard("):page.index("func _unpause(")]
 assert "await InstallPause.ask_and_discard(" in disc  # the asking and deleting, shared with the game page's bin
 ask = pause[pause.index("static func ask_and_discard("):]
-assert 'dialog.open(focus, "Delete what was downloaded of %s?" % game, "Delete", "Keep", false)  # B: Keep (OGUI 0113)' in ask
+assert 'dialog.open(focus, "Delete what was downloaded of %s?" % game, "Delete", "Keep", false)  # B: Keep (OGUI 0098)' in ask
 assert "var done: bool = await library.discard(id, game)" in ask and "remove(library.library_id, id)" in ask
 assert ask.index("await dialog.choice_selected") < ask.index("await library.discard(id, game)")
 assert '_hint.set("text", x if x != "" else HINTS[emulator_id])' in page and 'node.set_meta("x", r.get("x", ""))' in page
@@ -711,8 +711,8 @@ for lib in (steam, gog):
     assert "var was := InstallPause.percent_of(library_id, item.provider_app_id)" in lib
     assert 'if was > 0 and verb != "uninstall":' in lib and "install_progressed.emit(item, was / 100.0)" in lib
 assert "static func percent_of(library: String, id: String) -> int:" in pause
-patch = open(os.path.join(pkg, "patches", "0095-game-page-pause-on-the-button-while-a-store-download-runs.patch")).read()
-assert "0095-game-page-pause-on-the-button-while-a-store-download-runs.patch" in open(os.path.join(pkg, "source.pin")).read()
+patch = open(os.path.join(pkg, "patches", "0081-game-page-pause-on-the-button-while-a-store-download-runs.patch")).read()
+assert "0081-game-page-pause-on-the-button-while-a-store-download-runs.patch" in open(os.path.join(pkg, "source.pin")).read()
 assert '+		launch_button.text = tr("Pause") if _can_pause() else tr("Installing")' in patch
 assert '+		launch_button.text = tr("Resume") if _is_paused() else tr("Install")' in patch
 assert "+	launch_button.disabled = not _can_pause()" in patch and "+			_pausing_library().pause_install(launch_item)" in patch
@@ -724,7 +724,7 @@ PYPAUSE
 # bin/uninstall/remove icon next to the settings icon that will cancel the download and remove the files",
 # "a Cancel button in the Downloading menu next to resume that does the same"): asked first, as X's Delete.
 python3 - "$SRC" "$ROOT/packages/opengamepadui" <<'PYDISCARD' \
-  && ok "Delete a paused download: the game page's bin (0098) and Cancel beside Resume, asked first as X's Delete" \
+  && ok "Delete a paused download: the game page's bin (0084) and Cancel beside Resume, asked first as X's Delete" \
   || bad "a paused download cannot be deleted from the game page's bin or a Cancel beside Resume"
 import os, sys
 src, pkg = sys.argv[1], sys.argv[2]
@@ -740,7 +740,7 @@ disc = page[page.index("func _discard("):page.index("func _unpause(")]
 assert "InstallPause.ask_and_discard(" in disc and "dialog" not in disc and "lib.discard(" not in disc
 for f in ("library_steam.gd", "library_store.gd"):
     assert "await InstallPause.ask_and_discard(self, item.provider_app_id, item.name, focus)" in open(src + "/" + f).read(), f
-name = "0098-game-page-the-bin-deletes-a-paused-download.patch"
+name = "0084-game-page-the-bin-deletes-a-paused-download.patch"
 assert name in open(os.path.join(pkg, "source.pin")).read()
 patch = open(os.path.join(pkg, "patches", name)).read()
 assert "+\t\tdelete_container.visible = _can_delete_paused()" in patch
@@ -949,7 +949,7 @@ ok = (get.index("if signed_in:") < get.index('_run_helper(store_tool, ["steam", 
 sys.exit(0 if ok else 1)
 PY2
 # Signed out of steamcli, the Steam tab has one "Sign in to Steam" card (user, 2026-12-10): never
-# installed, tagged "cloud" (OGUI 0085: off Installed and All Games), first on the tab; pressing it (or
+# installed, tagged "cloud" (OGUI 0071: off Installed and All Games), first on the tab; pressing it (or
 # its Install) opens Settings > Stores, where the Steam sign-in is. Signing in reloads the library and
 # the card goes (_drop_stale). Its id is no app id, so nothing installs, updates or uninstalls it.
 python3 - "$SRC/library_steam.gd" "$SRC/plugin.gd" "$SRC/steam_settings.gd" <<'PY2' \
@@ -1258,11 +1258,11 @@ PY5
 # Game settings > Controller (controller_page.gd; user decision 2026-12-20: one place for a game's
 # pad, gyro and button remapping): a Steam or store game's pad from InputPlumber's full list, saved as
 # OGUI's per-game gamepad type in the section of the launch item that runs it, which LaunchManager
-# applies when the game has the screen (OGUI patch 0099); Default erases it, and OGUI patch 0101 gives
-# such a game the Xbox 360 pad. Never a ROM's. The Gamepad buttons open the section (OGUI patch 0103),
+# applies when the game has the screen (OGUI patch 0085); Default erases it, and OGUI patch 0087 gives
+# such a game the Xbox 360 pad. Never a ROM's. The Gamepad buttons open the section (OGUI patch 0089),
 # and its Button remapping opens OGUI's gamepad page, Back returning to it. The RetroForge section has
 # none of it. The plugin clears the Xbox types OGUI saved before 2026-12-17 once, as it starts.
-python3 - "$SRC/controller_page.gd" "$SRC/plugin.gd" "$ROOT/packages/opengamepadui/source.pin" "$ROOT/packages/opengamepadui/patches/0101-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch" "$SRC/pad_types.gd" "$SRC/game_settings_page.gd" "$ROOT/packages/opengamepadui/patches/0103-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch" <<'PYCTL' \
+python3 - "$SRC/controller_page.gd" "$SRC/plugin.gd" "$ROOT/packages/opengamepadui/source.pin" "$ROOT/packages/opengamepadui/patches/0087-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch" "$SRC/pad_types.gd" "$SRC/game_settings_page.gd" "$ROOT/packages/opengamepadui/patches/0089-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch" <<'PYCTL' \
   && ok "Game settings > Controller: the pad (full list, Default Xbox 360) for Steam and store games, gyro, Button remapping; the Gamepad buttons open it" \
   || bad "controller_page.gd lacks a row, is not OGUI's per-game gamepad type, a ROM gets a pad, the Gamepad buttons do not open it, or the RetroForge section still has it"
 import re, sys
@@ -1298,18 +1298,18 @@ assert ready.index("_migrate_pad_types()") < ready.index("add_library(roms)")
 migrate = plugin[plugin.index("func _migrate_pad_types("):plugin.index("func unload(")]
 assert "PadTypes.migrate(config)" in migrate and "_ogui_settings.save()" in migrate
 assert "PadTypes.migrated(config)" in migrate, "the plugin skips migrate() only once both steps ran"
-# OGUI 0103: the game page's, the running game card's and the quick bar's Gamepad buttons ask for it
+# OGUI 0089: the game page's, the running game card's and the quick bar's Gamepad buttons ask for it
 added = "\n".join(l[1:] for l in p0103.splitlines() if l.startswith("+") and not l.startswith("+++"))
 assert added.count('set_meta("section", "controller")') + added.count('set_meta(\\"section\\", \\"controller\\")') == 3, added
 assert "gamepad_type_dropdown.visible = false" in added
-# PC games are the same libraries everywhere: OGUI 0101's, pad_types.gd's, the page's
+# PC games are the same libraries everywhere: OGUI 0087's, pad_types.gd's, the page's
 def libraries(text, name):
     return re.findall(r'"([^"]+)"', re.search(r'const %s := \[([^\]]*)\]' % name, text).group(1))
-assert libraries(p0101, "PC_GAME_LIBRARIES") == libraries(pad_types, "PC_GAME_LIBRARIES"), "0101 and pad_types.gd name other PC libraries"
+assert libraries(p0101, "PC_GAME_LIBRARIES") == libraries(pad_types, "PC_GAME_LIBRARIES"), "0087 and pad_types.gd name other PC libraries"
 assert [re.search(r'const STEAM_LIBRARY_ID := "([^"]+)"', s).group(1)] + libraries(s, "STORE_LIBRARY_IDS") == libraries(pad_types, "PC_GAME_LIBRARIES"), "the page's libraries are not the PC ones"
-for patch in ["0099-launch-manager-a-games-own-gamepad-type-and-the-gamepads-own-for-the-rest.patch",
-              "0101-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch",
-              "0103-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch"]:
+for patch in ["0085-launch-manager-a-games-own-gamepad-type-and-the-gamepads-own-for-the-rest.patch",
+              "0087-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch",
+              "0089-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch"]:
     assert patch in pin, patch
 PYCTL
 
@@ -1327,7 +1327,7 @@ want=(); for f in "$SRC"/*; do want+=("plugins/retroforge/$(basename "$f")"); do
   && ok "rebuilding gives the same bytes (store sha256 stays valid)" || bad "the zip changes between builds"
 
 CASE="image"
-# The assembler puts the zip where OGUI patch 0133 mounts system plugins from.
+# The assembler puts the zip where OGUI patch 0118 mounts system plugins from.
 mkdir -p "$T/stage" "$T/out/plugins"
 cp "$T/retroforge.zip" "$T/out/plugins/retroforge.zip"
 (stage="$T/stage"; ROOT="$ROOT"; OUT="$T/out"; . "$ROOT/rootfs/lib-assemble-plugin.sh") >/dev/null \
@@ -1336,8 +1336,8 @@ staged="$T/stage/usr/share/retroforge/opengamepadui/plugins/retroforge.zip"
 cmp -s "$T/retroforge.zip" "$staged" && [ "$(stat -c %a "$staged")" = 644 ] \
   && ok "the image holds the zip at plugins/retroforge.zip, byte for byte, mode 644" || bad "staged zip differs or missing"
 grep -q 'SYSTEM_PLUGINS_DIR = "/usr/share/retroforge/opengamepadui/plugins"' \
-  "$ROOT/packages/opengamepadui/patches/0133-plugin-loader-system-plugins-mount-in-place-from-the-image.patch" \
-  && ok "OGUI 0133 mounts plugins from the folder the image puts it in" || bad "0133's SYSTEM_PLUGINS_DIR is not the staged folder"
+  "$ROOT/packages/opengamepadui/patches/0118-plugin-loader-system-plugins-mount-in-place-from-the-image.patch" \
+  && ok "OGUI 0118 mounts plugins from the folder the image puts it in" || bad "0118's SYSTEM_PLUGINS_DIR is not the staged folder"
 
 # install_pause.gd on a stock Godot: the list survives a reload from its file, one entry per game, newest
 # first, and remove says whether it was there.
@@ -1399,7 +1399,7 @@ fi
 # 360 pad a PC game has while it runs (045e:028e) and an old image's Elite (045e:0b00); never a Play
 # Together guest's Series pad (045e:0b13) or a plain DualSense (054c:0ce6), as Godot's get_joy_info
 # reports them (decimal strings). And Game settings > Controller: OGUI's per-game gamepad type, in the
-# section of the game's launch item; Default (Xbox 360, OGUI 0101) erases it, the rest are every
+# section of the game's launch item; Default (Xbox 360, OGUI 0087) erases it, the rest are every
 # InputPlumber pad (DualSense the plain one, the Edge apart); a type the list does not have stays offered; the Xbox types saved before
 # 2026-12-17 and the DualSense Edges saved before 2026-12-20 (OGUI wrote the pad's type beside every
 # profile it saved, the default of the day) go once each, a type set later stays. And which running
@@ -1495,11 +1495,11 @@ fi
 # gyro for a Steam or store game on a pad with a gyro, kept in the game's section under the keys OGUI
 # patch 0102 turns into the profile's `gyro` block (InputPlumber patch 0007 aims). Off by default; Gyro
 # on offers the pad's own back buttons, held, held to turn it off, or pressed to toggle it. A tilt
-# output (user decision 2026-12-20) is one OGUI 0102 sends as InputPlumber's position mode.
+# output (user decision 2026-12-20) is one OGUI 0088 sends as InputPlumber's position mode.
 CASE="gyro aiming"
-python3 - "$SRC/controller_page.gd" "$SRC/gyro_aim.gd" "$ROOT/packages/opengamepadui/patches/0102-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch" "$ROOT/packages/opengamepadui/source.pin" "$ROOT/packages/inputplumber/source.pin" "$ROOT/packages/inputplumber/patches/0007-feat-Gyro-a-device-profile-can-aim-with-the-gyro-as-a-stick-or-the-mouse.patch" <<'PYGYRO' \
-  && ok "Game settings > Controller: Gyro rows for a Steam or store game with a gyro, saved under OGUI 0102's keys, tilt as position mode" \
-  || bad "the Gyro rows are missing, are not the Controller section's, their keys or outputs are not OGUI 0102's, or InputPlumber has no position mode"
+python3 - "$SRC/controller_page.gd" "$SRC/gyro_aim.gd" "$ROOT/packages/opengamepadui/patches/0088-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch" "$ROOT/packages/opengamepadui/source.pin" "$ROOT/packages/inputplumber/source.pin" "$ROOT/packages/inputplumber/patches/0007-feat-Gyro-a-device-profile-can-aim-with-the-gyro-as-a-stick-or-the-mouse.patch" <<'PYGYRO' \
+  && ok "Game settings > Controller: Gyro rows for a Steam or store game with a gyro, saved under OGUI 0088's keys, tilt as position mode" \
+  || bad "the Gyro rows are missing, are not the Controller section's, their keys or outputs are not OGUI 0088's, or InputPlumber has no position mode"
 import re, sys
 page, gyro, p0102, ogui_pin, ip_pin, p0007 = (open(p).read() for p in sys.argv[1:7])
 assert 'const GyroAim := preload("gyro_aim.gd")' in page
@@ -1516,7 +1516,7 @@ assert "GyroAim.activation_items(_back_buttons, GyroAim.is_tilt(output))" in det
 chosen = page[page.index("func _on_gyro_selected("):page.index("func _on_remap(")]
 assert chosen.count("GyroAim.save_recentre(_ogui_settings, _section, _back_buttons)") == 2
 assert "GyroAim.carried_sensitivity(" in chosen
-# The plugin's keys and outputs are OGUI 0102's (gyro_settings.gd, as the patch adds it)
+# The plugin's keys and outputs are OGUI 0088's (gyro_settings.gd, as the patch adds it)
 added = "\n".join(l[1:] for l in p0102.split("+++ b/core/systems/launcher/gyro_settings.gd", 1)[1].splitlines() if l.startswith("+"))
 for key in ["OUTPUT", "ACTIVATION", "BUTTON", "SENSITIVITY", "INVERT_X", "INVERT_Y", "TILT"]:
     ours = re.search(r'^const %s := "([^"]+)"' % key, gyro, re.M).group(1)
@@ -1527,7 +1527,7 @@ modes = re.findall(r'\["([a-z_]+)", "', gyro[gyro.index("const MODES := "):gyro.
 assert modes == outputs, (modes, outputs)
 assert 'out["mode"] = "position"' in added
 assert '"position"' in p0007 and "mode" in p0007, "InputPlumber 0007 has no position mode"
-assert "0102-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch" in ogui_pin
+assert "0088-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch" in ogui_pin
 assert "0007-feat-Gyro-a-device-profile-can-aim-with-the-gyro-as-a-stick-or-the-mouse.patch" in ip_pin
 PYGYRO
 if [ -z "$GODOT" ]; then
@@ -1568,7 +1568,7 @@ func _init() -> void:
 	GyroAim.save_activation(config, "game.hades", "toggle|RightPaddle1")
 	GyroAim.save_value(config, "game.hades", GyroAim.SENSITIVITY, "1.5")
 	GyroAim.save_value(config, "game.hades", GyroAim.INVERT_Y, true)
-	check("saved under OGUI 0102's keys", [config.get_value("game.hades", "gyro_output"), config.get_value("game.hades", "gyro_activation"),
+	check("saved under OGUI 0088's keys", [config.get_value("game.hades", "gyro_output"), config.get_value("game.hades", "gyro_activation"),
 		config.get_value("game.hades", "gyro_button"), config.get_value("game.hades", "gyro_sensitivity"), config.get_value("game.hades", "gyro_invert_y")],
 		["right_stick", "toggle", "RightPaddle1", "1.5", true])
 	GyroAim.save_activation(config, "game.hades", "")
@@ -1948,7 +1948,7 @@ func test_update_states() -> void:
 ## thirds of the card empty (ACE, 2026-10-17). A card image is the box scaled to cover the card,
 ## its centre cut out (user decision 2026-10-17, over a fitted box on a blurred backdrop); cached
 ## as a small JPEG until the box changes.
-## load_art(): the marks OGUI's loading screen (patch 0055) reads. Lossy art is enlarged less before it
+## load_art(): the marks OGUI's loading screen (patch 0043) reads. Lossy art is enlarged less before it
 ## is blurred; a logo with no transparent pixel is key art, not a logo.
 func test_art_marks(media: String) -> void:
 	var logo := Image.create(8, 4, false, Image.FORMAT_RGBA8)
@@ -4361,7 +4361,7 @@ GD
     fi
 
     # ===============================================================================================
-    # First boot's Finished page (OGUI patch 0088) against the plugin's Settings row: its toggle, "Help
+    # First boot's Finished page (OGUI patch 0074) against the plugin's Settings row: its toggle, "Help
     # improve RetroForge by sending anonymous usage data", is on by default, and Start playing saves it
     # as what the row (and retroforge-insights) read: on as on, off as off. With no answer saved the
     # row is on.
@@ -5538,18 +5538,18 @@ GD
   fi
 fi
 
-# Updates (user, 2026-12-09): an Update button beside Play while one waits (OGUI 0094: the library's
+# Updates (user, 2026-12-09): an Update button beside Play while one waits (OGUI 0080: the library's
 # has_update, InstallManager.update; check_updates as the page opens, store steam check's own limit), and
 # Settings > Stores' Install updates automatically writes what `store steam auto-update` reads.
 python3 - "$SRC/library_steam.gd" "$SRC/store_settings.gd" "$ROOT/packages/opengamepadui" <<'PY8' \
-  && ok "updates: OGUI 0094's Update button, check_updates as a game page opens, the auto-update and Update while playing switches" \
-  || bad "library_steam.gd has no check_updates, or 0094 is missing or not listed, or the auto-update switch does not write update-settings.json"
+  && ok "updates: OGUI 0080's Update button, check_updates as a game page opens, the auto-update and Update while playing switches" \
+  || bad "library_steam.gd has no check_updates, or 0080 is missing or not listed, or the auto-update switch does not write update-settings.json"
 import os, sys
 lib, sets = (open(p).read() for p in sys.argv[1:3])
 pkg = sys.argv[3]
 chk = lib[lib.index("func check_updates("):lib.index("## The games with an update waiting")]
 assert '["steam", "check", "--max-age", "600"]' in chk and "WorkerThreadPool.add_task(" in chk and "if _checking:" in chk
-name = "0094-game-page-an-update-button-beside-play-while-an-update-waits.patch"
+name = "0080-game-page-an-update-button-beside-play-while-an-update-waits.patch"
 patch = open(os.path.join(pkg, "patches", name)).read()
 assert name in open(os.path.join(pkg, "source.pin")).read()
 assert "library.has_update(launch_item)" in patch and "InstallManager.update(req)" in patch and 'library.has_method("check_updates")' in patch

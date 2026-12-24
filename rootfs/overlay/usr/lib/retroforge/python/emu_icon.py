@@ -1,5 +1,5 @@
 # emu_icon — an emulator's own icon, for OpenGamepadUI's loading screen: a game with no art of its
-# own shows the icon of the emulator it runs in (OGUI patch 0055 asks the ROM library, which reads it
+# own shows the icon of the emulator it runs in (OGUI patch 0043 asks the ROM library, which reads it
 # here). Every AppImage carries its app icon at its root as .DirIcon (the AppImage spec): a link, or a
 # chain of links, to a PNG or an SVG inside the image (ARMSX2 2.9: two links to a 512 px PNG; RPCS3:
 # one link to an SVG). Never anything else in the image: ARMSX2's AppBanner.svg is PCSX2's wordmark.

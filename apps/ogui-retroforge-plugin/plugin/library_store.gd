@@ -5,7 +5,7 @@ extends Library
 ## game and runs it through our Proton. Install and Uninstall run the store's tool through `store`,
 ## with its progress on the card (install_progressed). Signed out, the library is empty.
 ## Xbox Cloud Gaming (.claude/plans/xbox-cloud.plan.md) is listed the same way: its games are played
-## from a stream, so each card is "installed", tagged "cloud" (OGUI 0085 keeps it on its own tab) and
+## from a stream, so each card is "installed", tagged "cloud" (OGUI 0071 keeps it on its own tab) and
 ## has no Uninstall; `store xbox launch <id>` becomes the stream's Chromium. A tile is never one card
 ## with another library's game (OGUI joins launch items by name): one whose title another library
 ## lists is named "<title> (Cloud)", in whichever order the libraries load (user, 2026-12-04).
@@ -31,7 +31,7 @@ var notification_manager := load("res://core/global/notification_manager.tres")
 var _installs := {}  # provider_app_id -> Runner
 var _cancelled := {}  # provider_app_id -> true: Main menu > Downloads' Cancel, no failure shown
 ## provider_app_id -> true: its last run was cancelled (or paused), what the game page's toast says
-## instead of "failed" (OGUI patch 0095). Cleared when the game's next run starts.
+## instead of "failed" (OGUI patch 0081). Cleared when the game's next run starts.
 var _was_cancelled := {}
 var _relist_pending := false
 ## Updates (as library_steam.gd's): the store helper's list of the installed games with one waiting.
@@ -352,7 +352,7 @@ func is_paused(item: LibraryLaunchItem) -> bool:
 	return InstallPause.has(library_id, item.provider_app_id)
 
 
-## Whether the game's last install or update was cancelled: the game page's toast (OGUI patch 0095).
+## Whether the game's last install or update was cancelled: the game page's toast (OGUI patch 0081).
 func was_cancelled(item: LibraryLaunchItem) -> bool:
 	return _was_cancelled.has(item.provider_app_id)
 
@@ -441,7 +441,7 @@ static func fetch_art(cache_dir: String, launch: LibraryLaunchItem, kind: int) -
 	return ""
 
 
-## The game page's bin on a paused install (OGUI 0098): as Downloads' Delete (InstallPause.ask_and_discard),
+## The game page's bin on a paused install (OGUI 0084): as Downloads' Delete (InstallPause.ask_and_discard),
 ## then the library read again.
 func discard_paused(item: LibraryLaunchItem, focus: Control) -> bool:
 	var done: bool = await InstallPause.ask_and_discard(self, item.provider_app_id, item.name, focus)

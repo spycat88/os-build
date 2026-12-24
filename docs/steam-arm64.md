@@ -179,7 +179,7 @@ instead, so signing into Steam Client is enough (`apps/ogui-retroforge-plugin`: 
   family) is listed too. Before the client has signed in once, only the installed games are listed.
 - **Launch**: `steam -gamepadui -steamos3 -steampal -steamdeck -silent steam://rungameid/<appid>`,
   as the Steam plugin starts them. OGUI takes the Steam app id from that argument, so gamescope
-  focuses the game's window and OGUI's Steam handling (and patch 0017) applies.
+  focuses the game's window and OGUI's Steam handling (and its old patch 0017, dropped 2026-12-10) applies.
   `/usr/bin/steam` may then start a game Steam has started here before without the client
   ("Starting games without Steam", below).
 - **Install and Uninstall** (OGUI's own buttons on a game). Signed in to steamcli (Settings >
@@ -266,7 +266,7 @@ and ran that command with `/bin/sh -c`. The helper runs it the same way, so thes
 - the compat tool and the runtime it needs.
 
 Steam's own `steam-launch-wrapper` and `reaper` stay too, so gamescope gives the game's windows its
-app id and OGUI's Steam handling (patch 0017) works as with the client.
+app id and OGUI's Steam handling (its old patch 0017, dropped 2026-12-10) works as with the client.
 
 - **Where it is kept.** A game's newest such line is its last one in `console_log.previous.txt`,
   then `console_log.txt`: chosen by place in the log, not by its stamp, which a handheld's unset

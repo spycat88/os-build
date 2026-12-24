@@ -3,7 +3,7 @@ extends RefCounted
 ## face button goes back and the right one confirms, as on a Switch. The swap applies everywhere
 ## the pad goes, the OGUI menus and games alike.
 ##
-## OpenGamepadUI (patch 0024) loads a profile into InputPlumber itself: ogui_focus.json while it
+## OpenGamepadUI (patch 0017) loads a profile into InputPlumber itself: ogui_focus.json while it
 ## has focus (every input -> its DBus UI action), and in game the game's profile: OGUI's per-game
 ## or global one (a "<profile>_<target>[_guide].json" copy), or the YAML one the launcher declared
 ## (emulator.json "gamepad_profile", read-only under /usr/share). The swap is composed onto
@@ -23,7 +23,7 @@ extends RefCounted
 ## load its own profile again.
 ##
 ## Every profile OGUI loads itself (the menus' on each focus change, a game's) goes through
-## OGUI's profile_filter (patch 0024), which hands it the swapped copy instead: the plain one is
+## OGUI's profile_filter (patch 0017), which hands it the swapped copy instead: the plain one is
 ## never live. Before, the menus over a game ran unswapped until the next check, so B opened the
 ## game card in the left menu and A closed it. Profiles loaded some other way are caught by the
 ## checks: shortly after each launch, switch and stop, after Settings > Gamepad closes, and every
@@ -104,7 +104,7 @@ func setup(scene_tree: SceneTree) -> RefCounted:
 	if "profile_filter" in launch_manager:
 		launch_manager.set("profile_filter", _filter_profile)
 	else:
-		logger.warn("OGUI has no profile_filter (patch 0024): its profiles are swapped by the checks only")
+		logger.warn("OGUI has no profile_filter (patch 0017): its profiles are swapped by the checks only")
 	_sync_icons()
 	_recheck()
 	return self
@@ -451,7 +451,7 @@ static func _fill_in(button: String) -> Dictionary:
 
 
 ## JSON.parse_string reads every number as a float, and InputPlumber refuses a profile whose
-## integer fields (`version`) come back as 1.0 (see OGUI patch 0024).
+## integer fields (`version`) come back as 1.0 (see OGUI patch 0017).
 static func _whole_numbers_as_ints(value: Variant) -> Variant:
 	if value is float and is_finite(value) and value == floorf(value):
 		return int(value)

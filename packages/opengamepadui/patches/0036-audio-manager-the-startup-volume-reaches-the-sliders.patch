@@ -18,7 +18,7 @@ level to 6%.
 The startup volume is now read again once a second (up to 30 s) until
 there is a default sink, and announced with a new volume_read signal.
 The menus show it without setting it back (which would also clear a
-mute, 0031), and it does not show the volume indicator. A level set
+mute, 0023), and it does not show the volume indicator. A level set
 from the shell meanwhile wins over the one read, and a relative change
 stays within 0 and the limit.
 

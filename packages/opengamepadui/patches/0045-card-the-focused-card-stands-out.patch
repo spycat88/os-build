@@ -5,7 +5,7 @@ Subject: [PATCH] feat(GameCard): the other cards dim while one has the focus
 
 The focused game card was hard to find: it rose 40 px and grew 2%, and
 the shine and god rays that also marked it are off unless Animated
-Effects is on (patch 0008: their shaders redraw the interface every
+Effects is on (patch 0005: their shaders redraw the interface every
 frame). Now every other card's art is at 60% brightness while a card has
 the focus, with nothing animated. Only the card that had the focus and
 the one that has it change when the focus moves between cards; all of

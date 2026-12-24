@@ -16,11 +16,11 @@ sliders showed 55, 60 and so on, and the level OpenGamepadUI kept
 drifted from the speaker's (0.92 against 0.97). A level set elsewhere
 went unnoticed: with the speaker set to 0.30, one press put it at 0.97.
 Upstream has the same echo (its Audio slider already steps by 5),
-without 0031's unmutes.
+without 0023's unmutes.
 
 A press now reads the level the system has, moves to the next multiple
 of 5 in its direction (52 to 55 up, to 50 down: volume_step.gd) and
-writes that once: three processes (the read, the write, 0031's unmute).
+writes that once: three processes (the read, the write, 0023's unmute).
 Presses that come while one is written follow it in order. A slider
 shown a level set elsewhere no longer writes it back; moving a slider
 writes once, as before. On the same device after: 0.52, 0.55, 0.60, 0.65

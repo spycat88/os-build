@@ -7,38 +7,38 @@
 # gets wrong shows only on a device with the right library. A new file a patch adds needs no OGUI
 # types to test, so it is taken out of the COMMITTED patch and run here:
 #
-#   - 0032 CardArtWindow: a card's art loads within a screen of the visible part and goes past three
+#   - 0024 CardArtWindow: a card's art loads within a screen of the visible part and goes past three
 #     screens or after the container has been hidden a while. Loading too little shows empty cards;
 #     dropping too little keeps a whole library's art in GPU memory (872 MiB, 1,000 games, Air X).
-#   - 0053 OguiIdCache: check_running() learns each process's OGUI_ID without reading every
+#   - 0041 OguiIdCache: check_running() learns each process's OGUI_ID without reading every
 #     environment every second. Reading too little misses a game's processes (OGUI loses the game);
 #     reading too much is the 24-40 ms of main thread a second it replaces (Air X).
-#   - 0054 InputPlumberRunning: InputManager knows whether InputPlumber runs without a DBus round
+#   - 0042 InputPlumberRunning: InputManager knows whether InputPlumber runs without a DBus round
 #     trip per input event. Asking too often is ~200 round trips a second during a game (Air X);
 #     too seldom, or missing started / stopped, and OGUI handles a pad's input twice or not at all.
-#   - 0060 SteamGameFocus: which window of a game a running Steam client started may have the focus.
+#   - 0047 SteamGameFocus: which window of a game a running Steam client started may have the focus.
 #     Steam's hidden desktop window given the focus hid the game, which ran behind it (Air X); keeping
 #     Steam's windows from it before the game has a window would hide Steam's launch dialogs instead.
-#   - 0055 LoadingArt: what the game loading screen shows, in what order and how large. The game's
+#   - 0043 LoadingArt: what the game loading screen shows, in what order and how large. The game's
 #     banner (with its logo or name), else its logo, else the icon of what runs it, else OGUI's own
 #     screen; each shown as soon as it is found and never going back. Art blown up past what it can
 #     take looked broken on the 1080p panels (a 640 px wheel stretched to 1150 px, a 320 px PS1
 #     screenshot to 1920); RPCS3's icon is an SVG sized in pt, which read as its 4096 viewBox drew it
 #     16 times too small.
-#   - 0061 VolumeStep: what one press of a volume key does to the level. Off the 5 grid it must land
+#   - 0048 VolumeStep: what one press of a volume key does to the level. Off the 5 grid it must land
 #     on it, in the key's direction; a press wrote nine racing levels before, and the speaker moved by
 #     0 to 10 (Air X).
-#   - 0062 DeclaredProfile: whose game a launcher's declared gamepad profile is for. Given to any
+#   - 0049 DeclaredProfile: whose game a launcher's declared gamepad profile is for. Given to any
 #     focused app, a game started beside an emulator got the emulator's hotkeys (Air X); given to
 #     none, an emulator loses them.
-#   - 0064 FocusOffers: which windows gamescope has newly made focusable, by OGUI's own record. Told
+#   - 0051 FocusOffers: which windows gamescope has newly made focusable, by OGUI's own record. Told
 #     by the signal's "from" list, half of a game's launches beside another game left it hidden behind
 #     it for good (Air X); a record that never forgets would miss the next launch, whose windows get
 #     the same ids.
-#   - 0065 GameBeside: which game L1 or R1 shows next on a game's page. Stepping onto Home's Library
+#   - 0052 GameBeside: which game L1 or R1 shows next on a game's page. Stepping onto Home's Library
 #     card, or a card a search has hidden, would open the page on no game; stepping past the ends of
 #     a row or grid must do nothing.
-#   - 0066 ShownDisks: which disks and partitions the Disks settings menu shows, from the mount table
+#   - 0053 ShownDisks: which disks and partitions the Disks settings menu shows, from the mount table
 #     and sysfs. /home's partition alone on its disk, and an internal install's mounted SD card; any
 #     more is the vendor's ~85 internal partitions it listed before (Air X), any less hides the disk
 #     RetroForge keeps its data on.
@@ -49,31 +49,31 @@
 #     partitions mounted and no disk come or gone, it keeps its cards and reads only their free space
 #     again, df in the background: rebuilt at each show, they stalled the settings list as the focus
 #     passed Disks (Air X). Kept too long, a swapped or formatted SD card would show the old card's.
-#   - 0099 GamepadTarget: which gamepad a composite device presents while a game has the focus. A game's
+#   - 0085 GamepadTarget: which gamepad a composite device presents while a game has the focus. A game's
 #     own type (Game settings > Controller: DualSense) when it has one, else the device's own, as
 #     OpenGamepadUI first saw it. Read only beside a profile of the game's own, the Controller row did
 #     nothing; kept from the game before, one game on Xbox 360 left every game after it there.
-#   - 0101 GamepadTarget.default_for: a Steam, GOG or Epic game without a type of its own gets the Xbox
+#   - 0087 GamepadTarget.default_for: a Steam, GOG or Epic game without a type of its own gets the Xbox
 #     360 pad (the DualSense Edge gave XInput-only and Rewired games no input); other apps none. When
 #     a game stops with the menus in front every device goes back to its own type, and OGUI's Gamepad
 #     Settings saves a game's type only when one is picked (patch lines only: they need OGUI's types).
-#   - 0102 GyroSettings.block: a game's gyro_* settings as the InputPlumber profile's `gyro` block
+#   - 0088 GyroSettings.block: a game's gyro_* settings as the InputPlumber profile's `gyro` block
 #     (InputPlumber patch 0007), which LaunchManager adds to the profile it loads (*_gyro.json).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PATCHES="$ROOT/packages/opengamepadui/patches"
-P0032="$PATCHES/0032-card-art-only-near-the-screen.patch"
-P0055="$PATCHES/0055-game-loading-stays-until-the-game-has-focus-with-its-art.patch"
-P0053="$PATCHES/0053-launch-manager-reads-a-process-environment-only-while-it-is-new.patch"
-P0054="$PATCHES/0054-input-manager-does-not-ask-dbus-whether-inputplumber-runs-on-every-event.patch"
-P0060="$PATCHES/0060-launch-manager-a-steam-window-never-takes-the-focus-from-the-game.patch"
-P0061="$PATCHES/0061-audio-a-volume-key-press-is-written-once-on-the-5-grid.patch"
-P0062="$PATCHES/0062-launch-manager-a-declared-profile-is-its-launchers-apps-a-missing-one-is-passed-over.patch"
-P0064="$PATCHES/0064-launch-manager-a-newly-focusable-window-is-told-by-our-own-record.patch"
-P0065="$PATCHES/0065-game-page-l1-and-r1-show-the-game-before-or-after.patch"
-P0066="$PATCHES/0066-disks-menu-shows-home-and-the-sd-card-only.patch"
-P0099="$PATCHES/0099-launch-manager-a-games-own-gamepad-type-and-the-gamepads-own-for-the-rest.patch"
+P0032="$PATCHES/0024-card-art-only-near-the-screen.patch"
+P0055="$PATCHES/0043-game-loading-stays-until-the-game-has-focus-with-its-art.patch"
+P0053="$PATCHES/0041-launch-manager-reads-a-process-environment-only-while-it-is-new.patch"
+P0054="$PATCHES/0042-input-manager-does-not-ask-dbus-whether-inputplumber-runs-on-every-event.patch"
+P0060="$PATCHES/0047-launch-manager-a-steam-window-never-takes-the-focus-from-the-game.patch"
+P0061="$PATCHES/0048-audio-a-volume-key-press-is-written-once-on-the-5-grid.patch"
+P0062="$PATCHES/0049-launch-manager-a-declared-profile-is-its-launchers-apps-a-missing-one-is-passed-over.patch"
+P0064="$PATCHES/0051-launch-manager-a-newly-focusable-window-is-told-by-our-own-record.patch"
+P0065="$PATCHES/0052-game-page-l1-and-r1-show-the-game-before-or-after.patch"
+P0066="$PATCHES/0053-disks-menu-shows-home-and-the-sd-card-only.patch"
+P0099="$PATCHES/0085-launch-manager-a-games-own-gamepad-type-and-the-gamepads-own-for-the-rest.patch"
 
 PASS=0; FAIL=0; CASE=""
 ok()  { PASS=$((PASS+1)); printf '  ok   %s -- %s\n' "$CASE" "$1"; }
@@ -88,7 +88,7 @@ added_file() {
   awk -v path="+++ b/$2" '$0 == path { f = 1; next } f && /^@@/ { next } f && /^\+/ { print substr($0, 2); next } f { exit }' "$1"
 }
 
-CASE="card art window (0032)"
+CASE="card art window (0024)"
 GODOT="${RETROFORGE_GODOT:-$(command -v godot || true)}"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
@@ -235,7 +235,7 @@ GD
   fi
 fi
 
-CASE="OGUI_ID cache (0053)"
+CASE="OGUI_ID cache (0041)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -313,7 +313,7 @@ GD
   fi
 fi
 
-CASE="InputPlumber running cache (0054)"
+CASE="InputPlumber running cache (0042)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -402,7 +402,7 @@ GD
   fi
 fi
 
-CASE="Steam game focus (0060)"
+CASE="Steam game focus (0047)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -470,7 +470,7 @@ GD
   fi
 fi
 
-CASE="loading art (0055)"
+CASE="loading art (0043)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -643,7 +643,7 @@ GD
   fi
 fi
 
-CASE="volume key step (0061)"
+CASE="volume key step (0048)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -702,7 +702,7 @@ GD
   fi
 fi
 
-CASE="declared profile owner (0062)"
+CASE="declared profile owner (0049)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -751,7 +751,7 @@ GD
   fi
 fi
 
-CASE="focus offers (0064)"
+CASE="focus offers (0051)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -822,7 +822,7 @@ GD
   fi
 fi
 
-CASE="game beside (0065)"
+CASE="game beside (0052)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -924,7 +924,7 @@ GD
   fi
 fi
 
-CASE="shown disks (0066)"
+CASE="shown disks (0053)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -1098,7 +1098,7 @@ GD
   fi
 fi
 
-CASE="gamepad type per game (0099)"
+CASE="gamepad type per game (0085)"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
 else
@@ -1180,8 +1180,8 @@ GD
   fi
 fi
 
-CASE="PC games get the Xbox 360 pad (0101)"
-P0101="$PATCHES/0101-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch"
+CASE="PC games get the Xbox 360 pad (0087)"
+P0101="$PATCHES/0087-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch"
 if [ ! -f "$P0101" ]; then
   bad "missing $P0101"
 elif [ -z "$GODOT" ]; then
@@ -1190,7 +1190,7 @@ else
   P100="$T/p100"; mkdir -p "$P100/core/systems/launcher"
   added_file "$P0099" core/systems/launcher/gamepad_target.gd > "$P100/core/systems/launcher/gamepad_target.gd"
   (cd "$P100" && git apply --include=core/systems/launcher/gamepad_target.gd "$P0101") \
-    && ok "it applies to 0099's gamepad_target.gd" || bad "it does not apply to 0099's gamepad_target.gd"
+    && ok "it applies to 0085's gamepad_target.gd" || bad "it does not apply to 0085's gamepad_target.gd"
   grep -q '^+			profile_gamepad = GamepadTarget.default_for(app.launch_item._provider_id)$' "$P0101" \
     && ok "a game without a type of its own gets its library's default" || bad "LaunchManager does not ask default_for"
   # The restore runs after the stopped app has left the running list and, with no app left, after
@@ -1241,8 +1241,8 @@ GD
   fi
 fi
 
-CASE="a game's gyro aiming (0102)"
-P0102="$PATCHES/0102-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch"
+CASE="a game's gyro aiming (0088)"
+P0102="$PATCHES/0088-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch"
 if [ ! -f "$P0102" ]; then
   bad "missing $P0102"
 else
@@ -1307,12 +1307,12 @@ GD
   fi
 fi
 
-# 0103: the game page's, the running game card's and the quick bar's Gamepad buttons open the game's
+# 0089: the game page's, the running game card's and the quick bar's Gamepad buttons open the game's
 # Game settings at the plugin's Controller section (2026-12-20, user: one place for a game's pad, gyro
 # and remapping); OGUI's gamepad page stays for remapping without a pad type of its own, opaque over a
 # game, and Back from it keeps Game settings' game and section.
-CASE="the Gamepad buttons open Game settings > Controller (0103)"
-P0103="$PATCHES/0103-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch"
+CASE="the Gamepad buttons open Game settings > Controller (0089)"
+P0103="$PATCHES/0089-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch"
 if [ ! -f "$P0103" ]; then
   bad "missing $P0103"
 else
@@ -1332,28 +1332,28 @@ else
     || bad "a backdrop looks for the game on the menu state machine, which never holds it: the game shows through"
 fi
 
-# 0104: the last game ending with only the main menu, its power menu or the quick bar open closes them
+# 0090: the last game ending with only the main menu, its power menu or the quick bar open closes them
 # (Mac VM, 2026-12-21: Exit in the menu's game card left the menu open with no focus, the game's page
 # behind it focused, and the next A started the game again). Any other popup stays.
-CASE="a game that ends under the main menu closes it (0104)"
-P0104="$PATCHES/0104-card-ui-a-game-that-ends-under-the-main-menu-closes-it.patch"
+CASE="a game that ends under the main menu closes it (0090)"
+P0104="$PATCHES/0090-card-ui-a-game-that-ends-under-the-main-menu-closes-it.patch"
 if [ ! -f "$P0104" ]; then
   bad "missing $P0104"
 else
-  grep -q "^patches: .* 0103-[^ ]* 0104-card-ui-a-game-that-ends-under-the-main-menu-closes-it.patch" "$ROOT/packages/opengamepadui/source.pin" \
-    && ok "it is in the series, after 0103" || bad "it is not in source.pin's series after 0103"
+  grep -q "^patches: .* 0089-[^ ]* 0090-card-ui-a-game-that-ends-under-the-main-menu-closes-it.patch" "$ROOT/packages/opengamepadui/source.pin" \
+    && ok "it is in the series, after 0089" || bad "it is not in source.pin's series after 0089"
   awk '/^@@ .*func _on_game_state_removed/{f=1} f&&/^\+	if not popups.is_empty\(\) and popups.all\(func\(s: State\) -> bool:$/{getline; if ($0 ~ /^\+			return s in \[main_menu_state, power_state, quick_bar_state\]\)?:$/) {getline; if ($0 ~ /^\+		popup_state_machine.clear_states\(\)$/) print "ok"}; exit}' "$P0104" | grep -q ok \
     && ok "when the last game ends, only those menus close" || bad "_on_game_state_removed does not close the main menu, or closes other popups too"
 fi
 
-# 0105: a game page whose game has no logo art shows the game's name in the logo's place (Mac VM,
+# 0091: a game page whose game has no logo art shows the game's name in the logo's place (Mac VM,
 # 2026-12-21: a ROM with nothing scraped got a page that named no game, with L1/R1 stepping games).
-CASE="a game with no logo shows its name (0105)"
-P0105="$PATCHES/0105-game-page-a-game-with-no-logo-shows-its-name.patch"
+CASE="a game with no logo shows its name (0091)"
+P0105="$PATCHES/0091-game-page-a-game-with-no-logo-shows-its-name.patch"
 if [ ! -f "$P0105" ]; then
   bad "missing $P0105"
 else
-  grep -q "^patches: .* 0105-game-page-a-game-with-no-logo-shows-its-name.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0091-game-page-a-game-with-no-logo-shows-its-name.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+	var logo_texture: Texture2D = await BoxArtManager.get_boxart(library_item, BoxArtProvider.LAYOUT.LOGO)$' "$P0105" \
     && grep -q '^-		BoxArtManager.get_boxart_or_placeholder(library_item, BoxArtProvider.LAYOUT.LOGO)$' "$P0105" \
@@ -1364,16 +1364,16 @@ else
     && ok "the name shows only with no logo, and goes while the next game's art loads" || bad "the name and the logo can show together, or an old name stays"
 fi
 
-# 0106: disabled controls are greyed out and passed over (Mac VM, 2026-12-21: Scrape on a build with no
+# 0092: disabled controls are greyed out and passed over (Mac VM, 2026-12-21: Scrape on a build with no
 # ScreenScraper login, Update now while signed out, looked like buttons that work and did nothing on A;
 # user on the Pocket Max, same day: greyed-out rows still took the focus, and the disabled "Scrape new
 # games automatically" switch sat on a box that looked like a tick box).
-CASE="disabled controls are greyed out and passed over (0106)"
-P0106="$PATCHES/0106-disabled-controls-are-greyed-out-and-passed-over.patch"
+CASE="disabled controls are greyed out and passed over (0092)"
+P0106="$PATCHES/0092-disabled-controls-are-greyed-out-and-passed-over.patch"
 if [ ! -f "$P0106" ]; then
   bad "missing $P0106"
 else
-  grep -q "^patches: .* 0106-disabled-controls-are-greyed-out-and-passed-over.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0092-disabled-controls-are-greyed-out-and-passed-over.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+@export var disabled := false:$' "$P0106" && grep -q '^+		modulate.a = DISABLED_ALPHA if v else 1.0$' "$P0106" \
     && grep -q '^+const DISABLED_ALPHA := 0.5$' "$P0106" \
@@ -1483,46 +1483,46 @@ GD
   fi
 fi
 
-# 0041 holds the mappings it loads as Resources (Mac VM, 2026-12-21): typed InputIconMapping, the
+# 0031 holds the mappings it loads as Resources (Mac VM, 2026-12-21): typed InputIconMapping, the
 # keyboard's (an InputIconKeyboardMapping) loaded as null and every prompt went blank on keyboard input.
-CASE="icon mappings are held whatever their class (0041)"
-P0041="$PATCHES/0041-input-icon-manager-loads-each-mapping-once.patch"
+CASE="icon mappings are held whatever their class (0031)"
+P0041="$PATCHES/0031-input-icon-manager-loads-each-mapping-once.patch"
 if [ ! -f "$P0041" ]; then
   bad "missing $P0041"
 else
   grep -q '^+func _load_mapping(path: String) -> Resource:$' "$P0041" && grep -q '^+		var mapping := load(path)$' "$P0041" \
     && grep -q '^+			mapping = _load_mapping("res://assets/keyboard/icon_mappings/keyboard.tres")$' "$P0041" \
     && ok "the keyboard's mapping loads through the same cache" || bad "the cache casts to InputIconMapping and drops the keyboard's mapping"
-  grep -q 'class_name InputIconKeyboardMapping' "$P0041" && bad "0041 changed the keyboard mapping's class" || true
+  grep -q 'class_name InputIconKeyboardMapping' "$P0041" && bad "0031 changed the keyboard mapping's class" || true
   [ "$(grep -c '^+.*_load_mapping(.*) as InputIconMapping$' "$P0041")" -eq 5 ] \
     && ok "the gamepad lookups still get InputIconMappings" || bad "a gamepad lookup returns an untyped mapping"
 fi
 
-# 0107: Help shows the on-screen keyboard's real Guide combo (Guide + North = X; it said Guide + B, the
+# 0093: Help shows the on-screen keyboard's real Guide combo (Guide + North = X; it said Guide + B, the
 # main menu) and every shortcut the keyboard has (Mac VM, 2026-12-21).
-CASE="Help: the keyboard combo and all its shortcuts (0107)"
-P0107="$PATCHES/0107-help-the-keyboard-combo-and-all-the-keyboards-shortcuts.patch"
+CASE="Help: the keyboard combo and all its shortcuts (0093)"
+P0107="$PATCHES/0093-help-the-keyboard-combo-and-all-the-keyboards-shortcuts.patch"
 if [ ! -f "$P0107" ]; then
   bad "missing $P0107"
 else
   grep -q '^+			"fallback": \["joypad/guide", "joypad/x"\],$' "$P0107" && grep -q '^-			"fallback": \["joypad/guide", "joypad/b"\],$' "$P0107" \
     && ok "the keyboard's Guide combo shows Guide + X" || bad "the keyboard's Guide combo still shows Guide + B"
-  grep -q 'const GUIDE_COMBOS := \[\["South", "ui_quick"\], \["North", "ui_osk"\]\]' "$PATCHES/0024-input-focus-profile-instead-of-intercept-mode.patch" \
-    && ok "as the Guide layer has it (0024: Guide + North)" || bad "0024's Guide layer no longer opens the keyboard on North: check 0107's icon"
+  grep -q 'const GUIDE_COMBOS := \[\["South", "ui_quick"\], \["North", "ui_osk"\]\]' "$PATCHES/0017-input-focus-profile-instead-of-intercept-mode.patch" \
+    && ok "as the Guide layer has it (0017: Guide + North)" || bad "0017's Guide layer no longer opens the keyboard on North: check 0093's icon"
   for p in joypad/y joypad/lb joypad/rb joypad/l_stick_click joypad/r_stick_click; do
     grep -q "^+path = \"$p\"$" "$P0107" || { bad "Help lists no keyboard shortcut on $p"; continue; }
     ok "Help lists the keyboard's $p shortcut"
   done
 fi
 
-# 0108: the keyboard's keys with no character are named without String.chr(0), which Godot 4.7 logs as
+# 0094: the keyboard's keys with no character are named without String.chr(0), which Godot 4.7 logs as
 # "Unexpected NUL character" (68 lines at every start, Mac VM 2026-12-21).
-CASE="keys with no character log no Unicode errors (0108)"
-P0108="$PATCHES/0108-osk-keys-with-no-character-log-no-unicode-errors.patch"
+CASE="keys with no character log no Unicode errors (0094)"
+P0108="$PATCHES/0094-osk-keys-with-no-character-log-no-unicode-errors.patch"
 if [ ! -f "$P0108" ]; then
   bad "missing $P0108"
 else
-  grep -q "^patches: .* 0108-osk-keys-with-no-character-log-no-unicode-errors.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0094-osk-keys-with-no-character-log-no-unicode-errors.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   awk '/^\+	if event.unicode == 0:$/{getline; if ($0 ~ /^\+		return event.as_text\(\)$/) {getline; if ($0 ~ /^\+	var display := String.chr\(event.unicode\)$/) print "ok"}}' "$P0108" | grep -q ok \
     && ok "a key's name checks for no character before String.chr" || bad "a key's name still calls String.chr(0)"
@@ -1530,14 +1530,14 @@ else
     && ok "a special key's press makes no String.chr(0)" || bad "a special key's press still calls String.chr(0)"
 fi
 
-# 0109: a tap or click on a bottom bar prompt sends its action, as its button does (user, 2026-12-21:
+# 0095: a tap or click on a bottom bar prompt sends its action, as its button does (user, 2026-12-21:
 # the prompts were labels only, and with no pad at hand the quick bar could not be opened).
-CASE="a tap on a bottom bar prompt does what its button does (0109)"
-P0109="$PATCHES/0109-context-bar-a-tap-on-a-prompt-does-what-its-button-does.patch"
+CASE="a tap on a bottom bar prompt does what its button does (0095)"
+P0109="$PATCHES/0095-context-bar-a-tap-on-a-prompt-does-what-its-button-does.patch"
 if [ ! -f "$P0109" ]; then
   bad "missing $P0109"
 else
-  grep -q "^patches: .* 0109-context-bar-a-tap-on-a-prompt-does-what-its-button-does.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0095-context-bar-a-tap-on-a-prompt-does-what-its-button-does.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+func _gui_input(event: InputEvent) -> void:$' "$P0109" \
     && grep -q '^+	if _prompt_at(click.global_position) != prompt:$' "$P0109" \
@@ -1551,13 +1551,13 @@ else
 fi
 
 # 0110: a raised card's shadow rises with it (user, Pocket Max, 2026-12-21: a pale box under the focused
-# card, the shadow's ring around nothing where the card had rested; 0036 draws no centre).
-CASE="a raised card's shadow rises with it (0110)"
-P0110="$PATCHES/0110-card-the-shadow-rises-with-the-card.patch"
+# card, the shadow's ring around nothing where the card had rested; 0026 draws no centre). Folded into 0026.
+CASE="a raised card's shadow rises with it (0026, was 0110)"
+P0110="$PATCHES/0026-card-art-rounds-its-own-corners-shadows-skip-their-hidden-centre.patch"
 if [ ! -f "$P0110" ]; then
   bad "missing $P0110"
 else
-  grep -q "^patches: .* 0110-card-the-shadow-rises-with-the-card.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0026-card-art-rounds-its-own-corners-shadows-skip-their-hidden-centre.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_offset", orig_shadow_offset + raise_to_position, raise_speed)$' "$P0110" \
     && grep -q '^+		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_offset", orig_shadow_offset, raise_speed)$' "$P0110" \
@@ -1565,13 +1565,13 @@ else
     && ok "raising moves the shadow with the card, lowering puts it back" || bad "the shadow stays where the card rested"
 fi
 
-# 0111: notifications show above the bottom bar, not over the page title (user, 2026-12-21).
-CASE="notifications above the bottom bar (0111)"
-P0111="$PATCHES/0111-notifications-show-above-the-bottom-bar-not-over-the-page-title.patch"
+# 0096: notifications show above the bottom bar, not over the page title (user, 2026-12-21).
+CASE="notifications above the bottom bar (0096)"
+P0111="$PATCHES/0096-notifications-show-above-the-bottom-bar-not-over-the-page-title.patch"
 if [ ! -f "$P0111" ]; then
   bad "missing $P0111"
 else
-  grep -q "^patches: .* 0111-notifications-show-above-the-bottom-bar-not-over-the-page-title.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0096-notifications-show-above-the-bottom-bar-not-over-the-page-title.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+size_flags_vertical = 8$' "$P0111" && grep -q '^+theme_override_constants/margin_bottom = 66$' "$P0111" \
     && ok "the toast sits at the bottom right, clear of the bottom bar" || bad "the toast still sits at the top right"
@@ -1579,26 +1579,26 @@ else
     && ok "its panel hangs up from that corner, on screen" || bad "the toast's panel hangs below the screen's bottom"
 fi
 
-# 0112: Home's row shows the card before the focused one whole (user, 2026-12-21: cut in half at the edge).
-CASE="Home: the card before the focused one shows whole (0112)"
-P0112="$PATCHES/0112-home-the-card-before-the-focused-one-shows-whole.patch"
+# 0097: Home's row shows the card before the focused one whole (user, 2026-12-21: cut in half at the edge).
+CASE="Home: the card before the focused one shows whole (0097)"
+P0112="$PATCHES/0097-home-the-card-before-the-focused-one-shows-whole.patch"
 if [ ! -f "$P0112" ]; then
   bad "missing $P0112"
 else
-  grep -q "^patches: .* 0112-home-the-card-before-the-focused-one-shows-whole.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0097-home-the-card-before-the-focused-one-shows-whole.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+			target = before.position.x - container.get_theme_constant("separation") if before else 0.0$' "$P0112" \
     && grep -q '^-	tween.tween_property(scroll_container, "scroll_horizontal", node.position.x - node.size.x/2, 0.15)$' "$P0112" \
     && ok "the row scrolls to the card before, one gap from the edge, not half a card" || bad "Home still scrolls to half a card before the focused one"
 fi
 
-# 0113: the game page's bin asks before it uninstalls (user, 2026-12-21: it uninstalled at once).
-CASE="game page: the bin asks before it uninstalls (0113)"
-P0113="$PATCHES/0113-game-page-the-bin-asks-before-it-uninstalls.patch"
+# 0098: the game page's bin asks before it uninstalls (user, 2026-12-21: it uninstalled at once).
+CASE="game page: the bin asks before it uninstalls (0098)"
+P0113="$PATCHES/0098-game-page-the-bin-asks-before-it-uninstalls.patch"
 if [ ! -f "$P0113" ]; then
   bad "missing $P0113"
 else
-  grep -q "^patches: .* 0113-game-page-the-bin-asks-before-it-uninstalls.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0098-game-page-the-bin-asks-before-it-uninstalls.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+	if not await _uninstall_confirmed(item):$' "$P0113" \
     && grep -q '^+	dialog.open(delete_button, question, "Uninstall", "Keep", false)$' "$P0113" \
@@ -1612,14 +1612,14 @@ else
     || bad "B on the dialog does not answer Keep"
 fi
 
-# 0114 and 0115: the search bar and the top bar with a keyboard and B (user, 2026-12-21: keyboard on search).
-CASE="search bar: Down and Enter reach the results, B goes back from the top bar (0114, 0115)"
-P0114="$PATCHES/0114-search-bar-down-and-enter-go-to-the-results-b-goes-back.patch"
-P0115="$PATCHES/0115-b-in-the-top-bar-goes-back-as-from-the-page.patch"
+# 0099 and 0100: the search bar and the top bar with a keyboard and B (user, 2026-12-21: keyboard on search).
+CASE="search bar: Down and Enter reach the results, B goes back from the top bar (0099, 0100)"
+P0114="$PATCHES/0099-search-bar-down-and-enter-go-to-the-results-b-goes-back.patch"
+P0115="$PATCHES/0100-b-in-the-top-bar-goes-back-as-from-the-page.patch"
 if [ ! -f "$P0114" ] || [ ! -f "$P0115" ]; then
-  bad "missing 0114 or 0115"
+  bad "missing 0099 or 0100"
 else
-  grep -q "^patches: .* 0114-search-bar-down-and-enter-go-to-the-results-b-goes-back.patch 0115-b-in-the-top-bar-goes-back-as-from-the-page.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0099-search-bar-down-and-enter-go-to-the-results-b-goes-back.patch 0100-b-in-the-top-bar-goes-back-as-from-the-page.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "both are in the series" || bad "they are not in source.pin's series"
   grep -q '^+	if state_machine.current_state() == home_state and event.is_action_pressed("ui_down"):$' "$P0114" \
     && grep -q '^+	if control == global_search and event.is_action_pressed("ui_down"):$' "$P0114" \
@@ -1633,13 +1633,13 @@ else
     && ok "B pressed in the top bar puts focus back on the page, whose Back acts on the release" || bad "B in the top bar does nothing"
 fi
 
-# 0116: a page gets focus back when a menu over it closes (Mac VM, 2026-12-21: a game's page did not).
-CASE="a page gets focus back when a menu over it closes (0116)"
-P0116="$PATCHES/0116-a-page-gets-focus-back-when-a-menu-over-it-closes.patch"
+# 0101: a page gets focus back when a menu over it closes (Mac VM, 2026-12-21: a game's page did not).
+CASE="a page gets focus back when a menu over it closes (0101)"
+P0116="$PATCHES/0101-a-page-gets-focus-back-when-a-menu-over-it-closes.patch"
 if [ ! -f "$P0116" ]; then
   bad "missing $P0116"
 else
-  grep -q "^patches: .* 0116-a-page-gets-focus-back-when-a-menu-over-it-closes.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0101-a-page-gets-focus-back-when-a-menu-over-it-closes.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "it is in the series" || bad "it is not in source.pin's series"
   grep -q '^+		if from == popup_state:$' "$P0116" && grep -q '^+			_refocus_page()$' "$P0116" \
     && grep -q '^+		if state_machine.current_state() == menu_state and popup_state_machine.current_state() == null:$' "$P0116" \
@@ -1649,49 +1649,49 @@ else
     && ok "not when the page took it itself, or the menu opened another page" || bad "it takes focus from a page that has it"
 fi
 
-# 0117-0123: the walk through Settings, the bars and the remaining pages (Mac VM, 2026-12-21).
-CASE="Settings: a page with nothing to select stays on the list (0117)"
-P0117="$PATCHES/0117-settings-a-page-with-nothing-to-select-stays-on-the-list.patch"
-if [ -f "$P0117" ] && grep -q "^patches: .* 0117-settings-a-page-with-nothing-to-select-stays-on-the-list.patch" "$ROOT/packages/opengamepadui/source.pin" \
+# 0102-0123: the walk through Settings, the bars and the remaining pages (Mac VM, 2026-12-21).
+CASE="Settings: a page with nothing to select stays on the list (0102)"
+P0117="$PATCHES/0102-settings-a-page-with-nothing-to-select-stays-on-the-list.patch"
+if [ -f "$P0117" ] && grep -q "^patches: .* 0102-settings-a-page-with-nothing-to-select-stays-on-the-list.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+	settings_state_machine.state_changed.connect(_on_page_changed)$' "$P0117" \
   && grep -q '^+		settings_state_machine.pop_state()$' "$P0117"; then ok "focus goes back to the list"; else bad "a page with nothing to select leaves nothing focused"; fi
-CASE="cards open as tall as their content (0118)"
-P0118="$PATCHES/0118-cards-open-as-tall-as-their-content.patch"
-if [ -f "$P0118" ] && grep -q "^patches: .* 0118-cards-open-as-tall-as-their-content.patch" "$ROOT/packages/opengamepadui/source.pin" \
+CASE="cards open as tall as their content (0103)"
+P0118="$PATCHES/0103-cards-open-as-tall-as-their-content.patch"
+if [ -f "$P0118" ] && grep -q "^patches: .* 0103-cards-open-as-tall-as-their-content.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+		content_size = int(content_container.get_combined_minimum_size().y)$' "$P0118" \
   && grep -q '^+	tween.tween_property(target, "custom_minimum_size", Vector2(0, 0), 0)$' "$P0118" \
   && grep -q '^+	target.custom_minimum_size = Vector2(0, target.size.y)$' "$P0118"; then ok "a card grows to what its content needs, follows it, and closes from the height it has"; else bad "a card grows by the size its content last had"; fi
-CASE="Performance starts on its first row (0119)"
-P0119="$PATCHES/0119-performance-starts-on-its-first-row.patch"
-if [ -f "$P0119" ] && grep -q "^patches: .* 0119-performance-starts-on-its-first-row.patch" "$ROOT/packages/opengamepadui/source.pin" \
+CASE="Performance starts on its first row (0104)"
+P0119="$PATCHES/0104-performance-starts-on-its-first-row.patch"
+if [ -f "$P0119" ] && grep -q "^patches: .* 0104-performance-starts-on-its-first-row.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+		if is_visible_in_tree():$' "$P0119" \
   && grep -q '^+			focus_group.current_focus = mode_toggle$' "$P0119"; then ok "Advanced Mode is marked only while the card shows"; else bad "Performance starts on Advanced Mode"; fi
-CASE="Help: the D-pad moves nothing behind it (0120)"
-P0120="$PATCHES/0120-help-the-d-pad-scrolls-help-and-moves-nothing-behind-it.patch"
-if [ -f "$P0120" ] && grep -q "^patches: .* 0120-help-the-d-pad-scrolls-help-and-moves-nothing-behind-it.patch" "$ROOT/packages/opengamepadui/source.pin" \
+CASE="Help: the D-pad moves nothing behind it (0105)"
+P0120="$PATCHES/0105-help-the-d-pad-scrolls-help-and-moves-nothing-behind-it.patch"
+if [ -f "$P0120" ] && grep -q "^patches: .* 0105-help-the-d-pad-scrolls-help-and-moves-nothing-behind-it.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+	for action in \["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept"\]:$' "$P0120" \
   && grep -q '^+			scroll.scroll_vertical += 80 if action == "ui_down" else -80$' "$P0120"; then ok "Up and Down scroll Help, the rest stops there"; else bad "the D-pad moves the page behind Help"; fi
-CASE="Audio: no output device, none selected (0121)"
-P0121="$PATCHES/0121-audio-no-output-device-selects-none.patch"
-if [ -f "$P0121" ] && grep -q "^patches: .* 0121-audio-no-output-device-selects-none.patch" "$ROOT/packages/opengamepadui/source.pin" \
+CASE="Audio: no output device, none selected (0106)"
+P0121="$PATCHES/0106-audio-no-output-device-selects-none.patch"
+if [ -f "$P0121" ] && grep -q "^patches: .* 0106-audio-no-output-device-selects-none.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+	if output_device.item_count > 0:$' "$P0121"; then ok "an empty list selects nothing"; else bad "an empty list selects its first entry"; fi
-CASE="feature flags: an unset variable is no bad value (0122)"
-P0122="$PATCHES/0122-feature-flags-an-unset-variable-is-not-a-bad-value.patch"
-if [ -f "$P0122" ] && grep -q "^patches: .* 0122-feature-flags-an-unset-variable-is-not-a-bad-value.patch" "$ROOT/packages/opengamepadui/source.pin" \
+CASE="feature flags: an unset variable is no bad value (0107)"
+P0122="$PATCHES/0107-feature-flags-an-unset-variable-is-not-a-bad-value.patch"
+if [ -f "$P0122" ] && grep -q "^patches: .* 0107-feature-flags-an-unset-variable-is-not-a-bad-value.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+		if raw == "":$' "$P0122"; then ok "an unset variable is passed over"; else bad "an unset variable is logged as a bad value"; fi
-CASE="input icons: one warning per unknown controller (0123)"
-P0123="$PATCHES/0123-input-icons-one-warning-per-unknown-controller.patch"
-if [ -f "$P0123" ] && grep -q "^patches: .* 0123-input-icons-one-warning-per-unknown-controller.patch" "$ROOT/packages/opengamepadui/source.pin" \
+CASE="input icons: one warning per unknown controller (0108)"
+P0123="$PATCHES/0108-input-icons-one-warning-per-unknown-controller.patch"
+if [ -f "$P0123" ] && grep -q "^patches: .* 0108-input-icons-one-warning-per-unknown-controller.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+	if not device_name.is_empty() and not device_name in _unmapped_devices:$' "$P0123"; then ok "one warning per controller"; else bad "one warning per icon"; fi
 
-# 0124 and 0125: the library at startup (user, 2026-12-22: 8 s to the last card, 1.9 s with both).
-CASE="library: several cards a frame, each library loaded once (0124, 0125)"
-P0124="$PATCHES/0124-library-several-cards-a-frame.patch"
-P0125="$PATCHES/0125-library-each-library-loads-once-at-startup.patch"
+# 0109 and 0110: the library at startup (user, 2026-12-22: 8 s to the last card, 1.9 s with both).
+CASE="library: several cards a frame, each library loaded once (0109, 0110)"
+P0124="$PATCHES/0109-library-several-cards-a-frame.patch"
+P0125="$PATCHES/0110-library-each-library-loads-once-at-startup.patch"
 if [ ! -f "$P0124" ] || [ ! -f "$P0125" ]; then
-  bad "missing 0124 or 0125"
+  bad "missing 0109 or 0110"
 else
-  grep -q "^patches: .* 0124-library-several-cards-a-frame.patch 0125-library-each-library-loads-once-at-startup.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  grep -q "^patches: .* 0109-library-several-cards-a-frame.patch 0110-library-each-library-loads-once-at-startup.patch" "$ROOT/packages/opengamepadui/source.pin" \
     && ok "both are in the series" || bad "they are not in source.pin's series"
   grep -q '^+	card.set_library_item(item)  # not awaited' "$P0124" \
     && grep -q '^+		if Time.get_ticks_usec() - chunk_started >= CARDS_USEC_PER_FRAME:$' "$P0124" \
@@ -1701,45 +1701,45 @@ else
     && ok "the shell loads only the libraries that have not loaded" || bad "every library loads twice at startup"
 fi
 
-# 0126 and 0127: the quick bar's cards and Settings > Display (user, 2026-12-22, on the Pocket Max).
-CASE="quick bar cards keep the D-pad while they open, and scroll (0126)"
-P0126="$PATCHES/0126-cards-keep-the-d-pad-while-open-and-scroll.patch"
-if [ -f "$P0126" ] && grep -q "^patches: .* 0126-cards-keep-the-d-pad-while-open-and-scroll.patch" "$ROOT/packages/opengamepadui/source.pin" \
+# 0111 and 0112: the quick bar's cards and Settings > Display (user, 2026-12-22, on the Pocket Max).
+CASE="quick bar cards keep the D-pad while they open, and scroll (0111)"
+P0126="$PATCHES/0111-cards-keep-the-d-pad-while-open-and-scroll.patch"
+if [ -f "$P0126" ] && grep -q "^patches: .* 0111-cards-keep-the-d-pad-while-open-and-scroll.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+		var opening := effect_in_progress$' "$P0126" && grep -q '^+	if _takes_dpad(event):$' "$P0126" \
   && grep -q '^+		return event.is_pressed() and action in \["ui_up", "ui_down"\] and _scroll_card(action == "ui_down")$' "$P0126"; then
   ok "a press waits for an opening card's controls; an open card with none scrolls before the focus moves on"
 else bad "Down on an opening card goes to the next one, or a tall card cannot be scrolled"; fi
-CASE="Settings > Display keeps clear of its scroll bar (0127)"
-P0127="$PATCHES/0127-display-settings-keep-clear-of-the-scroll-bar.patch"
+CASE="Settings > Display keeps clear of its scroll bar (0112)"
+P0127="$PATCHES/0112-display-settings-keep-clear-of-the-scroll-bar.patch"
 # Only the plugin files that look the Display page up: Audio's rows still sit in a VBoxContainer of its own.
 DISPLAY_PAGE="$(grep -rlF 'find_child("DisplaySettings"' "$ROOT/apps/ogui-retroforge-plugin/plugin")"
-if [ -f "$P0127" ] && [ -n "$DISPLAY_PAGE" ] && grep -q "^patches: .* 0127-display-settings-keep-clear-of-the-scroll-bar.patch" "$ROOT/packages/opengamepadui/source.pin" \
+if [ -f "$P0127" ] && [ -n "$DISPLAY_PAGE" ] && grep -q "^patches: .* 0112-display-settings-keep-clear-of-the-scroll-bar.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+theme_override_constants/margin_right = 5$' "$P0127" && ! grep -q '^+.*parent="VBoxContainer' "$P0127" \
   && ! grep -qF 'get_node_or_null("VBoxContainer")' $DISPLAY_PAGE; then
   ok "it has the other pages' margin, and the plugin finds its rows there"
 else bad "Display's rows touch the scroll bar, or the plugin looks for them where they were"; fi
 
-# 0128: B on a page of a game's settings (Mac VM, 2026-12-22: it closed the settings).
-CASE="game settings: B on a page goes back to the list (0128)"
-P0128="$PATCHES/0128-game-settings-b-goes-back-to-the-list.patch"
-if [ -f "$P0128" ] && grep -q "^patches: .* 0128-game-settings-b-goes-back-to-the-list.patch" "$ROOT/packages/opengamepadui/source.pin" \
+# 0113: B on a page of a game's settings (Mac VM, 2026-12-22: it closed the settings).
+CASE="game settings: B on a page goes back to the list (0113)"
+P0128="$PATCHES/0113-game-settings-b-goes-back-to-the-list.patch"
+if [ -f "$P0128" ] && grep -q "^patches: .* 0113-game-settings-b-goes-back-to-the-list.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+			buttons_focus_group.focus_stack.clear()$' "$P0128" && grep -q '^+		buttons_focus_group.grab_focus()$' "$P0128"; then
   ok "the list is on the focus stack, alone, as the settings open"
 else bad "a page of a game's settings has no list to go back to"; fi
 
-# 0129: Guide with the on-screen keyboard up over a game (Mac VM, 2026-12-22: the menu opened unseen).
-CASE="Guide from the keyboard over a game shows the menu (0129)"
-P0129="$PATCHES/0129-guide-from-the-keyboard-over-a-game-shows-the-menu.patch"
-if [ -f "$P0129" ] && grep -q "^patches: .* 0129-guide-from-the-keyboard-over-a-game-shows-the-menu.patch" "$ROOT/packages/opengamepadui/source.pin" \
+# 0114: Guide with the on-screen keyboard up over a game (Mac VM, 2026-12-22: the menu opened unseen).
+CASE="Guide from the keyboard over a game shows the menu (0114)"
+P0129="$PATCHES/0114-guide-from-the-keyboard-over-a-game-shows-the-menu.patch"
+if [ -f "$P0129" ] && grep -q "^patches: .* 0114-guide-from-the-keyboard-over-a-game-shows-the-menu.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+			if from == osk_state and to != osk_state and state_machine.has_state(in_game_state):$' "$P0129" \
   && [ "$(grep -c '^+.*_show_over_game()' "$P0129")" = 3 ]; then
   ok "a popup that takes the keyboard's place over a game shows the interface"
 else bad "the main menu opens unseen from the keyboard over a game"; fi
 
-# 0130: a game that ended is noticed at once (Pocket Max, 2026-12-22: the menus came back 3.4 s after Hades' last process).
-CASE="a game that ended is noticed at once (0130)"
-P0130="$PATCHES/0130-launch-manager-a-game-that-ended-is-noticed-at-once.patch"
-if [ -f "$P0130" ] && grep -q "^patches: .* 0130-launch-manager-a-game-that-ended-is-noticed-at-once.patch" "$ROOT/packages/opengamepadui/source.pin" \
+# 0115: a game that ended is noticed at once (Pocket Max, 2026-12-22: the menus came back 3.4 s after Hades' last process).
+CASE="a game that ended is noticed at once (0115)"
+P0130="$PATCHES/0115-launch-manager-a-game-that-ended-is-noticed-at-once.patch"
+if [ -f "$P0130" ] && grep -q "^patches: .* 0115-launch-manager-a-game-that-ended-is-noticed-at-once.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+	ended_timer.wait_time = 0.1$' "$P0130" && grep -q '^+	ended_timer.timeout.connect(launch_manager.check_ended)$' "$P0130" \
   && grep -q '^+	return has_reaper and state != STATE.STOPPED and not is_running()$' "$P0130" \
   && grep -q '^+	self.has_reaper = process_id > 0 and not Reaper.get_reaper_command().is_empty()$' "$P0130" \
@@ -1747,28 +1747,28 @@ if [ -f "$P0130" ] && grep -q "^patches: .* 0130-launch-manager-a-game-that-ende
   ok "its reaper's exit ends it; an app without one keeps the four checks"
 else bad "the menus wait for four checks after a game has ended"; fi
 
-# 0131: audio is mixed at PipeWire's 48 kHz (Pocket Max, 2026-12-22: resampling OGUI's always-playing stream took 2.6% of a core).
-CASE="audio is mixed at 48 kHz (0131)"
-P0131="$PATCHES/0131-audio-mix-at-48-khz.patch"
-if [ -f "$P0131" ] && grep -q "^patches: .* 0131-audio-mix-at-48-khz.patch" "$ROOT/packages/opengamepadui/source.pin" \
+# 0116: audio is mixed at PipeWire's 48 kHz (Pocket Max, 2026-12-22: resampling OGUI's always-playing stream took 2.6% of a core).
+CASE="audio is mixed at 48 kHz (0116)"
+P0131="$PATCHES/0116-audio-mix-at-48-khz.patch"
+if [ -f "$P0131" ] && grep -q "^patches: .* 0116-audio-mix-at-48-khz.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^+\[audio\]$' "$P0131" && grep -q '^+driver/mix_rate=48000$' "$P0131"; then
   ok "project.godot sets the mix rate PipeWire runs at"
 else bad "PipeWire resamples OGUI's stream from 44.1 kHz all the time"; fi
 
-# 0132: input after a dim gave every backlight the first one's level: two screens set apart came back the same.
-CASE="each screen wakes from a dim to its own brightness (0132)"
-P0132="$PATCHES/0132-power-saver-each-screen-wakes-to-its-own-brightness.patch"
-if [ -f "$P0132" ] && grep -q "^patches: .* 0132-power-saver-each-screen-wakes-to-its-own-brightness.patch" "$ROOT/packages/opengamepadui/source.pin" \
+# 0117: input after a dim gave every backlight the first one's level: two screens set apart came back the same.
+CASE="each screen wakes from a dim to its own brightness (0117)"
+P0132="$PATCHES/0117-power-saver-each-screen-wakes-to-its-own-brightness.patch"
+if [ -f "$P0132" ] && grep -q "^patches: .* 0117-power-saver-each-screen-wakes-to-its-own-brightness.patch" "$ROOT/packages/opengamepadui/source.pin" \
   && grep -q '^-				display.set_brightness(percent)$' "$P0132" && grep -q '^+				if percent >= 0.0:$' "$P0132" \
   && grep -q '^+					display.set_brightness(percent, DisplayManager.VALUE.ABSOLUTE, backlight)$' "$P0132"; then
   ok "every backlight gets the level it had, one that could not be read none"
 else bad "a dim leaves both screens at the first one's brightness"; fi
 
-# 0134: apps but no games (a freshly flashed card) left All Games with no card list; reading it crashed OGUI at every start.
-CASE="a library with apps but no games does not crash the refresh (0134)"
-P0134="$PATCHES/0134-library-no-games-does-not-crash-the-refresh.patch"
-if [ -f "$P0134" ] && grep -q "^patches: .* 0134-library-no-games-does-not-crash-the-refresh.patch" "$ROOT/packages/opengamepadui/source.pin" \
-  && grep -q '^+var _library := {0: {}, 1: {}}' "$P0134"; then
+# 0077 (folded from 0134): apps but no games (a freshly flashed card) left All Games with no card list; reading it crashed OGUI at every start.
+CASE="a library with apps but no games does not crash the refresh (0077)"
+P0091="$PATCHES/0077-library-apps-stay-off-all-games.patch"
+if [ -f "$P0091" ] && grep -q "^patches: .* 0077-library-apps-stay-off-all-games.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  && grep -q '^+var _library := {0: {}, 1: {}}' "$P0091"; then
   ok "Installed and All Games have a card list before their first card"
 else bad "the refresh reads a card list All Games does not have, and OGUI restarts forever"; fi
 

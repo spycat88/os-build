@@ -26,12 +26,18 @@ offset 4 px instead of 5 so the ring meets the card's bottom edge where
 the hidden interior used to show (the shadow is inset 4 px). Corners
 match the old mask's within two pixels.
 
+A raised game card moves 40 px up, and with no centre the shadow left
+where the card rested showed its ring around nothing in the strip the
+card uncovered: a pale box under the focused card (user, Pocket Max,
+2026-12-21). RaiseEffect tweens the shadow's offset with the target, so
+it rises and comes back down with it.
 ---
- assets/shaders/rounded_texture.gdshader     | 20 ++++++++++++++++++++
+ assets/shaders/rounded_texture.gdshader     | 20 +++++++++++++++++
  assets/shaders/rounded_texture.gdshader.uid |  1 +
- core/ui/components/card.gd                  | 25 +++++++++++++++++++++++++
- core/ui/components/card.tscn                | 19 +++++++++++++++----
- 4 files changed, 61 insertions(+), 4 deletions(-)
+ core/systems/effects/raise_effect.gd        |  7 ++++++
+ core/ui/components/card.gd                  | 25 +++++++++++++++++++++
+ core/ui/components/card.tscn                | 19 ++++++++++++----
+ 5 files changed, 68 insertions(+), 4 deletions(-)
 
 diff --git a/assets/shaders/rounded_texture.gdshader b/assets/shaders/rounded_texture.gdshader
 new file mode 100644
@@ -66,6 +72,45 @@ index 0000000..2c51115
 +++ b/assets/shaders/rounded_texture.gdshader.uid
 @@ -0,0 +1 @@
 +uid://kpk3su3ll2gj
+diff --git a/core/systems/effects/raise_effect.gd b/core/systems/effects/raise_effect.gd
+index 2f37484..be5d83f 100644
+--- a/core/systems/effects/raise_effect.gd
++++ b/core/systems/effects/raise_effect.gd
+@@ -16,6 +16,7 @@ var tween: Tween
+ var lower_signal: String
+ var orig_shadow_size := 0
+ var orig_shadow_color: Color
++var orig_shadow_offset: Vector2
+ 
+ 
+ func _ready() -> void:
+@@ -23,6 +24,7 @@ func _ready() -> void:
+ 		var panel_style = shadow.get("theme_override_styles/panel")
+ 		orig_shadow_size = panel_style.get("shadow_size")
+ 		orig_shadow_color = panel_style.get("shadow_color")
++		orig_shadow_offset = panel_style.get("shadow_offset")
+ 	notify_property_list_changed()
+ 	# Do nothing if running in the editor
+ 	if Engine.is_editor_hint():
+@@ -51,6 +53,10 @@ func raise() -> void:
+ 	if shadow:
+ 		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_size", shadow_size_on_raised, raise_speed)
+ 		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_color", shadow_color_on_raised, raise_speed)
++		# The shadow rises with the target: left where the target rested, the strip the target uncovers
++		# showed the shadow's ring around nothing (a game card's draws no centre), a box
++		# under the raised card.
++		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_offset", orig_shadow_offset + raise_to_position, raise_speed)
+ 
+ 
+ func lower() -> void:
+@@ -65,6 +71,7 @@ func lower() -> void:
+ 	if shadow:
+ 		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_size", orig_shadow_size, raise_speed)
+ 		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_color", orig_shadow_color, raise_speed)
++		tween.parallel().tween_property(shadow, "theme_override_styles/panel:shadow_offset", orig_shadow_offset, raise_speed)
+ 
+ 
+ # Customize editor properties that we expose. Here we dynamically look up
 diff --git a/core/ui/components/card.gd b/core/ui/components/card.gd
 index d88887a..b69928d 100644
 --- a/core/ui/components/card.gd

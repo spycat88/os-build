@@ -11,7 +11,7 @@ sent before the player has seen that page, and unless it is on, the service neve
 | Client | `rootfs/overlay/usr/bin/retroforge-insights` (Python 3, stdlib only) |
 | Units | `rootfs/overlay/usr/lib/systemd/system/retroforge-insights.service`, started by `retroforge-insights.timer` two minutes after boot (preset + `timers.target.wants` link) |
 | Switch trigger | `retroforge-insights.path`: starts the service when the switch is written, so turning it on reports in the same boot |
-| First-boot toggle | `packages/opengamepadui/patches/0088-first-boot-the-finished-page-asks-to-send-anonymous-usage-data.patch`: on the Finished page, above Start playing |
+| First-boot toggle | `packages/opengamepadui/patches/0074-first-boot-the-finished-page-asks-to-send-anonymous-usage-data.patch`: on the Finished page, above Start playing |
 | Settings toggle | `apps/ogui-retroforge-plugin/plugin/insights_setting.gd`: the last row of Settings > Developer |
 | Server, schema, deploy notes | `insights-server/` (PHP + SQLite, with a stats page; not part of the image) |
 | Tests | `tests/test-insights.sh` (client against the real server on localhost, fake sysfs); `tests/test-plugin.sh` first-boot-insights (the Finished page against the Settings row) |

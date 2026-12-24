@@ -3,7 +3,7 @@ From: Philippe Simons <simons.philippe@gmail.com>
 Date: Sat, 5 Dec 2026 12:30:00 +0100
 Subject: [PATCH] feat(theme): retroforge.org's fonts, Space Grotesk and Plus Jakarta Sans
 
-The RetroForge theme (0089) takes retroforge.org's fonts too: Plus
+The RetroForge theme (0075) takes retroforge.org's fonts too: Plus
 Jakarta Sans Medium as the theme's default font (body text, rows,
 buttons), Space Grotesk for section and title labels (Bold) and for
 subsection labels, which the tabs use (SemiBold). FontVariation

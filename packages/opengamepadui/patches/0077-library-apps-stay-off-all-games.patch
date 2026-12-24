@@ -11,14 +11,28 @@ them shows them on a tab of their own.
 A game whose launch items are all tagged "app" is now left out of the
 All Games grid, and a card there whose game became one is dropped; its
 Installed card stays.
+
+Installed and All Games each start with an empty card list. A tab's
+list was only made with its first card, and with apps but no games
+All Games never got one: the next refresh read a list that was not
+there, which crashes a release build of Godot.
 ---
- core/ui/card_ui/library/library_menu.gd | 22 +++++++++++++++++++---
- 1 file changed, 19 insertions(+), 3 deletions(-)
+ core/ui/card_ui/library/library_menu.gd | 28 ++++++++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
 
 diff --git a/core/ui/card_ui/library/library_menu.gd b/core/ui/card_ui/library/library_menu.gd
 --- a/core/ui/card_ui/library/library_menu.gd
 +++ b/core/ui/card_ui/library/library_menu.gd
-@@ -129,7 +129,7 @@
+@@ -15,7 +15,7 @@ var card_scene := load("res://core/ui/components/card.tscn") as PackedScene
+ var tween: Tween
+ var refresh_requested := false
+ var refresh_in_progress := false
+-var _library := {}
++var _library := {0: {}, 1: {}}  # Installed and All Games: card name -> card
+ var _current_selection := {}
+ var _tabs := {}
+ var logger := Log.get_logger("LibraryMenu", Log.LEVEL.INFO)
+@@ -129,7 +129,7 @@ func _reload_library() -> void:
  	const available_tab_idx := 1
  	
  	# Load our library entries and add them to all games
@@ -27,7 +41,7 @@ diff --git a/core/ui/card_ui/library/library_menu.gd b/core/ui/card_ui/library/l
  	
  	# If the library has been loaded before, check for removed items
  	if _library.size() > 0:
-@@ -139,13 +139,17 @@
+@@ -139,13 +139,17 @@ func _reload_library() -> void:
  		for card_name in card_names:
  			var listed := library_manager.has_app(card_name)
  			var cloud := listed and is_cloud(library_manager.get_app_by_name(card_name))
@@ -47,7 +61,7 @@ diff --git a/core/ui/card_ui/library/library_menu.gd b/core/ui/card_ui/library/l
  			
  			if not card_name in _library[installed_tab_idx]:
  				continue
-@@ -181,6 +185,22 @@
+@@ -181,6 +185,22 @@ func _without_cloud(apps: Array[LibraryItem]) -> Array[LibraryItem]:
  	return apps.filter(func(item: LibraryItem) -> bool: return not is_cloud(item))
  
  

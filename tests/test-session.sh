@@ -198,7 +198,7 @@ grep -q '^export RETROFORGE_SECONDARY_CONNECTOR=.* RETROFORGE_HW_BACKLIGHT=' "$S
 
 CASE="OLED panels"
 # gamescope moves an OLED panel's picture 2 px a minute (patches/0061); the shell greys its overlay
-# there (OGUI 0068). The block is extracted from the shipped script and run.
+# there (OGUI 0054). The block is extracted from the shipped script and run.
 OLEDB="$(mktemp)"
 sed -n '/^export RETROFORGE_PANEL_OLED=/,/--secondary-pixel-shift"$/p' "$SESSION" > "$OLEDB"; echo fi >> "$OLEDB"
 oled() { env -i "$@" /bin/sh -c 'GS_ARGS=; . "$1"; printf "%s" "$GS_ARGS"' sh "$OLEDB"; }
@@ -215,10 +215,10 @@ grep -q '0061-drmbackend-pixel-shift-for-oled-panels.patch' "$ROOT/packages/game
   && grep -q '"pixel-shift", no_argument' "$ROOT/packages/gamescope/patches/0061-drmbackend-pixel-shift-for-oled-panels.patch" \
   && ok "--pixel-shift comes from gamescope 0061, which source.pin applies" || bad "--pixel-shift is passed but gamescope 0061 is not applied"
 grep -Fq 'export RETROFORGE_OVERLAY_OPTIONS="${RETROFORGE_OVERLAY_OPTIONS-text_color=A0A0A0,background_alpha=0}"' "$SESSION" \
-  && grep -q '0068-mangoapp-options-the-system-adds-after-every-preset.patch' "$ROOT/packages/opengamepadui/source.pin" \
-  && grep -q 'RETROFORGE_OVERLAY_OPTIONS' "$ROOT/packages/opengamepadui/patches/0068-mangoapp-options-the-system-adds-after-every-preset.patch" \
-  && ok "OLED: grey overlay text and no box, which OGUI 0068 writes after every preset" \
-  || bad "RETROFORGE_OVERLAY_OPTIONS is not set for OLED panels, or OGUI 0068 does not read it"
+  && grep -q '0054-mangoapp-options-the-system-adds-after-every-preset.patch' "$ROOT/packages/opengamepadui/source.pin" \
+  && grep -q 'RETROFORGE_OVERLAY_OPTIONS' "$ROOT/packages/opengamepadui/patches/0054-mangoapp-options-the-system-adds-after-every-preset.patch" \
+  && ok "OLED: grey overlay text and no box, which OGUI 0054 writes after every preset" \
+  || bad "RETROFORGE_OVERLAY_OPTIONS is not set for OLED panels, or OGUI 0054 does not read it"
 
 # =================================================================================================
 CASE="environment for what gamescope hosts"
@@ -264,129 +264,123 @@ done
 # 0001 (#542, no DMI on a devicetree board) and 0002 (#540, custom_maximum_size under Godot 4.7) are
 # upstream since v0.47.0 and were dropped with that bump; an older pin needs them back.
 if [ "$(printf '%s\n' 0.47.0 "$ver" | sort -V | head -1)" = 0.47.0 ]; then
-  ok "pinned v$ver carries upstream's #542 and #540 fixes (were patches 0001/0002)"
+  ok "pinned v$ver carries upstream's #542 and #540 fixes (were old patches 0001/0002)"
 else
   bad "pinned v$ver predates 0.47.0 — DT boards crash-loop (#542) and game launch breaks (#540) without 0001/0002"
 fi
 
-# 0018: joining Wi-Fi saved a mistyped password that the UI could neither show nor undo (HW, Air X,
+# 0013: joining Wi-Fi saved a mistyped password that the UI could neither show nor undo (HW, Air X,
 # 2026-10-18). Each line below is one of the faults it fixes; the profile helper is run further down.
-P18="$PKG/patches/0018-network-one-working-profile-connected-means-activated-forget.patch"
-# 0019: Steam's Big Picture window lost the focus to a helper window (black screen over Steam, HW,
+P18="$PKG/patches/0013-network-one-working-profile-connected-means-activated-forget.patch"
+# 0014: Steam's Big Picture window lost the focus to a helper window (black screen over Steam, HW,
 # Pocket FIT, 2026-10-19). Checked on the patch's new side: launch_manager.gd only.
-P19="$PKG/patches/0019-launch-focus-a-focusable-window-of-the-app.patch"
+P19="$PKG/patches/0014-launch-focus-a-focusable-window-of-the-app.patch"
 if [ -f "$P19" ]; then
   files19="$(grep -E '^\+\+\+ b/' "$P19" | sed 's#^+++ b/##' | sort -u)"
-  [ "$files19" = "core/global/launch_manager.gd" ] && ok "0019: changes launch_manager.gd only" || bad "0019 touches: $files19"
+  [ "$files19" = "core/global/launch_manager.gd" ] && ok "0014: changes launch_manager.gd only" || bad "0014 touches: $files19"
   grep -qE '^\+\s+if window in focusable:' "$P19" && grep -qE '^\+\s+var focusable := _xwayland_primary.get_focusable_windows\(\)' "$P19" \
-    && ok "0019: a new window gamescope can focus is preferred over the first new one" || bad "0019: no focusable preference"
+    && ok "0014: a new window gamescope can focus is preferred over the first new one" || bad "0014: no focusable preference"
   grep -qE '^\+\s+for app in running:' "$P19" && grep -qE '^\+\s+app.switch_window.call_deferred\(window\)' "$P19" \
-    && ok "0019: with nothing focused, a running app's newly focusable window gets the focus" || bad "0019: no late focus"
+    && ok "0014: with nothing focused, a running app's newly focusable window gets the focus" || bad "0014: no late focus"
   # Not synchronously: the signal comes while GamescopeInstance is bound, and switch_window calls back
   # into it; godot-rust refuses that and the switch is lost (Steam behind the loading screen, HW).
   ! grep -qE '^\+\s+app.switch_window\(window\)' "$P19" \
-    && ok "0019: that switch is deferred, out of gamescope's signal" || bad "0019: switch_window called inside focusable_windows_updated"
-  grep -q "0019-launch-focus-a-focusable-window-of-the-app.patch" "$PKG/source.pin" \
-    && ok "0019: listed in source.pin" || bad "0019: not in source.pin's patches"
+    && ok "0014: that switch is deferred, out of gamescope's signal" || bad "0014: switch_window called inside focusable_windows_updated"
+  grep -q "0014-launch-focus-a-focusable-window-of-the-app.patch" "$PKG/source.pin" \
+    && ok "0014: listed in source.pin" || bad "0014: not in source.pin's patches"
 else
-  bad "0019: $P19 is missing"
+  bad "0014: $P19 is missing"
 fi
-# 0022: every orphan window warned about once a second (Steam kept running: HW, Pocket FIT, 2026-10-22).
-P22="$PKG/patches/0022-launch-manager-orphan-windows-warned-once.patch"
+# 0015: every orphan window warned about once a second (Steam kept running: HW, Pocket FIT, 2026-10-22).
+P22="$PKG/patches/0015-launch-manager-orphan-windows-warned-once.patch"
 if [ -f "$P22" ]; then
   [ "$(grep -E '^\+\+\+ b/' "$P22" | sed 's#^+++ b/##' | sort -u)" = "core/global/launch_manager.gd" ] \
-    && ok "0022: changes launch_manager.gd only" || bad "0022 touches more than launch_manager.gd"
+    && ok "0015: changes launch_manager.gd only" || bad "0015 touches more than launch_manager.gd"
   grep -qE '^-\s+if not orphan_windows.is_empty\(\):' "$P22" && grep -qE '^\+\s+if orphan_windows != _orphan_windows:' "$P22" \
     && grep -qE '^\+var _orphan_windows := PackedInt64Array\(\)' "$P22" \
-    && ok "0022: orphan windows are warned about when their set changes, not on every check" || bad "0022: still warns on every check"
-  grep -q "0019-launch-focus-a-focusable-window-of-the-app.patch 0022-launch-manager-orphan-windows-warned-once.patch" "$PKG/source.pin" \
-    && ok "0022: listed in source.pin, after 0019" || bad "0022: not in source.pin's patches"
+    && ok "0015: orphan windows are warned about when their set changes, not on every check" || bad "0015: still warns on every check"
+  grep -q "0014-launch-focus-a-focusable-window-of-the-app.patch 0015-launch-manager-orphan-windows-warned-once.patch" "$PKG/source.pin" \
+    && ok "0015: listed in source.pin, after 0014" || bad "0015: not in source.pin's patches"
 else
-  bad "0022: $P22 is missing"
+  bad "0015: $P22 is missing"
 fi
-# 0023: a recent app's home card stayed on a replaced library item: no art, Play did nothing
-# (HW, Pocket FIT, 2026-10-22).
-P23="$PKG/patches/0023-home-card-rebuilt-when-its-library-item-is-replaced.patch"
+# 0016: a recent app's home card stayed on a replaced library item: no art, Play did nothing
+# (HW, Pocket FIT, 2026-10-22). The library tabs had the same fault (Air X, 2026-10-24; was 0035).
+P23="$PKG/patches/0016-home-card-rebuilt-when-its-library-item-is-replaced.patch"
 if [ -f "$P23" ]; then
-  [ "$(grep -E '^\+\+\+ b/' "$P23" | sed 's#^+++ b/##' | sort -u)" = "core/ui/card_ui/home/cardui_home.gd" ] \
-    && ok "0023: changes cardui_home.gd only" || bad "0023 touches more than cardui_home.gd"
+  [ "$(grep -E '^\+\+\+ b/' "$P23" | sed 's#^+++ b/##' | sort -u | tr '\n' ' ')" = "core/ui/card_ui/home/cardui_home.gd core/ui/card_ui/library/library_menu.gd " ] \
+    && ok "0016: changes cardui_home.gd and library_menu.gd only" || bad "0016 touches more than cardui_home.gd and library_menu.gd"
   grep -qE '^-\s+if item.name in card_nodes and is_instance_valid\(card_nodes\[item.name\]\):' "$P23" \
     && grep -qE '^\+\s+if is_instance_valid\(old\) and \(old as GameCard\).library_item == item:' "$P23" \
     && grep -qE '^\+\s+var old = card_nodes.get\(item.name\)' "$P23" \
-    && ok "0023: a card is reused only while it shows the very library item (untyped: a freed card may be listed)" \
-    || bad "0023: home cards are still reused by name"
-  grep -q "0022-launch-manager-orphan-windows-warned-once.patch 0023-home-card-rebuilt-when-its-library-item-is-replaced.patch" "$PKG/source.pin" \
-    && ok "0023: listed in source.pin, after 0022" || bad "0023: not in source.pin's patches"
+    && ok "0016: a card is reused only while it shows the very library item (untyped: a freed card may be listed)" \
+    || bad "0016: home cards are still reused by name"
+  grep -q "0015-launch-manager-orphan-windows-warned-once.patch 0016-home-card-rebuilt-when-its-library-item-is-replaced.patch" "$PKG/source.pin" \
+    && ok "0016: listed in source.pin, after 0015" || bad "0016: not in source.pin's patches"
 else
-  bad "0023: $P23 is missing"
+  bad "0016: $P23 is missing"
 fi
-# 0025: a game started from the Steam client's own UI got the client's app id, so Steam Input never
+# 0018: a game started from the Steam client's own UI got the client's app id, so Steam Input never
 # reached it (SuperTux, HW, MANGMI Air X, 2026-10-23).
-P25="$PKG/patches/0025-running-app-a-game-steam-starts-keeps-its-own-app-id.patch"
+P25="$PKG/patches/0018-running-app-a-game-steam-starts-keeps-its-own-app-id.patch"
 if [ -f "$P25" ]; then
   files25="$(grep -E '^\+\+\+ b/' "$P25" | sed 's#^+++ b/##' | sort -u | tr '\n' ' ')"
   [ "$files25" = "core/global/launch_manager.gd core/systems/launcher/running_app.gd " ] \
-    && ok "0025: changes launch_manager.gd and running_app.gd only" || bad "0025 touches: $files25"
+    && ok "0018: changes launch_manager.gd and running_app.gd only" || bad "0018 touches: $files25"
   grep -qE '^-\s+xwayland.set_app_id\(window, self.app_id\)' "$P25" && grep -qE '^\+\s+xwayland.set_app_id\(window, wanted\)' "$P25" \
     && grep -qE '^\+\s+var wanted := get_window_app_id\(window\)' "$P25" \
-    && ok "0025: each window is stamped with the id it should carry, not the app's alone" || bad "0025: every window still gets the app's id"
+    && ok "0018: each window is stamped with the id it should carry, not the app's alone" || bad "0018: every window still gets the app's id"
   grep -qE '^\+\s+var steam_game_id := steam_game_id_from_env\(Reaper.get_pid_environment\(window_pid\)\)' "$P25" \
     && grep -qE '^\+\s+var id := env.get\("SteamGameId", ""\) as String' "$P25" \
-    && ok "0025: a window whose process has SteamGameId keeps the game's id" || bad "0025: SteamGameId is not read"
+    && ok "0018: a window whose process has SteamGameId keeps the game's id" || bad "0018: SteamGameId is not read"
   # Godot's to_int() logs an error for a 64-bit unsigned id (a non-Steam shortcut's), on every check.
   grep -qE '^\+\s+if id.length\(\) > 10 or not id.is_valid_int\(\):' "$P25" \
-    && ok "0025: a shortcut's 64-bit SteamGameId never reaches to_int()" || bad "0025: a 64-bit SteamGameId reaches to_int()"
+    && ok "0018: a shortcut's 64-bit SteamGameId never reaches to_int()" || bad "0018: a 64-bit SteamGameId reaches to_int()"
   grep -qE '^\+\s+app_ids.insert\(0, window_app_id\)' "$P25" && grep -qE '^\+\s+new_focused_apps.append_array\(app_ids\)' "$P25" \
-    && ok "0025: a focused game's id goes ahead of the app's in the baselayer app ids" || bad "0025: the game's id is not in the baselayer app ids"
+    && ok "0018: a focused game's id goes ahead of the app's in the baselayer app ids" || bad "0018: the game's id is not in the baselayer app ids"
   # From ids cached in update(), without asking gamescope: LaunchManager asks on every focus change.
   grep -qE '^\+\s+if app.owns_app_id\(to\):' "$P25" && grep -qE '^\+\s+return id == self.app_id or id in window_app_ids.values\(\)' "$P25" \
-    && ok "0025: LaunchManager maps a focused game id to its app, without asking gamescope" || bad "0025: a focused game id maps to no running app"
-  grep -q "0024-input-focus-profile-instead-of-intercept-mode.patch 0025-running-app-a-game-steam-starts-keeps-its-own-app-id.patch" "$PKG/source.pin" \
-    && ok "0025: listed in source.pin, after 0024" || bad "0025: not in source.pin's patches"
+    && ok "0018: LaunchManager maps a focused game id to its app, without asking gamescope" || bad "0018: a focused game id maps to no running app"
+  grep -q "0017-input-focus-profile-instead-of-intercept-mode.patch 0018-running-app-a-game-steam-starts-keeps-its-own-app-id.patch" "$PKG/source.pin" \
+    && ok "0018: listed in source.pin, after 0017" || bad "0018: not in source.pin's patches"
 else
-  bad "0025: $P25 is missing"
+  bad "0018: $P25 is missing"
 fi
-# 0033: one null in launcher.json's recents emptied the home screen's row (HW, Pocket FIT, 2026-10-22).
-P33="$PKG/patches/0033-launch-manager-recent-apps-names-only.patch"
+# 0025: one null in launcher.json's recents emptied the home screen's row (HW, Pocket FIT, 2026-10-22).
+P33="$PKG/patches/0025-launch-manager-recent-apps-names-only.patch"
 if [ -f "$P33" ]; then
   [ "$(grep -E '^\+\+\+ b/' "$P33" | sed 's#^+++ b/##' | sort -u)" = "core/global/launch_manager.gd" ] \
-    && ok "0033: changes launch_manager.gd only" || bad "0033 touches more than launch_manager.gd"
+    && ok "0025: changes launch_manager.gd only" || bad "0025 touches more than launch_manager.gd"
   grep -qE '^\+\s+if not app is String:' "$P33" && grep -qE '^\+\s+var recent: Array = .*filter\(func\(n\): return n is String\)' "$P33" \
-    && ok "0033: recent apps are read and saved as names only" || bad "0033: a non-name recent entry still reaches the home screen"
-  grep -q "0032-card-art-only-near-the-screen.patch 0033-launch-manager-recent-apps-names-only.patch" "$PKG/source.pin" \
-    && ok "0033: listed in source.pin, after 0032" || bad "0033: not in source.pin's patches"
+    && ok "0025: recent apps are read and saved as names only" || bad "0025: a non-name recent entry still reaches the home screen"
+  grep -q "0024-card-art-only-near-the-screen.patch 0025-launch-manager-recent-apps-names-only.patch" "$PKG/source.pin" \
+    && ok "0025: listed in source.pin, after 0024" || bad "0025: not in source.pin's patches"
 else
-  bad "0033: $P33 is missing"
+  bad "0025: $P33 is missing"
 fi
-# 0035: the library tabs kept a card on a replaced LibraryItem (no art, no Play): Hades, HW 2026-10-24.
-P35="$PKG/patches/0035-library-menu-a-card-is-rebuilt-when-its-library-item-is-replaced.patch"
-if [ -f "$P35" ]; then
-  [ "$(grep -E '^\+\+\+ b/' "$P35" | sed 's#^+++ b/##' | sort -u)" = "core/ui/card_ui/library/library_menu.gd" ] \
-    && ok "0035: changes library_menu.gd only" || bad "0035 touches more than library_menu.gd"
-  grep -qE '^\+\s+if is_instance_valid\(old\) and \(old as GameCard\).library_item == item:' "$P35" \
-    && ok "0035: a library card is reused only while it shows the very item" || bad "0035: cards are still reused by name"
-  grep -q "0033-launch-manager-recent-apps-names-only.patch 0035-library-menu-a-card-is-rebuilt-when-its-library-item-is-replaced.patch" "$PKG/source.pin" \
-    && ok "0035: listed in source.pin, after 0033" || bad "0035: not in source.pin's patches"
-else
-  bad "0035: $P35 is missing"
+# The library tabs (folded in from 0035): a card is reused on the same terms there.
+if [ -f "$P23" ]; then
+  awk '/^diff --git a\/core\/ui\/card_ui\/library\/library_menu.gd/{p=1;next} /^diff --git/{p=0} p' "$P23" \
+    | grep -qE '^\+\s+if is_instance_valid\(old\) and \(old as GameCard\).library_item == item:' \
+    && ok "0016: a library card is reused only while it shows the very item" || bad "0016: library cards are still reused by name"
 fi
-# 0038: a touch release InputManager never saw left current_touches above zero, and the library no longer
+# 0028: a touch release InputManager never saw left current_touches above zero, and the library no longer
 # followed the D-pad (HW, MANGMI Air X, 2026-10-25).
-P38="$PKG/patches/0038-input-menus-follow-the-d-pad-again-after-a-touch.patch"
+P38="$PKG/patches/0028-input-menus-follow-the-d-pad-again-after-a-touch.patch"
 if [ -f "$P38" ]; then
   [ "$(grep -E '^\+\+\+ b/' "$P38" | sed 's#^+++ b/##' | sort -u | tr '\n' ' ')" = "core/systems/input/input_manager.gd core/ui/card_ui/home/cardui_home.gd core/ui/card_ui/library/library_menu.gd " ] \
-    && ok "0038: changes the input manager, home and the library only" || bad "0038 touches other files"
+    && ok "0028: changes the input manager, home and the library only" || bad "0028 touches other files"
   grep -qE '^\+func pointer_recent\(window_msec := 500\) -> bool:' "$P38" \
-    && ok "0038: InputManager.pointer_recent, from the last pointer event's time" || bad "0038: no pointer_recent"
+    && ok "0028: InputManager.pointer_recent, from the last pointer event's time" || bad "0028: no pointer_recent"
   [ "$(grep -cE '^-\s+if \(input_manager as InputManager\)\.current_touches > 0:' "$P38")" = 2 ] \
     && [ "$(grep -cE '^\+\s+if \(input_manager as InputManager\)\.pointer_recent\(\):' "$P38")" = 2 ] \
-    && ok "0038: home and the library no longer trust the touch count" || bad "0038: a menu still skips scrolling on current_touches"
-  grep -q "0037-scripts-with-no-per-frame-work-stop-running-every-frame.patch 0038-input-menus-follow-the-d-pad-again-after-a-touch.patch" "$PKG/source.pin" \
-    && ok "0038: listed in source.pin, after 0037" || bad "0038: not in source.pin's patches"
+    && ok "0028: home and the library no longer trust the touch count" || bad "0028: a menu still skips scrolling on current_touches"
+  grep -q "0027-scripts-with-no-per-frame-work-stop-running-every-frame.patch 0028-input-menus-follow-the-d-pad-again-after-a-touch.patch" "$PKG/source.pin" \
+    && ok "0028: listed in source.pin, after 0027" || bad "0028: not in source.pin's patches"
 else
-  bad "0038: $P38 is missing"
+  bad "0028: $P38 is missing"
 fi
-# One file of the tree as 0018 leaves it, hunk by hunk (context and added lines; a new file whole).
+# One file of the tree as 0013 leaves it, hunk by hunk (context and added lines; a new file whole).
 newside() { python3 - "$P18" "$1" <<'PY'
 import sys
 out, on = [], False
@@ -407,41 +401,41 @@ body = lambda f: re.search(r"^func %s\(.*?(?=^func |\Z)" % f, s, re.S | re.M).gr
 close, challenge = body("_close_dialog"), body("_on_wifi_challenge")
 ok = "password_input.text = \"\"" in close and "secret = true" in close and challenge.split("\n")[1].strip() == "_close_dialog()"
 sys.exit(0 if ok else 1)' \
-  && ok "0018: every password dialog opens on an empty, hidden field (the last one's text was resubmitted)" \
-  || bad "0018: the password dialog no longer starts from an empty field"
+  && ok "0013: every password dialog opens on an empty, hidden field (the last one's text was resubmitted)" \
+  || bad "0013: the password dialog no longer starts from an empty field"
 printf '%s\n' "$MENU" | grep -q 'pressed.disconnect(_pending_submit)' \
-  && ok "0018: a dialog left unsubmitted drops its submit handler (the next Submit joined that network too)" \
-  || bad "0018: stale submit handlers are not disconnected"
+  && ok "0013: a dialog left unsubmitted drops its submit handler (the next Submit joined that network too)" \
+  || bad "0013: stale submit handlers are not disconnected"
 printf '%s\n' "$MENU" | grep -q '"Show password"' && printf '%s\n' "$MENU" | grep -q 'secret = not on' \
-  && ok "0018: Show password reveals what was typed" || bad "0018: no Show password toggle in the dialog"
+  && ok "0013: Show password reveals what was typed" || bad "0013: no Show password toggle in the dialog"
 printf '%s\n' "$MENU" | grep -q '"Forget network"' && printf '%s\n' "$MENU" | grep -q 'wifi_tree.forget(' \
-  && ok "0018: a saved network can be forgotten from its dialog" || bad "0018: no Forget network"
+  && ok "0013: a saved network can be forgotten from its dialog" || bad "0013: no Forget network"
 printf '%s\n' "$MENU" | grep -q 'back_watcher.set_process_input(false)' \
-  && ok "0018: B closes the dialog instead of leaving the page" || bad "0018: B still leaves the page from the dialog"
+  && ok "0013: B closes the dialog instead of leaving the page" || bad "0013: B still leaves the page from the dialog"
 printf '%s\n' "$TREE" | grep -q 'state == NetworkActiveConnection.NM_ACTIVE_CONNECTION_STATE_ACTIVATED' \
-  && ok "0018: a join succeeds on its own activation's state, not the device's previous one" \
-  || bad "0018: a join no longer waits for its activation to be ACTIVATED"
+  && ok "0013: a join succeeds on its own activation's state, not the device's previous one" \
+  || bad "0013: a join no longer waits for its activation to be ACTIVATED"
 printf '%s\n' "$TREE" | python3 -c '
 import re, sys
 s = sys.stdin.read()
 f = re.search(r"^static func status_text\(.*?(?=^\S)", s, re.S | re.M).group(0)
 sys.exit(0 if f.count("\"Connected\"") == 1 and "== NetworkDevice.NM_DEVICE_STATE_ACTIVATED:\n\t\treturn \"Connected\"" in f else 1)' \
   && grep -q '^-			item.set_text(4, "Connected")' "$P18" \
-  && ok "0018: a row says Connected only for an activated device (not for an access point still tried)" \
-  || bad "0018: Connected is shown for something other than an activated device"
+  && ok "0013: a row says Connected only for an activated device (not for an access point still tried)" \
+  || bad "0013: Connected is shown for something other than an activated device"
 printf '%s\n' "$TREE" | grep -q 'NetworkProfiles.stale_after_join(saved_before, saved_now, failure.is_empty())' \
-  && ok "0018: a join keeps one profile per network (the new one once it works, else the old ones)" \
-  || bad "0018: joins pile up profiles again"
+  && ok "0013: a join keeps one profile per network (the new one once it works, else the old ones)" \
+  || bad "0013: joins pile up profiles again"
 newside core/ui/card_ui/ootbe/network_select.gd | grep -q '^	wifi_pass_box.text = ""' \
-  && ok "0018: the first-boot password popup opens empty too" || bad "0018: the first-boot popup keeps the last text"
+  && ok "0013: the first-boot password popup opens empty too" || bad "0013: the first-boot popup keeps the last text"
 newside core/systems/network/network_manager.gd | grep -q 'fresh.take_over_path(instance.resource_path)' \
-  && ok "0018: a core instance that lost the Wi-Fi device is replaced (after a NetworkManager restart)" \
-  || bad "0018: after a NetworkManager restart the Wi-Fi settings find no device again"
+  && ok "0013: a core instance that lost the Wi-Fi device is replaced (after a NetworkManager restart)" \
+  || bad "0013: after a NetworkManager restart the Wi-Fi settings find no device again"
 
 # -------------------------------------------------------------------------------------------------
-# network_profiles.gd, as 0018 ships it, against a fake nmcli. It has no OGUI types, so a stock
+# network_profiles.gd, as 0013 ships it, against a fake nmcli. It has no OGUI types, so a stock
 # Godot runs it (RETROFORGE_GODOT=<godot 4 binary>, or godot on PATH; skipped without).
-CASE="Wi-Fi saved profiles (OGUI 0018)"
+CASE="Wi-Fi saved profiles (OGUI 0013)"
 GODOT="${RETROFORGE_GODOT:-$(command -v godot || true)}"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"

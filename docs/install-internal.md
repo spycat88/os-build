@@ -140,7 +140,7 @@ On an internal install the card slot is free, and a card in it is a second ROM l
   each checked first (`fsck.ext4`, `fsck.exfat`, `fsck.fat`); one that cannot be repaired mounts
   read-only.
 - **Settings > Disks** lists the card under /home's disk, even with nothing on it mounted (a new or
-  NTFS card), and **Format SD Card** under its name and size (OGUI patch 0066; never on the card a
+  NTFS card), and **Format SD Card** under its name and size (OGUI patch 0053; never on the card a
   card boot runs from). It asks first, then unmounts the card (the share with it), deletes every
   partition, writes one exFAT partition (MBR, label `RETROFORGE`) and mounts it again with `roms/`
   and the system folders (`retroforge-format-sdcard --exfat`, through polkit: only from the device's

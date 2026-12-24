@@ -9,7 +9,7 @@ extends RefCounted
 ## the game too). On the charger as on battery. OGUI's PowerSaver is left as it is, so the screen
 ## still dims after 5 minutes without input and the board suspends after 20 on battery.
 ##
-## Input is watched as PowerSaver watches it (0048): the root window's window_input, emitted before
+## Input is watched as PowerSaver watches it (0037): the root window's window_input, emitted before
 ## any node handles the event, and a stick resting below 0.2 is not activity; during a game also
 ## gamescope's input counters (keyboard, mouse and touch reach the game, not OGUI).
 ## Stored in OGUI's settings, section "retroforge": screensaver_minutes (0 is off) and
@@ -190,7 +190,7 @@ func _on_activity() -> void:
 ## A Play Together guest's gamepad: Sunshine plugs each guest in as an Xbox Series pad (045e:0b13),
 ## which Godot's joypad driver reads too. Its input is the guest's play, not this device's user, so it
 ## neither closes the screensaver, turns the panel back on, nor restarts the countdowns (as OGUI
-## 0048's PowerSaver).
+## 0037's PowerSaver).
 static func _is_stream_guest_event(event: InputEvent) -> bool:
 	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
 		return false

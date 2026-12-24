@@ -1,7 +1,7 @@
 extends RefCounted
 ## Paused downloads (user, 2026-12-09: "Can we add a pause install button?"), shared by the store
 ## libraries (library_store.gd, library_steam.gd: pause_install), Main menu > Downloads (its Paused
-## section, Resume) and the game page (OGUI patch 0095: Pause / Resume on its button).
+## section, Resume) and the game page (OGUI patch 0081: Pause / Resume on its button).
 ##
 ## A pause stops the download the way Cancel does (the store helper's run gets TERM) and remembers the
 ## game. What it downloaded stays on disk: steamcli keeps a resume record, gogdl its .gogdl-resume,
@@ -157,7 +157,7 @@ static func percent_of(library: String, id: String) -> int:
 	return -1
 
 
-## Delete a paused install's download (Downloads' X and Cancel, the game page's bin: OGUI 0098): asked
+## Delete a paused install's download (Downloads' X and Cancel, the game page's bin: OGUI 0084): asked
 ## first, then the library's discard, and off Paused once it is gone. Not when it is no longer paused, or
 ## was resumed while asked. on_deleting runs once the player said yes. Untyped (no OGUI types).
 static func ask_and_discard(library, id: String, game: String, focus, on_deleting := Callable()) -> bool:
@@ -165,7 +165,7 @@ static func ask_and_discard(library, id: String, game: String, focus, on_deletin
 	var dialog = tree.get_first_node_in_group("dialog") if tree else null
 	if library == null or dialog == null or not has(library.library_id, id):
 		return false
-	dialog.open(focus, "Delete what was downloaded of %s?" % game, "Delete", "Keep", false)  # B: Keep (OGUI 0113)
+	dialog.open(focus, "Delete what was downloaded of %s?" % game, "Delete", "Keep", false)  # B: Keep (OGUI 0098)
 	var yes: bool = await dialog.choice_selected
 	var installs = load("res://core/global/install_manager.tres")
 	var item = library.library_manager.get_app_by_name(game)

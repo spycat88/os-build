@@ -189,7 +189,7 @@ func emulator_of(item: LibraryLaunchItem) -> String:
 
 
 ## The icon of the emulator a launch runs in, for OGUI's loading screen when the game has no art of
-## its own (patch 0055): a game's, from launch.conf, or the one an emulator's Open names
+## its own (patch 0043): a game's, from launch.conf, or the one an emulator's Open names
 ## (apps_page.gd: `--gui <id>`). "" when it has none.
 func get_launcher_icon(item: LibraryLaunchItem) -> String:
 	var emulator := ""

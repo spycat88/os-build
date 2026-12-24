@@ -3,7 +3,7 @@
 # Guide-modifier hotkeys for RPCS3 (PS3), after the Snes9x testbed (snes9x/guide-hotkeys.yaml has
 # the history). retroforge-launch declares this profile to OpenGamepadUI when the definition names
 # it (emulator.json "gamepad_profile"), and OGUI loads it whenever the game has focus (its own
-# focus profile otherwise; OGUI patch 0024).
+# focus profile otherwise; OGUI patch 0017).
 #
 # Hold Guide and the layer below overrides the base mappings: L1 reboots the game from its newest
 # savestate, R1 creates a savestate (RPCS3's savestates are experimental: a game can refuse one),
@@ -13,7 +13,7 @@
 # game_window_savestate, game_window_frame_limit and game_window_stop (rpcs3qt/shortcut_settings.cpp).
 #
 # GUIDE -> layer guide, with dbus ui_guide as its on_deactivation (only_when_unused). OGUI has no
-# intercept mode any more (patch 0024), so this profile is the only way it learns Guide was pressed
+# intercept mode any more (patch 0017), so this profile is the only way it learns Guide was pressed
 # in game. InputPlumber patch 0002 (upstream PR #771) taps ui_guide when Guide lets the layer go:
 # released alone, OGUI opens its menu; released after Guide+R1 (anything the layer mapped), nothing
 # goes out and the menu stays shut.

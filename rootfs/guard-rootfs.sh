@@ -904,7 +904,7 @@ for f in usr/lib/systemd/user/systemd-sysext-updater.service usr/share/opengamep
          usr/share/polkit-1/actions/org.shadowblip.setcap.policy; do
   [ -e "$STAGE/$f" ] && { shell_ok=0; bad "/$f survived the trim — OGUI's self-updater must not ship"; }
 done
-# The RetroForge plugin (ROM library, Main menu > Apps): OGUI patch 0133 mounts it in place from here
+# The RetroForge plugin (ROM library, Main menu > Apps): OGUI patch 0118 mounts it in place from here
 # (rootfs/lib-assemble-plugin.sh). Without it the shell starts with no ROM tabs.
 [ -s "$STAGE/usr/share/retroforge/opengamepadui/plugins/retroforge.zip" ] || {
   shell_ok=0; bad "/usr/share/retroforge/opengamepadui/plugins/retroforge.zip is missing — OGUI starts without the RetroForge plugin"

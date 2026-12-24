@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: retroforge <retroforge@invalid>
+Date: Thu, 22 Oct 2026 08:10:00 -0700
+Subject: [PATCH] fix(HomeMenu, LibraryMenu): a card is rebuilt when its library
+ item is replaced
+
+The home screen kept a recent app's card by name. A library that drops a
+game and adds it again leaves LibraryManager with a new LibraryItem of
+the same name, and the card stayed on the old one, which has no launch
+item: its page showed no art, and Play did nothing (HW, KONKR Pocket FIT,
+2026-10-22: Hades, whose only launch item at first was Steam's own
+desktop shortcut, removed by the RetroForge plugin in favour of its
+Steam library's). A card frees itself on removed_from_library, but it
+listens only after its art has loaded, and the removal came first.
+
+A card is now reused only while it shows the very item; otherwise the old
+one is freed and a new one built.
+
+The library tabs kept a card per name the same way, and Installed and
+All Games kept theirs on the old item: its art lookup found no game, so
+it showed the placeholder, and Play had nothing to launch (HW, MANGMI
+Air X, 2026-10-24: Hades again). The library menu reuses a card on the
+same terms.
+---
+ core/ui/card_ui/home/cardui_home.gd     | 12 +++++++++---
+ core/ui/card_ui/library/library_menu.gd | 15 +++++++++++----
+ 2 files changed, 20 insertions(+), 7 deletions(-)
+
+diff --git a/core/ui/card_ui/home/cardui_home.gd b/core/ui/card_ui/home/cardui_home.gd
+index 909af60..45aef3a 100644
+--- a/core/ui/card_ui/home/cardui_home.gd
++++ b/core/ui/card_ui/home/cardui_home.gd
+@@ -284,10 +284,16 @@ func _repopulate_grid(grid: HBoxContainer, library_items: Array[LibraryItem]) ->
+ 	for item in library_items:
+ 		var card: Control
+ 		
+-		# Build a card for each library item if one does not exist
+-		if item.name in card_nodes and is_instance_valid(card_nodes[item.name]):
+-			card = card_nodes[item.name]
++		# Build a card for each library item if one does not exist. Reuse one only while it shows
++		# this very item: a library that drops a game and adds it again makes a new LibraryItem of
++		# the same name, and a card left on the old one has no launch item (no art; Play does
++		# nothing). Its removed_from_library can come before the card listens for it.
++		var old = card_nodes.get(item.name)  # untyped: a freed card may still be listed
++		if is_instance_valid(old) and (old as GameCard).library_item == item:
++			card = old
+ 		else:
++			if is_instance_valid(old):
++				old.queue_free()
+ 			card = await _build_card(item) as Control
+ 			card_nodes[item.name] = card
+ 			
+diff --git a/core/ui/card_ui/library/library_menu.gd b/core/ui/card_ui/library/library_menu.gd
+index ea48b96..70772fe 100644
+--- a/core/ui/card_ui/library/library_menu.gd
++++ b/core/ui/card_ui/library/library_menu.gd
+@@ -185,11 +185,18 @@ func _populate_grid(grid: HFlowContainer, library_items: Array, tab_num: int):
+ 		if is_hidden:
+ 			continue
+ 		
+-		# If the card node already exists, move it to the correct place
++		# If the card node already exists, move it to the correct place. Reuse one only while it
++		# shows this very item: a library that drops a game and adds it again makes a new
++		# LibraryItem of the same name, and a card left on the old one has no launch item (no art;
++		# Play does nothing). Its removed_from_library can come while the card is being built.
+ 		if tab_num in _library and item.name in _library[tab_num]:
+-			var card := _library[tab_num][item.name] as GameCard
+-			grid.move_child(card, i)
+-			continue
++			var old = _library[tab_num][item.name]  # untyped: a freed card may still be listed
++			if is_instance_valid(old) and (old as GameCard).library_item == item:
++				grid.move_child(old, i)
++				continue
++			_library[tab_num].erase(item.name)
++			if is_instance_valid(old):
++				old.queue_free()
+ 		
+ 		# Build a card for each library item
+ 		var card := await _build_card(item)

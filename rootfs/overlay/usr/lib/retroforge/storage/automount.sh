@@ -21,7 +21,7 @@
 # bind of that at /run/retroforge/sdcard for the [sdcard] network share: one card, two mounts
 # (asked for 2026-11-28: one, at the share's path). Everything that reads the card uses this path:
 # the share, the plugin's rom_roots.gd, retroforge-scrape and retroforge-launch. udisks2 still sees
-# the mount in the mount table, and OpenGamepadUI's Disks menu reads it from there (patch 0066).
+# the mount in the mount table, and OpenGamepadUI's Disks menu reads it from there (patch 0053).
 #
 # THE SESSION USER IS RESOLVED FROM uid 1000, not from `id -u player`. The name is ours to choose and
 # the id is pinned in sysusers.d; a udev-triggered unit that dies because a name changed is a card

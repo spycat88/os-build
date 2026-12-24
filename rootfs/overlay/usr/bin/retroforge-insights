@@ -24,7 +24,7 @@
 # no serial sends no report. The ID is kept in /var/lib/retroforge/insights-id.json (root only) and
 # derived again only when the device model, SoC or a 4-bit check on the serial changes.
 #
-# ON UNLESS TURNED OFF. First boot's Finished page (a toggle, on by default, OGUI patch 0088) and
+# ON UNLESS TURNED OFF. First boot's Finished page (a toggle, on by default, OGUI patch 0074) and
 # Settings > Developer > Usage data (insights_setting.gd) write INSIGHTS=on|off to
 #   /home/player/.config/retroforge/insights.conf
 # INSIGHTS=on (or 1/yes/true/enabled, any case) sends, any other value is off. With no answer saved

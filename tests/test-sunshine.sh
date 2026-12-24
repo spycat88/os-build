@@ -118,8 +118,8 @@ check "the pin applies that patch" "$(grep -c "^patches:.*$(basename "${devices_
 # Godot's joypad driver reads a guest's pad too, so its buttons woke the host's screensaver and kept the
 # host lit. Both activity watchers skip Sunshine's 045e:0b13 pad (Godot's get_joy_info: decimal strings).
 guest_ids='"vendor_id", "") == "1118" and info.get("product_id", "") == "2835"'
-check "the host's PowerSaver ignores a guest's gamepad (OGUI 0048)" \
-    "$(grep -cF -- "+	return info.get($guest_ids" "$ROOT"/packages/opengamepadui/patches/0048-*.patch)" 1
+check "the host's PowerSaver ignores a guest's gamepad (OGUI 0037)" \
+    "$(grep -cF -- "+	return info.get($guest_ids" "$ROOT"/packages/opengamepadui/patches/0037-*.patch)" 1
 check "the host's screensaver ignores a guest's gamepad" \
     "$(grep -cF -- "return info.get($guest_ids" "$ROOT/apps/ogui-retroforge-plugin/plugin/screensaver.gd")" 1
 check "every patch in the folder is in the pin" \

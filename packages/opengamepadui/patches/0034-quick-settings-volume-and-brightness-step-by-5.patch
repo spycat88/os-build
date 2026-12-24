@@ -10,7 +10,7 @@ settings volume slider by 1 and the brightness slider by 3 (user,
 5%, and both sliders step by 5.
 
 A slider snaps what it shows to its step. The level itself only lands
-on that grid since 0061: until then the keys left it off it (0.52 went
+on that grid since 0048: until then the keys left it off it (0.52 went
 to 0.57 or 0.60, MANGMI Air X, 2026-11-27).
 
 The Saturation slider is hidden: its handler does nothing upstream

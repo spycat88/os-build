@@ -25,7 +25,7 @@ const PLAYSTATION_LIBRARY_ID := "retroforge-playstation"
 const DESKTOP_LIBRARY_ID := "desktop"
 ## The Apps tab: applications, not games, gathered from their launch items' APP_TAG: the image's own
 ## desktop apps below, tagged as OGUI lists them, and PlayStation Remote Play's card
-## (library_playstation.gd). They stay on OGUI's Installed tab, not All Games (OGUI 0091). User
+## (library_playstation.gd). They stay on OGUI's Installed tab, not All Games (OGUI 0077). User
 ## request 2026-12-07.
 const APPS_TAB := "apps"
 const APP_TAG := "app"
@@ -463,7 +463,7 @@ func _add_game_settings_page() -> void:
 
 
 ## Game settings > Controller (controller_page.gd): a game's pad, gyro and button remapping, which
-## the Gamepad buttons open (OGUI patch 0103). Its button follows the RetroForge section's.
+## the Gamepad buttons open (OGUI patch 0089). Its button follows the RetroForge section's.
 func _add_controller_page() -> void:
 	var menu: Node = get_tree().root.find_child("GameSettingsMenu", true, false)
 	var page = load(plugin_base.path_join("controller_page.gd")).new()
@@ -792,7 +792,7 @@ func _watch_steam_tab(tab: Control) -> void:
 
 
 ## OGUI's library search filters only its own grids (Installed, All Games): our tabs follow it too,
-## the Xbox Cloud tab's tiles being on no other grid (OGUI 0085). A card shows while its name holds
+## the Xbox Cloud tab's tiles being on no other grid (OGUI 0071). A card shows while its name holds
 ## the search's text, case ignored, as library_menu.gd's _on_search.
 func _hook_search() -> void:
 	if _search_bar != null and is_instance_valid(_search_bar):
@@ -908,7 +908,7 @@ func _library_menu(tab: Node) -> Node:
 
 ## library_menu.gd's _on_focus_updated: a smooth scroll that puts the card a third of its height
 ## from the top, except while touch or the mouse is in use.
-## Within 500 ms of a touch only (OGUI patch 0038's InputManager.pointer_recent): the touch count
+## Within 500 ms of a touch only (OGUI patch 0028's InputManager.pointer_recent): the touch count
 ## stayed above zero after a release it never saw, and the tab stopped following the D-pad for good.
 func _scroll_to_card(card: Control, tab: ScrollContainer) -> void:
 	var input_manager := get_tree().get_first_node_in_group("input_manager")
@@ -1053,7 +1053,7 @@ const IDLE_SLEEP_BUILDING_USEC := 1000
 var _library_refresh = load("res://core/ui/card_ui/library/library_refresh_state.tres")
 
 ## A launch enters the in-game state at once, but the game covers the shell only once OGUI's loading
-## screen is down (patch 0055): until then it is on screen with its spinner turning, which the
+## screen is down (patch 0043): until then it is on screen with its spinner turning, which the
 ## in-game pace held to ~20 uneven frames a second (Air X). The menu pace lasts until it goes.
 func _set_idle_pacing(in_game: bool) -> void:
 	if not _loading_screen:

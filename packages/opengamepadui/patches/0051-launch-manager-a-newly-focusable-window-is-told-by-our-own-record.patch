@@ -6,7 +6,7 @@ Subject: [PATCH] fix(LaunchManager): a newly focusable window is told by
 
 A launched app's window gets the focus when gamescope can focus it as
 OpenGamepadUI first lists it, or else when focusable_windows_updated
-reports it as added (0019, 0059). The signal's "from" list does not say
+reports it as added (0014). The signal's "from" list does not say
 that. It is the list as the core last read it, and
 get_focusable_windows(), which OpenGamepadUI calls for every new window
 of an app, is that read: a change OpenGamepadUI has read before the
@@ -18,7 +18,7 @@ every time).
 
 Such a window never got the focus. Alone, gamescope showed the game all
 the same, but with no window made the focused one, so a window of
-Steam's carrying the game's id could take the screen unseen by 0060.
+Steam's carrying the game's id could take the screen unseen by 0047.
 Started beside another game, the new one stayed hidden behind it: Hollow
 Knight beside a 3DS game, 5 launches in 10 (MANGMI Air X, 2026-11-27; in
 the two that were traced its window was listed before gamescope could

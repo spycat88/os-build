@@ -5,7 +5,7 @@ Subject: [PATCH] fix(LaunchManager): recent apps are names only
 
 launcher.json's "recent" list held a null (HW, KONKR Pocket FIT,
 2026-10-22: {"recent":["Hades",null,"Steam"]}). Play on a home card left
-on a replaced library item (patch 0023 fixes that card) saves its launch
+on a replaced library item (patch 0016 fixes that card) saves its launch
 item's name, and that card had none: in a release build the script error
 carries on with null, and update_recent_apps() put it first. Every reader
 then gets a null where a name belongs; the home screen reads each into a

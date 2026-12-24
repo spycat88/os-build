@@ -18,7 +18,7 @@
 #         pressed again. Guide -> layer guide with on_deactivation ui_guide (only_when_unused) then
 #         opens the OGUI menu on a lone tap and stays silent after Guide+R1. Clearing the stack
 #         (profile load, device removal, suspend) emits nothing. Replaces the first design (a
-#         mapping's other outputs held back until release), so every profile and OGUI 0024 moved
+#         mapping's other outputs held back until release), so every profile and OGUI 0017 moved
 #         ui_guide under the layer target. Drop with 0001 once upstream carries it.
 #   0003  ours, split out of the first 0002 (separate upstream PR): a profile load releases what the
 #         active layers produced first, as a device removal already does. OGUI loads its focus
@@ -28,7 +28,7 @@
 #   0004  ours, for upstream: the DBus target thresholds stick and trigger input (a direction or
 #         trigger "presses" past 0.60 / 0.75 and releases below), but chose that by the event's own
 #         capability, which for a profile-translated event is the DBus one. Since OGUI's focus
-#         profile (opengamepadui 0024) maps LeftStick -> ui_left.. and the analog triggers -> ui_l2 /
+#         profile (opengamepadui 0017) maps LeftStick -> ui_left.. and the analog triggers -> ui_l2 /
 #         ui_r2, the raw value went out on every change, and OGUI reads only 1.0 as pressed: the
 #         stick did not move focus and the analog triggers missed the on-screen keyboard's shift
 #         (L2) and enter (R2) nearly always. Goes by the event's source capability now.
@@ -46,7 +46,7 @@
 #         iio) and targets (Deck, DualSense, ...) keep polling. Drop once upstream carries it.
 #         THE DUALSENSE TARGET every board presents since 2026-12-17 is one that polls: every 4 ms
 #         (src/input/target/mod.rs), ~250 wakeups/s in emulators and at rest, where the xb360
-#         target, which Steam, GOG and Epic games get since 2026-12-20 (OGUI 0101), sleeps. Making it wait as xpad does needs the UHID device's fd, and uhid-virt 0.0.8 (the
+#         target, which Steam, GOG and Epic games get since 2026-12-20 (OGUI 0087), sleeps. Making it wait as xpad does needs the UHID device's fd, and uhid-virt 0.0.8 (the
 #         newest) keeps it private (no AsRawFd/AsFd on UHIDDevice): an uhid-virt change upstream, or
 #         a vendored copy, comes first. Measure it on hardware (0005's method) before deciding.
 #   0006  ours, building on upstream PR #590 (giodotblue: FastRPC discovery, the `fastrpc:` source
@@ -74,7 +74,7 @@
 #         gravity (player space), so a handheld held upright turns instead of steering. `mode`
 #         position (user request 2026-12-20, West of Loathing's cursor): the stick follows how far
 #         the handheld is turned from where the gyro came on, full at 20 degrees over the
-#         sensitivity; always on, holding the button sets a new centre. OGUI patch 0102 writes the
+#         sensitivity; always on, holding the button sets a new centre. OGUI patch 0088 writes the
 #         block from a game's Game settings > Controller Gyro rows. With 0006 the source of the
 #         gyro on Qualcomm boards. User request 2026-12-20: motion like a Steam Deck's.
 #   0008  ours, for upstream: a press that activates a layer is handled first in its frame. evdev

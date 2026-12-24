@@ -1,7 +1,7 @@
 extends RefCounted
 ## Settings > Controllers > "Keyboard vibration": a short buzz from the handheld's motor when a key of
 ## the on-screen keyboard goes down, by touch, by A on the focused key or by its gamepad shortcut
-## (X Backspace, L2 Shift, R2 Enter), as OGUI's key_down signal reports it (patch 0073). Off, Light,
+## (X Backspace, L2 Shift, R2 Enter), as OGUI's key_down signal reports it (patch 0059). Off, Light,
 ## Medium (the default) or Strong. Enter buzzes longer, Shift shorter. Moving between keys never
 ## buzzes: on these motors a buzz per D-pad step is noise, and Plasma's keyboard does not either.
 ##
@@ -41,7 +41,7 @@ var _dropdown: Control  # OGUI Dropdown
 var _keyboards: Array[Node] = []
 
 
-## Listen to every on-screen keyboard (one, in card_ui). Without patch 0073 there is no key_down
+## Listen to every on-screen keyboard (one, in card_ui). Without patch 0059 there is no key_down
 ## and nothing buzzes.
 func setup(scene_tree: SceneTree) -> RefCounted:
 	tree = scene_tree

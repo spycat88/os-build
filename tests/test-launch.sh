@@ -403,7 +403,7 @@ python3 -c 'import json,os,sys; d=json.load(open(sys.argv[1])); sys.exit(any(not
 
 # =================================================================================================
 CASE="every emulator definition"
-# A gamepad_profile replaces what OGUI's intercept did for Guide (OGUI patch 0024 adds the same to
+# A gamepad_profile replaces what OGUI's intercept did for Guide (OGUI patch 0017 adds the same to
 # its own JSON profiles): Guide holds a layer whose on_deactivation taps dbus ui_guide only when the
 # layer went unused (InputPlumber 0002, upstream PR #771), and that layer maps South -> ui_quick
 # (quick bar) and North -> ui_osk (keyboard). CPAN::Meta::YAML (core perl) reads our block-style profiles.

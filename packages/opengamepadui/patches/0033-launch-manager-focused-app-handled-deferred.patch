@@ -15,7 +15,7 @@ Chromium window adopted while the kept Steam client ran (KONKR Pocket
 FIT, 2026-11-01, issue #28).
 
 The handler now only queues the change; _on_focused_app_changed does
-the rest after process() has returned, as 0019 already does for the
+the rest after process() has returned, as 0014 already does for the
 focusable-windows handler's switch_window. Every other handler of the
 primary XWayland's signals here already defers its work.
 

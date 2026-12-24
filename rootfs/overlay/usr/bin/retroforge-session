@@ -218,7 +218,7 @@ GS_ARGS="$GS_ARGS $RETROFORGE_GAMESCOPE_SHELL_ARGS -R $GS_STARTUP -T $GS_STATS"
 #                            layer inside the GAME process reads it.
 export MANGOHUD_CONFIGFILE="${GS_RUNDIR}/mangoapp.conf"
 echo "no_display" >"$MANGOHUD_CONFIGFILE"
-# Options OpenGamepadUI adds to every overlay preset it writes there (its patch 0068): on an OLED the
+# Options OpenGamepadUI adds to every overlay preset it writes there (its patch 0054): on an OLED the
 # overlay sits in one corner for hours, so grey text and no background box.
 if [ "$RETROFORGE_PANEL_OLED" = 1 ]; then
   export RETROFORGE_OVERLAY_OPTIONS="${RETROFORGE_OVERLAY_OPTIONS-text_color=A0A0A0,background_alpha=0}"

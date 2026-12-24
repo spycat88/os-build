@@ -3,7 +3,7 @@
 # The gamepad in the store sign-in's Chromium window, which takes no gamepad input of its own. `store
 # <s> sign-in` declares this profile to OpenGamepadUI while the window is up, as retroforge-launch
 # declares an emulator's, and OGUI loads it whenever the window has focus (its own focus profile
-# otherwise, so the pad drives its on-screen keyboard as usual; OGUI patch 0024).
+# otherwise, so the pad drives its on-screen keyboard as usual; OGUI patch 0017).
 #
 # The D-pad sends the arrow keys, which Chromium's spatial navigation (--enable-spatial-navigation)
 # turns into moving between the page's links, fields and buttons. A presses Enter, B Escape (a

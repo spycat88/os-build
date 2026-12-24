@@ -2,7 +2,8 @@
 #
 # Was a prebuilt pin of upstream's aarch64 release tarball until 2026-10-02, when the first hardware
 # boot (KONKR Pocket FIT, SM8650) showed v0.46.1 needed patches on these boards. Pinned to v0.47.0
-# (upstream main, a79179dc) on 2026-11-12, which merged four of ours, dropped then:
+# (upstream main, a79179dc) on 2026-11-12, which merged four of ours, dropped then (old numbers, see
+# Renumbered below):
 #
 #   0001  upstream #542 (fc711f05): HardwareManager no longer crashes on a devicetree board without DMI.
 #   0002  upstream #540 (961c137d): the install dialogs' custom_maximum_size renamed for Godot 4.7.
@@ -12,62 +13,62 @@
 #
 # Still carried:
 #
-#   0004  ours, for upstream: an app that exits before creating a window never left the running
+#   0001  ours, for upstream: an app that exits before creating a window never left the running
 #         list (its type stays unknown, and only X11/Wayland apps get the is_running() checks), so
 #         a ROM whose emulator is not installed hung on the loading screen and the plugin's EXIT
 #         hook never ran. While the type is unknown, mark the app stopped on the first failed
 #         is_running() check (the reaper it tracks outlives every process of the app), ~1 s.
-#   0005  ours, for upstream (to confirm with the authors first): a missing default performance
+#   0002  ours, for upstream (to confirm with the authors first): a missing default performance
 #         profile is created from the settings applied at that moment, which on a fresh install
 #         is when the last game stops -- a game's CPU core count became the default and stayed
 #         applied after it exited (HW, Pocket FIT, 2026-10-04). Save the startup settings as the
 #         default of each profile state (docked = charging, undocked) that has none.
-#   0006  ours, for upstream (branch feat/power-profiles-without-tdp): power profiles on a GPU
+#   0003  ours, for upstream (branch feat/power-profiles-without-tdp): power profiles on a GPU
 #         with no TDP. PowerStation's devfreq backend offers them (CPU + GPU governor pairs), but
 #         the menu only showed the dropdown for a matched AMD APU, only in simple mode, and as
 #         presets that also reset cores / GPU clocks; a mode toggle forced max-performance. For
 #         a GPU without a TDP: dropdown in both modes, a choice applies alone, toggles keep it.
 #         The dropdown sits above the Advanced Mode toggle (a profile sets CPU + GPU governors).
-#   0007  ours, for upstream (branch fix/profile-key-app-id): a game's performance profile was saved
+#   0004  ours, for upstream (branch fix/profile-key-app-id): a game's performance profile was saved
 #         under a hash of its card NAME, so renaming a card lost it (RetroForge renames same-named ROM
 #         cards, and a metadata scrape will rename them all). Keyed by provider + app id now (for
 #         RetroForge ROMs, <system>/<file>); a profile saved under the name is still loaded.
-#   0008  ours, for upstream: the home banner's god-rays shader (screen texture with mipmaps,
+#   0005  ours, for upstream: the home banner's god-rays shader (screen texture with mipmaps,
 #         animated with TIME) and the focused card's god-rays + shine keep the whole UI redrawing
 #         every frame, so low_processor_mode never idles: measured 47 ms of GPU per frame, the
 #         Adreno 610 pinned at 1050 MHz and the shell at ~20 fps doing nothing (Air X, 2026-10-10;
 #         hiding that one node took the shell to zero submits and the GPU to runtime-suspend).
 #         A Settings > General "Animated Effects" toggle (general/animated_effects), off by
 #         default, gates those shaders.
-#   0009  ours, for upstream: the home banner's tile collage was clipped with clip_children (an
+#   0006  ours, for upstream: the home banner's tile collage was clipped with clip_children (an
 #         offscreen canvas group + mask every frame) by an all-opaque gradient, i.e. a plain
 #         rectangle. clip_contents (a scissor) gives the same picture: 19.6 -> 13.9 ms of GPU per
 #         frame on the Adreno 610 at 1920x1080 (Air X, 2026-10-10).
-#   0010  ours, for upstream: InputPlumberInstance emits its signals (input_event through its
+#   0007  ours, for upstream: InputPlumberInstance emits its signals (input_event through its
 #         DBusDevices, composite_device_added, started) from inside process() while bound, so a
 #         handler calling back into it panics in godot-rust and gets nil. Pressing A on Gamepad
 #         Settings made is_running() fail ("InputPlumber service not available"), and the icon
 #         processor's get_composite_device() failed on every gamepad action (empty device name,
 #         default icons). 130+ panics a session (Air Y, 2026-10-11). Handlers connected deferred.
-#   0011  ours, for upstream: SettingsManager.get_value without a default logged a ConfigFile
+#   0008  ours, for upstream: SettingsManager.get_value without a default logged a ConfigFile
 #         error per unset key (six per game in the launch settings), erase on an unset key
 #         another. (The plugin store menu's offline null, its third fix, is upstream's 3a2b6c9a in
 #         v0.47.0: get_plugin_store_items() returns {} now.)
-#   0012  ours, for upstream: MANGMI pads matched no icon mapping (a warning per icon refresh);
+#   0009  ours, for upstream: MANGMI pads matched no icon mapping (a warning per icon refresh);
 #         the Xbox Series mapping takes "MANGMI". Digital L2/R2 (Gamepad:Button:*Trigger) get the
 #         trigger icons, and Gamepad Settings stops warning about the Sync capability.
-#   0013  ours, for upstream: one GPU needs no glxinfo to be found active. On SoC boards glxinfo was
+#   0010  ours, for upstream: one GPU needs no glxinfo to be found active. On SoC boards glxinfo was
 #         absent ("Failed to run glxinfo"); the image has it now (mesa-utils, for PortMaster) and it
 #         still names no card: "Could not identify active GPU" on every query (stock pck, Air X,
 #         2026-11-27).
-#   0014  ours, for upstream: the home screen warned for each recent app no library provides
+#   0011  ours, for upstream: the home screen warned for each recent app no library provides
 #         (an emulator started on its own, Steam, a ROM before its plugin library loads) on every
 #         refresh; the icon processor flipped the device name to "" on OGUI's own actions.
-#   0015  ours, for upstream: the main menu's running-game card showed "Game Name" for an app no
+#   0012  ours, for upstream: the main menu's running-game card showed "Game Name" for an app no
 #         library provides (an emulator opened from RetroForge's Emulators page): it returned early
 #         when the library lookup missed, also skipping its window buttons. Falls back to the launch
 #         item's name, as the quick bar does (HW, Pocket ACE, 2026-10-17).
-#   0018  ours, for upstream: joining Wi-Fi from Settings > Network saved a password one character
+#   0013  ours, for upstream: joining Wi-Fi from Settings > Network saved a password one character
 #         too long and the UI had no way to undo it (HW, Air X, 2026-10-18). NetworkManager stored
 #         exactly what the dialog held, and the dialog never cleared its field: a mistyped password
 #         stayed behind the dots and went out again on every retry. Every join also added a profile
@@ -80,7 +81,7 @@
 #         Connected only when activated, and a new core instance once the old one loses the Wi-Fi
 #         device (after a NetworkManager restart it knew only the P2P device, so joins had no
 #         effect). First boot: same field/submit fixes.
-#   0019  ours, for upstream: a launched app's new windows switched the gamescope baselayer to the
+#   0014  ours, for upstream: a launched app's new windows switched the gamescope baselayer to the
 #         first new one, and the ids come sorted: Steam's Big Picture window arrived with helper
 #         windows of lower id that never become focusable, one of those got the focus and was then
 #         dropped as not focusable, and nothing switched to Big Picture -- a black screen over a running
@@ -90,19 +91,25 @@
 #         godot-rust refuses while it is bound). When the focused window goes (a launcher's
 #         short-lived startup window), the app's newest focusable window gets the focus, from
 #         either handler; it is removed only when there is none (issue #29: loading screen over a
-#         running Steam, KONKR Pocket FIT, 2026-11-01; was a separate 0044).
-#   0022  ours, for upstream: LaunchManager warned about every orphan window (one no running app
+#         running Steam, KONKR Pocket FIT, 2026-11-01; was a separate old 0044). Only a window gamescope
+#         lists as focusable is focused: an override-redirect popup (a Qt menu or drop-down) never is,
+#         and as the fallback it became the baselayer window, shown over the whole screen under the
+#         pointer, and the click that opened it hit one of its items (RPCS3, Open's mouse, Pocket FIT
+#         2026-11-26; was a separate old 0059). One that becomes focusable later gets the focus from the
+#         focusable-windows handler, also when another window has it.
+#   0015  ours, for upstream: LaunchManager warned about every orphan window (one no running app
 #         claims) on every check_running(), once a second. Steam kept running between games has a
 #         dozen such windows, so the journal took two lines a second idle in the menu and ~4.5
 #         during a game (HW, KONKR Pocket FIT, 2026-10-22). Warned once per change of the set now.
-#   0023  ours, for upstream: the home screen reused a recent app's card by name, so a game a library
+#   0016  ours, for upstream: the home screen reused a recent app's card by name, so a game a library
 #         dropped and added again kept a card on the old LibraryItem, which has no launch item: its
 #         page showed no art and Play did nothing (HW, KONKR Pocket FIT, 2026-10-22: Hades, first
 #         listed by Steam's desktop shortcut, which the RetroForge plugin removes). A card frees
 #         itself on removed_from_library, but does not listen from the start (once its art has
-#         loaded; since 0032, in a scroller, a frame after it gets its item). Reused now only while
-#         it shows the very item.
-#   0024  ours, agreed with ShadowApex 2026-10-26: no InputPlumber intercept mode. OGUI loads
+#         loaded; since 0024, in a scroller, a frame after it gets its item). Reused now only while
+#         it shows the very item. The library tabs kept a card per name the same way, on the same
+#         terms now (HW, MANGMI Air X, 2026-10-24: Hades again; was a separate old 0035).
+#   0017  ours, agreed with ShadowApex 2026-10-26: no InputPlumber intercept mode. OGUI loads
 #         ogui_focus.json (every input -> its DBus UI action) while it has focus, and in game the
 #         game's profile: OGUI's per-game setting, else the one the launcher declares in
 #         $XDG_RUNTIME_DIR/opengamepadui/game_profile (retroforge-launch, "gamepad_profile"), else
@@ -119,7 +126,7 @@
 #         loads goes through launch_manager.profile_filter first: the plugin's Nintendo button layout
 #         hands back its swapped copy, so the plain one is never live (2026-12-13: with the layout on,
 #         the left menu over a game ran unswapped until the plugin's next check, B opened the game card).
-#   0025  ours, for upstream: a game started from the Steam client's own UI, with the client launched by
+#   0018  ours, for upstream: a game started from the Steam client's own UI, with the client launched by
 #         OGUI as an app of its own (Main menu > Emulators > Steam Client), got the client's app id:
 #         RunningApp stamps STEAM_GAME on every window of the app, every check, and the game runs under
 #         the client. gamescope reported the client focused and Steam gave the game no Steam Input (HW,
@@ -127,7 +134,7 @@
 #         keeps that id now, goes ahead of the app's in the baselayer app ids while focused, and
 #         LaunchManager maps it to the app. Same ids as before for steam://rungameid, clientless and
 #         every other launch.
-#   0026  ours, for upstream: card_ui.tscn's MarginContainer sizes the on-screen keyboard to the whole
+#   0019  ours, for upstream: card_ui.tscn's MarginContainer sizes the on-screen keyboard to the whole
 #         screen, and its root passed mouse events, so while it was up it took every touch above the menu:
 #         a dialog's Submit over the keyboard could not be tapped (HW, MANGMI Air X, 2026-10-23: Settings
 #         > Network's Wi-Fi password). The root ignores mouse events now; the keys and their panel still
@@ -135,22 +142,22 @@
 #         reached the menu, a tap on the field opened it again and the SpacerGrowerEffect pushed
 #         the menu up by another keyboard height per tap (HW, MANGMI Air X, 2026-10-23; was a
 #         separate 0028).
-#   0027  ours, for upstream: Wi-Fi rows were keyed by SSID but made per access point, so a network with
+#   0020  ours, for upstream: Wi-Fi rows were keyed by SSID but made per access point, so a network with
 #         two radios or mesh nodes showed twice, and showing Settings > Network started two refreshes at
 #         once that each made rows (HW, MANGMI Air X, 2026-10-23). One row per network, for its strongest
 #         access point, which a join takes too; one refresh at a time, none while hidden.
-#   0029  ours, for upstream: Forget network (0018) is in the password dialog, which only secured networks
+#   0021  ours, for upstream: Forget network (0013) is in the password dialog, which only secured networks
 #         opened, so the open network in use could not be forgotten (HW, MANGMI Air X, 2026-10-23). That
 #         network opens it too, without the password field and Submit: only Forget network. The
 #         first-boot screen, which shares the network list and has no Forget, ignores that network
 #         instead of showing it a password dialog.
-#   0030  ours, for upstream: CardButton emitted "pressed" when a click or tap went down, so Submit closed
+#   0022  ours, for upstream: CardButton emitted "pressed" when a click or tap went down, so Submit closed
 #         the Wi-Fi dialog under the finger and the release landed on the row behind it (HW, MANGMI Air
 #         X, 2026-10-24). "pressed" on release over the button, as Godot's buttons; button_down unchanged.
-#   0031  ours, for upstream: AudioManager.set_volume() sets the level only, and WirePlumber restores a
+#   0023  ours, for upstream: AudioManager.set_volume() sets the level only, and WirePlumber restores a
 #         sink's saved mute at every boot, so a muted speaker stayed silent while the slider and keys
 #         moved the level (HW, MANGMI Air X, 2026-10-24). A volume above zero now also unmutes the sink.
-#   0032  ours, for upstream: every card loaded its art when built, and each library tab builds a card
+#   0024  ours, for upstream: every card loaded its art when built, and each library tab builds a card
 #         per item, so a library's whole art stayed in GPU memory: 872 MiB in the idle shell with 1,000
 #         games (HW, MANGMI Air X, 2026-10-24). A card in a ScrollContainer now loads it within a screen
 #         of the visible part and drops it past three or 10 s after the container hides
@@ -161,73 +168,72 @@
 #         Dropped art is freed only as frames are drawn, and the shell draws none behind a game or with
 #         nothing to show, so three are drawn, not presented, after a hidden container's art is dropped
 #         (Docker, llvmpipe, 600 games, 12 s after leaving the library: 320 MiB held before, 192 after).
-#   0033  ours, for upstream: launcher.json's "recent" list held a null, saved by Play on a home card
-#         left on a replaced library item (0023), and every reader got a null for a name (the home
+#   0025  ours, for upstream: launcher.json's "recent" list held a null, saved by Play on a home card
+#         left on a replaced library item (0016), and every reader got a null for a name (the home
 #         screen reads each into a String: a script error). get_recent_apps() returns names only, and
 #         saving the list drops the rest (HW, KONKR Pocket FIT, 2026-10-22).
-#   0035  ours, for upstream with 0023: the library tabs kept a card per name, left on a replaced
-#         LibraryItem with no launch item (placeholder art, nothing to Play) when a library dropped a
-#         game and added it again (HW, MANGMI Air X, 2026-10-24: Hades, once the plugin dropped Steam's
-#         desktop shortcut). A card is reused only while it shows the very item.
-#   0036  ours, for upstream: each card masked its art to its rounded corners with clip_children (a
+#   0026  ours, for upstream: each card masked its art to its rounded corners with clip_children (a
 #         canvas group, an offscreen pass per card every frame), and its shadow filled the card behind
 #         the art twice. Library > All Games, 18 cards, Adreno 610 (HW, MANGMI Air X, 2026-10-24):
 #         3.2 + 2.1 of 14.4 ms of GPU per frame under Vulkan; under OpenGL each group also flushes the
 #         frame, and the page drew at 31 fps with the GPU 42% busy. The art rounds its own corners in
 #         a shader now, the panel masks only while a progress bar or focus effect is over the art, and
-#         the shadow draws its ring only: 59 fps under OpenGL.
-#   0037  ours, for upstream: 164 Buttons with an empty _process, the context bar's hidden debug label
+#         the shadow draws its ring only: 59 fps under OpenGL. A raised card's shadow rises with it
+#         (RaiseEffect tweens its offset too): left where the card rested, the uncovered strip showed
+#         the ring around nothing, a pale box under the focused card (user, Pocket Max, 2026-12-21;
+#         was a separate old 0110).
+#   0027  ours, for upstream: 164 Buttons with an empty _process, the context bar's hidden debug label
 #         rebuilt every frame, and 19 ScrollerJoysticks polling a centred stick: the idle shell's main
 #         thread 12% -> 9.5% of a core (HW, MANGMI Air X, 2026-10-24).
-#   0038  ours, for upstream: home and the library skip scrolling to the focused card while
+#   0028  ours, for upstream: home and the library skip scrolling to the focused card while
 #         InputManager.current_touches > 0 or the left button is down. A touch release that never
 #         reached InputManager left the count above zero, and the library no longer followed the D-pad
 #         (HW, MANGMI Air X, 2026-10-25). They now skip it only within 500 ms of the last touch, drag
 #         or mouse button (InputManager.pointer_recent).
-#   0039  ours, RetroForge-only: no plugin store and no plugin manager. RetroForge ships its one plugin
+#   0029  ours, RetroForge-only: no plugin store and no plugin manager. RetroForge ships its one plugin
 #         in the image and updates it by OTA; the store offered plugins that cannot work here (the
 #         Steam plugin's sign-in runs steamcmd, x86), and the Plugins page could disable ours. The
 #         two Settings buttons go (their menus stay, tabs are set by index, but fetch and poll
 #         nothing), and the first boot's plugin step skips itself (user, 2026-10-29).
-#   0040  ours, for upstream: HardwareManager read all ~42,000 lines of pci.ids for a platform GPU
+#   0030  ours, for upstream: HardwareManager read all ~42,000 lines of pci.ids for a platform GPU
 #         (no PCI vendor id, and "" prefixes every line: 0.6 s before the first frame, MANGMI Air
 #         X), ran vulkaninfo only to match PCI ids such a card has none of, and read every sysfs
 #         attribute with a `cat` process. A card without a vendor id skips the lookup, vulkaninfo
 #         runs only when a card has PCI ids, attributes are read directly.
-#   0041  ours, for upstream: InputIconManager loaded all sixteen icon mappings, with their
+#   0031  ours, for upstream: InputIconManager loaded all sixteen icon mappings, with their
 #         textures, three times while it was created, and each icon lookup loaded the device's
 #         mapping again (~3,000 of the 3,600 resources loaded at startup, MANGMI Air X). One pass
 #         collects both maps, and the mappings in use are held. As Resources (2026-12-21, Mac VM):
 #         held typed as InputIconMapping, the keyboard's InputIconKeyboardMapping loaded as null,
 #         and on keyboard input every button prompt (the bottom bar's too) went blank.
-#   0042  ours, for upstream: the Disks settings menu built a card per partition (~85 on a
+#   0032  ours, for upstream: the Disks settings menu built a card per partition (~85 on a
 #         handheld's internal storage) as the card UI loaded and again when udisks2 settled: ~2 s
 #         on the main thread before the first frame (MANGMI Air X). Built when the menu is shown;
 #         a change while hidden only marks them out of date.
-#   0043  ours, for upstream: focused_app_updated's handler (current app, app_switched, gamepad
+#   0033  ours, for upstream: focused_app_updated's handler (current app, app_switched, gamepad
 #         profile) ran inside GamescopeInstance.process(), and what it calls goes back into the
 #         instance (get_xwayland): godot-rust refuses that, and OpenGamepadUI died of SIGSEGV
 #         when the store sign-in's Chromium window was adopted while the kept Steam client ran
 #         (KONKR Pocket FIT, 2026-11-01, issue #28). The handler now only queues the change.
-#   0045  ours, for upstream: the volume keys moved the volume by 6%, and left/right moved the quick
+#   0034  ours, for upstream: the volume keys moved the volume by 6%, and left/right moved the quick
 #         settings volume slider by 1 and the brightness slider by 3 (user, 2026-11-08). All move by 5
-#         now; a slider snaps what it shows to its step (the keys' landing on the 5 grid is 0061's).
+#         now; a slider snaps what it shows to its step (the keys' landing on the 5 grid is 0048's).
 #         The Saturation slider is hidden: its handler does nothing upstream ("TODO: Deprecate").
-#   0046  ours, for upstream: Settings > General showed "Unknown" for BIOS Version and an empty Vendor
+#   0035  ours, for upstream: Settings > General showed "Unknown" for BIOS Version and an empty Vendor
 #         on every Arm board (no DMI on a devicetree board) and the core types for CPU Model
 #         (lscpu's model names on Arm, "Cortex-A510 Cortex-A715 ..."). CPU Model is now the SoC's
 #         name from Qualcomm socinfo (by soc0/soc_id, e.g. 603 "Qualcomm Dragonwing QCS8550";
 #         unlisted ids "Qualcomm <machine>"), the BIOS and Vendor rows hide when empty, and a Memory
 #         row shows MemTotal rounded to the capacity sold (8, 12, 16 GB...); Kernel Version drops
 #         uname's trailing newline, which made its row two lines tall (user, 2026-11-09).
-#   0047  ours, for upstream: the volume sliders showed 0 at startup while the speaker played. The
+#   0036  ours, for upstream: the volume sliders showed 0 at startup while the speaker played. The
 #         volume is read once, asynchronously, from AudioManager._init(): the menus are built before
 #         it arrives and nothing tells them, and before WirePlumber has a default sink the read fails
 #         (-1) and is never retried; the volume keys stepped from that 0 too. It is now retried once a
 #         second for up to 30 s and announced with volume_read, which the menus show without writing
-#         it back (that would clear a mute, 0031; the 5-step slider of 0045 snaps it on screen only)
+#         it back (that would clear a mute, 0023; the 5-step slider of 0034 snaps it on screen only)
 #         and without the volume indicator (user, 2026-11-05).
-#   0048  ours, for upstream: the screen dimmed after the inactivity timeout while a game was being
+#   0037  ours, for upstream: the screen dimmed after the inactivity timeout while a game was being
 #         played. PowerSaver restarted its timers from _input(), but InputManager (a later sibling, so
 #         its _input() runs first) marks every Godot joypad event handled while InputPlumber runs. The
 #         menu's input comes over DBus and got through; a game's comes only as those joypad events
@@ -235,40 +241,40 @@
 #         window's window_input signal, emitted before any node handles the event; a stick resting
 #         below 0.2 is not activity (user, 2026-11-09). A Play Together guest's pad (Sunshine's
 #         045e:0b13, which Godot's joypad driver reads too) is not activity either (user, 2026-11-30).
-#   0049  ours, for upstream: a secured network's password dialog, on the first-boot network screen
+#   0038  ours, for upstream: a secured network's password dialog, on the first-boot network screen
 #         and in Settings > Network, opened with no on-screen keyboard (only A on the field opened
 #         it). It opens with the dialog now (not for the open network in use), and Enter on the
 #         keyboard submits the password in both. On first boot Enter only closed the keyboard and
 #         gave the focus back to the field, whose unset D-pad neighbours let the network list behind
-#         the dialog take it; the neighbours stay in the dialog now (as 0018 did for Settings >
+#         the dialog take it; the neighbours stay in the dialog now (as 0013 did for Settings >
 #         Network), and after a submit the focus goes to Next, not back to the list (user,
 #         2026-11-10). Settings' Enter submitted before the keyboard's refocus of the field, which
 #         could leave the focus on the hidden field: both submit deferred now. A tapped Submit on
 #         first boot closes a keyboard still up (user, 2026-11-09).
-#   0051  ours, for upstream: in Settings and a game's settings the D-pad could not move between the
+#   0039  ours, for upstream: in Settings and a game's settings the D-pad could not move between the
 #         category list and its page: Right on a category did nothing (only A opened it, e.g. Display
 #         > Scale) and Left on a page did nothing (only B), as each column's FocusGroup points Left and
 #         Right at the control itself (user, 2026-11-11). Right on a category opens its page, as A
 #         does; Left on a page goes back, as B does, where Left has nothing to do there (not on a
 #         slider, a text field, a list or tab bar that uses Left, a row with a left neighbour, or a
 #         dialog), and only from the page itself, not a level it opened.
-#   0052  ours only: the output list (Settings > Audio, quick settings) leaves out retroforge-fallback,
+#   0040  ours only: the output list (Settings > Audio, quick settings) leaves out retroforge-fallback,
 #         the silent sink rootfs keeps for WirePlumber restarts (99-retroforge-fallback.conf). It was
 #         Audio/Duplex to stay out of that list, but on a board without a mic that made it the default
 #         source and SDL3 played into it (#45); as an Audio/Sink the list would offer it otherwise.
-#   0053  ours, for upstream: check_running() read every process's environment every second to sort
+#   0041  ours, for upstream: check_running() read every process's environment every second to sort
 #         the processes by OGUI_ID: 332 environments, 24-40 ms of the main thread a second, during
 #         games too (Air X). An environment only changes when the process execs, so a new pid is read
 #         in its first three checks, every other one once in 30 (staggered by pid), and a pid that has
 #         gone is forgotten (ogui_id_cache.gd).
-#   0054  ours, for upstream: InputManager._input() asked InputPlumberInstance.is_running() for every
+#   0042  ours, for upstream: InputManager._input() asked InputPlumberInstance.is_running() for every
 #         input event, a new DBus proxy and a blocking NameHasOwner round trip each time, then dropped
 #         the event when it came from a joypad. During a game Godot's joypad driver reads
 #         InputPlumber's virtual pad, so that was every stick and button change: ~194 calls a second,
 #         about 1 ms of OGUI CPU per event and ~20 ms/s in dbus-broker (Air X, Megabonk, 2026-11-22).
 #         InputPlumberRunning asks at most once a second and follows the started / stopped signals;
 #         both input managers drop a joypad event first, before building its debug message.
-#   0055  ours, for upstream: the game loading screen faded out once the launched app's first window
+#   0043  ours, for upstream: the game loading screen faded out once the launched app's first window
 #         appeared, which for a Steam game through a running client is Steam's own, long before the
 #         game's, and never came up while OGUI was still in the in-game state. OGUI's overlay then
 #         went clear and gamescope's held frame of the window it focused last (the previous game)
@@ -291,63 +297,56 @@
 #         and "opaque" texture metadata). The choices are in loading_art.gd (test-ogui-patches.sh).
 #         OGUI's own screen until art is found and for a launch without any. An app OGUI did not
 #         start (taken up when its window has the focus) gets none.
-#   0056  ours, for upstream: the launch menu gave game settings the launcher's own data dictionary,
+#   0044  ours, for upstream: the launch menu gave game settings the launcher's own data dictionary,
 #         and game settings erases its "item" when it closes. After the first visit the launcher had no
 #         game ("No library item found", its button stopped following installs) and the next visit to
 #         game settings had none either, so RetroForge's per-game section was hidden until the game was
 #         opened again (OGUI's own title kept the last name). Game settings gets a copy now.
-#   0057  ours: the focused game card was hard to find (it rose and grew 2%; its shine and god rays are
-#         off with Animated Effects, 0008). Every other card's art is now at 60% brightness while a card
+#   0045  ours: the focused game card was hard to find (it rose and grew 2%; its shine and god rays are
+#         off with Animated Effects, 0005). Every other card's art is now at 60% brightness while a card
 #         has the focus; nothing animated, so the interface still idles. The player's choice, over an
 #         outline in the theme's colors and the game's name on the focused card, which were tried too.
-#   0058  ours, for upstream: PowerSaver dims to 10% after 5 minutes idle and undoes it on input, so a
+#   0046  ours, for upstream: PowerSaver dims to 10% after 5 minutes idle and undoes it on input, so a
 #         shell that stopped while dimmed (a reboot over SSH, a crash, a session restart) left the panel
 #         at 10%, systemd-backlight saved that, and every boot came up at 10% (user, 2026-11-26). The
 #         level from before the dim is kept in user://undim-brightness while dimmed; the next start
 #         restores it, and rootfs's undim-backlight (retroforge-session ExecStopPost) writes it back
 #         before systemd-backlight saves.
-#   0059  ours, for upstream: a new window of a launched app that gamescope does not list as focusable
-#         still got the focus when no new window was focusable (0019's fallback). An override-redirect
-#         popup (a Qt menu or drop-down) never is: it became the baselayer window, gamescope showed it
-#         over the whole screen under the pointer, and the click that opened it hit one of its items
-#         (RPCS3, Open's mouse, Pocket FIT 2026-11-26). Only focusable windows are focused now; one that
-#         becomes focusable later gets the focus from the focusable-windows handler, also when another
-#         window has it.
-#   0060  ours, for upstream: a game a running Steam client started sometimes ran behind Steam's black
+#   0047  ours, for upstream: a game a running Steam client started sometimes ran behind Steam's black
 #         Store page: OGUI made Steam's hidden desktop window ("SP Desktop") the baselayer window, Steam
 #         then showed it, and the game's own window was never the app's (Steam's reaper starts it, with
 #         the game's Steam app id), so OGUI never switched to it (Parking Garage, Air X, 2026-11-27).
 #         A window with the launched Steam app id is the app's now, and while it can be focused no
 #         window of Steam's gets the focus from OGUI; one that has it hands it to the game. The
-#         focusable-windows handler chooses its window deferred, as 0043's (a focused window that is
+#         focusable-windows handler chooses its window deferred, as 0033's (a focused window that is
 #         gone still loses the focus inside the signal): inside gamescope's signal these checks
 #         panicked ("already bound", 1,554 in one launch through a running client, Air X) and let
 #         any window through.
-#   0061  ours, for upstream: one press of a volume key ran nine `wpctl set-volume` and nine
+#   0048  ours, for upstream: one press of a volume key ran nine `wpctl set-volume` and nine
 #         `set-mute`: the key's change was announced to the two volume sliders, each wrote it back
 #         twice (snapped to its step, then as given), and a write that changed the level was
 #         announced again. They raced: a press moved the speaker by 0 to 10, and a level set
 #         elsewhere jumped (0.30 to 0.97 on one press; Air X, 2026-11-27). A press now reads the
 #         system's level, moves to the next multiple of 5 that way and writes once; a slider shown a
 #         level set elsewhere does not write it back.
-#   0062  ours, with 0024: a launcher's declared profile was loaded for whichever app had the focus
+#   0049  ours, with 0017: a launcher's declared profile was loaded for whichever app had the focus
 #         (Hollow Knight beside a 3DS game got Azahar's hotkeys; Air X, 2026-11-27): now only for the
 #         launcher's own app (its OGUI_ID), or, declared outside OGUI, for an app OGUI did not start.
 #         And a game whose own profile file is gone was left on the focus profile after a menu
 #         visit, with no input: such a profile is passed over (declared, then global, then default).
-#   0063  ours, with 0018: a failed join asks for the password again up to 45 s later; with the Network
+#   0050  ours, with 0013: a failed join asks for the password again up to 45 s later; with the Network
 #         page left, the keyboard opened over whatever was on the screen (the dialog itself did
 #         not), and the menu under it lost the focus. The prompt, its keyboard and the page's B now
 #         need the page on the screen; a prompt that comes later is dropped, selecting the network
 #         asks again.
-#   0064  ours, for upstream: a launched app's window only got the focus if gamescope could focus it
+#   0051  ours, for upstream: a launched app's window only got the focus if gamescope could focus it
 #         when OGUI first listed it, or if focusable_windows_updated reported it as added, and that
 #         signal's "from" list is whatever was last read: OGUI's own reads (one per new window) made
 #         it equal to "to", and an emptied list kept the last game's window ids, which the next
 #         launch gets again. Half of Hollow Knight's launches beside a 3DS game left it hidden behind
 #         it for good; alone, gamescope showed a game anyway, with no focused window set (Air X,
 #         2026-11-27). OGUI keeps its own record of the windows it has offered the focus.
-#   0065  ours, the player's request (2026-11-27): on a game's page (Play Now, opened with A on its
+#   0052  ours, the player's request (2026-11-27): on a game's page (Play Now, opened with A on its
 #         card) L1 and R1 show the game before or after it in the row or grid the page was opened
 #         from, Home's recent games or a library tab, without going back to pick it. In the order
 #         the cards are laid out (a grid's row runs on into the next), nothing past the ends, and
@@ -357,7 +356,7 @@
 #         still change tab, but its tab header no longer takes them while it fades out after the
 #         library is left (R1 60 ms after a card opened its page changed the tab behind the page).
 #         HW, MANGMI Air X.
-#   0066  ours, the player's request (2026-11-28): Settings > Disks listed udisks2's "unprotected"
+#   0053  ours, the player's request (2026-11-28): Settings > Disks listed udisks2's "unprotected"
 #         devices, every disk but the one holding /home, once per partition with no filesystem: the
 #         vendor's internal partitions (super, vbmeta, xbl, ...) and not the disk our data is on. It
 #         now shows /home's partition alone on its disk (internal storage or the SD card booted
@@ -380,10 +379,10 @@
 #         that goes is no crash: its drive card's deferred focus handler stops outside the tree (a
 #         release build crashed on get_viewport(), null there: SIGSEGV pulling the card out, HW),
 #         and its focus groups leave the focus stack before it is freed.
-#   0068  ours: the options in RETROFORGE_OVERLAY_OPTIONS are written after every performance overlay
+#   0054  ours: the options in RETROFORGE_OVERLAY_OPTIONS are written after every performance overlay
 #         preset, so they win. retroforge-session sets grey text and no background box on OLED panels,
 #         where the overlay sits in one corner for hours.
-#   0069  ours, for upstream: a game's Box art page pushed the game settings menu past both screen
+#   0055  ours, for upstream: a game's Box art page pushed the game settings menu past both screen
 #         edges, the section buttons on the left (Launch, Boxart, Library, RetroForge) off it. The
 #         logo and the two grid images took their width from the texture's aspect at a fixed height
 #         (EXPAND_FIT_WIDTH_PROPORTIONAL), so a wide logo set the menu's minimum width: Half-Life 2's
@@ -393,82 +392,82 @@
 #         and the page scrolls vertically. HW 2026-11-30, MANGMI Air X (OGUI's window 1185 px wide),
 #         HL2's Box art page: the menu fits, the section buttons at x = 75; the old expand_mode set
 #         live on the same page made the menu 1855 px wide and put them at x = -260.
-#   0070  ours, for upstream: Settings > Controllers scrolls. It was the one settings page that was not
+#   0056  ours, for upstream: Settings > Controllers scrolls. It was the one settings page that was not
 #         a ScrollContainer: its MarginContainer was anchored full-rect and grew both ways, so once
 #         the plugin's Calibration and Lighting sections made it taller than the page, Gamepad
 #         Settings slid over the page title and the last rows went off the bottom. Its root is a
 #         ScrollContainer following the focus, as General's is; the node paths the plugin uses
 #         (MarginContainer/VBoxContainer) stay. Reported 2026-12-01 on the Thor Lite.
-#   0071  ours: the UI scale is 1.1 until the player moves Settings > Display > Scale (1.0 before).
+#   0057  ours: the UI scale is 1.1 until the player moves Settings > Display > Scale (1.0 before).
 #         OGUI writes [display] scale only when the slider moves, so a scale a player chose stays;
 #         a first boot, and a device whose slider never moved (after an update), get 1.1. User
 #         decision 2026-12-01 (1.2), lowered to 1.1 2026-12-04.
-#   0072  ours, for upstream: a key that hides the keyboard, at the end of the full layout's last
+#   0058  ours, for upstream: a key that hides the keyboard, at the end of the full layout's last
 #         row, with a keyboard-hide icon. On the touchscreen nothing closed it before (B does on the
 #         pad). Upstream had half of it: KeyboardKeyConfig's SPECIAL type and CLOSE_KEYBOARD action
 #         and the keyboard's _handle_special(), which nothing called. A special key now goes there
 #         before the context check, a key's icon is shown, and get_text() copes with no input.
-#   0073  ours, for upstream: the keyboard emits key_down(key) when a key goes down (touch, or A on
+#   0059  ours, for upstream: the keyboard emits key_down(key) when a key goes down (touch, or A on
 #         the focused key) and when a gamepad shortcut acts (North Backspace, L2 Shift, R2 Enter);
 #         focus moves emit nothing. The plugin's keyboard vibration (osk_haptics.gd) listens to it.
-#   0074  ours, for upstream: keys type when released over themselves (a finger that slides off
+#   0060  ours, for upstream: keys type when released over themselves (a finger that slides off
 #         types nothing; they typed on any release), A types as it goes down (Enter and the special
 #         keys still on release: they close the keyboard, and A's release would reopen it from the
 #         field). Backspace, Delete, Space and the arrows act on press and repeat while held (0.6 s
 #         by touch, 0.45 s by A, then every 50 ms), and so do X (Backspace) and the D-pad's focus
 #         moves. Nothing repeated before.
-#   0075  ours, for upstream: Y types a space, L1/R1 move the cursor (Left/Right in a game), repeating
+#   0061  ours, for upstream: Y types a space, L1/R1 move the cursor (Left/Right in a game), repeating
 #         while held, with glyphs on Space and the arrow keys. L1/R1 switched the library tabs behind
 #         the keyboard before.
-#   0076  ours, for upstream: Home, End and Delete work in text fields (they did nothing), and the
+#   0062  ours, for upstream: Home, End and Delete work in text fields (they did nothing), and the
 #         arrows move a TextEdit's cursor too.
-#   0077  ours, for upstream: the Shift keys light up while a one-shot Shift or L2 is on, Caps Lock
+#   0063  ours, for upstream: the Shift keys light up while a one-shot Shift or L2 is on, Caps Lock
 #         while it is locked. A one-shot Shift lasts until a character is typed (a second tap on
 #         Shift never turned it off); L2 released goes back to Caps Lock instead of turning it off.
-#   0078  ours, for upstream: the keyboard opens on the last key used, else the middle of the home
+#   0064  ours, for upstream: the keyboard opens on the last key used, else the middle of the home
 #         row, not on Esc.
-#   0079  ours, for upstream: a key press clicks (click_002 at -14 dB, on key_down), and keys no
+#   0065  ours, for upstream: a key press clicks (click_002 at -14 dB, on key_down), and keys no
 #         longer play the button's focus "toss" (every D-pad step) or release "contact" sounds.
 #         key_sounds turns the click off: the plugin's Keyboard sounds switch (osk_sounds.gd).
-#   0080  ours, for upstream: a touch that lands on the key it just left within 40 ms of the lift is
+#   0066  ours, for upstream: a touch that lands on the key it just left within 40 ms of the lift is
 #         ignored (no character, buzz or click): the Air X's touchscreen bounces, a 9 ms touch 9 ms
 #         after a lift at the same point, and some taps typed twice (HW 2026-12-03, recorded taps).
-#   0081  ours, for upstream: text fields get text_layout.tres, SteamOS's English keyboard (rows and
+#   0067  ours, for upstream: text fields get text_layout.tres, SteamOS's English keyboard (rows and
 #         widths from Steam's steamui sp.js/virtualkeyboard.css; bottom row Space, Left, Right, Hide;
 #         L3 Caps Lock) instead of the full layout's 6 rows with 27 dead keys; games and the gamepad
 #         mapper keep the full one. 340 px tall (was 300), opaque, menu displacement 265; keys touch
 #         (no separation, the 4 px gap drawn inside each key) so a tap between keys still types.
 #         Fixes two upstream bugs a layout swap exposed: the up/down focus index past a short row's
 #         end, and mode-shift callbacks left connected to freed keys. User decisions 2026-12-03.
-#   0082  ours, for upstream: left of the space bar (SteamOS's emoji/layout keys) the letters page gets
+#   0068  ours, for upstream: left of the space bar (SteamOS's emoji/layout keys) the letters page gets
 #         ?123 (a symbols page: every symbol as a key, a few extra, Esc Tab Home End Delete) and Full
 #         (the full keyboard); ABC on those pages goes back. R3 toggles letters/symbols. Each open starts
 #         on letters (full in a game). Esc closes the keyboard in a text field; to a game a symbol
 #         carries its own Shift. User decisions 2026-12-03.
-#   0083  ours, for upstream: a tap on a library tab switches to it (TabLabel took the click and dropped
+#   0069  ours, for upstream: a tap on a library tab switches to it (TabLabel took the click and dropped
 #         it; only L1/R1 worked), and in the library the search bar menu spans the top bar, the tab
 #         strip filling it between LB and RB (was capped at 550 px) with no scroll bar. User request
 #         2026-12-03.
-#   0084  ours, for upstream: a key's glyph or icon is drawn at most 44 px wide (icon_max_width); expanded
+#   0070  ours, for upstream: a key's glyph or icon is drawn at most 44 px wide (icon_max_width); expanded
 #         to the key's height it was 56 px on the 340 px keyboard. User request 2026-12-03.
-#   0085  ours: a game whose launch items are all tagged "cloud" (Xbox Cloud Gaming's ~560 tiles, which
+#   0071  ours: a game whose launch items are all tagged "cloud" (Xbox Cloud Gaming's ~560 tiles, which
 #         are "installed" so their card offers Play) stays out of Installed and All Games, on its own
 #         tab only (.claude/plans/xbox-cloud.plan.md, D6). User decision 2026-12-03.
-#   0086  ours, for upstream: an app taken for Wayland (gamescope listed its app id before OGUI found its X
+#   0072  ours, for upstream: an app taken for Wayland (gamescope listed its app id before OGUI found its X
 #         windows) becomes X11 once its windows come up; it was never claimed nor focused, an Xbox Cloud
 #         stream staying behind the loading screen one launch in a few (Air X, 2026-12-04).
-#   0087  ours, for upstream: the keyboard is 320 px tall (was 340; displacement 245), and a field still
+#   0073  ours, for upstream: the keyboard is 320 px tall (was 340; displacement 245), and a field still
 #         under it once its scroll containers have scrolled (a dialog's, one outside any) is lifted to
 #         sit 12 px above it, the outermost node holding it moving up until the keyboard closes. User
 #         request 2026-12-03. Lifting the window around the field instead (cf159d3c) moved a big gray
 #         area on the Air X, not the Wi-Fi password box: dropped, user request 2026-12-04.
-#   0088  ours, RetroForge-only: first boot's Finished page has a toggle above "Start playing", "Help
+#   0074  ours, RetroForge-only: first boot's Finished page has a toggle above "Start playing", "Help
 #         improve RetroForge by sending anonymous usage data", on by default, with a little space either
 #         side; Start playing keeps the focus and writes INSIGHTS=on|off to
 #         ~/.config/retroforge/insights.conf, the file the report (retroforge-insights) and its Settings >
 #         Developer row read. The report is on unless turned off; with no answer saved it waits for first
 #         boot to finish. User request 2026-12-08.
-#   0089  ours, RetroForge-only: RetroForge's theme (card_ui-retroforge.tres + assets/styles/retroforge/,
+#   0075  ours, RetroForge-only: RetroForge's theme (card_ui-retroforge.tres + assets/styles/retroforge/,
 #         retroforge.org's palette: #10161d background, steel panels and lines, gold #e2c88e accent), the
 #         default: card_ui and overlay mode load it while general/theme is unset, and it is first in
 #         Settings > General's Theme row. The four upstream themes stay selectable; the scenes that loaded
@@ -477,15 +476,17 @@
 #         its lines, and Up/Down leave the row from any button (FocusGroup.flow_in_reading_order), not
 #         round each line or into its second line, and FocusGroup relinks on child_order_changed so Down
 #         from Time zone lands on the row's entry (user, 2026-12-07).
-#   0090  ours, RetroForge-only: the theme's fonts, retroforge.org's: Plus Jakarta Sans Medium (default
+#   0076  ours, RetroForge-only: the theme's fonts, retroforge.org's: Plus Jakarta Sans Medium (default
 #         font), Space Grotesk Bold (section, title labels) and SemiBold (subsection labels, the tabs).
 #         The .ttf files come from google/fonts at a pinned commit (PKGBUILD sources, OFL licences
 #         installed), copied into assets/fonts/ by prepare(): a patch carries no binary.
-#   0091  ours, for upstream: a game whose launch items are all tagged "app" (an application: a file
+#   0077  ours, for upstream: a game whose launch items are all tagged "app" (an application: a file
 #         manager, a streaming client) stays off All Games and keeps its Installed card. The plugin tags
 #         Moonlight, TV Commander and PlayStation Remote Play "app" and lists them on its Apps tab. User
-#         request 2026-12-07: Installed and Apps, not All Games.
-#   0092  ours, RetroForge-only: a Retro City theme (card_ui-retro-city.tres + assets/styles/retro_city/), a
+#         request 2026-12-07: Installed and Apps, not All Games. Installed and All Games start with an
+#         empty card list: with apps but no games All Games had none, and the next refresh crashed OGUI
+#         at every start of a freshly flashed card (Pocket 5, v0.90.0, 2026-12-23).
+#   0078  ours, RetroForge-only: a Retro City theme (card_ui-retro-city.tres + assets/styles/retro_city/), a
 #         neon city at sunset, all in the user's palette: deep violet (panels), purple, magenta, coral pink (the
 #         accent), coral, orange, warm yellow (secondary text, and the green status). Its backdrop is the
 #         user's image (retro-city-background.jpg, a local source the PKGBUILD copies in): card_ui's
@@ -493,37 +494,37 @@
 #         LightPanel is translucent so the image shows under home and the game page. Second in Settings >
 #         General's Theme row. User request 2026-12-07. The main menu's entries take a MainMenuButton
 #         variation, which Retro City styles as the quick bar's cards (user, 2026-12-12).
-#   0093  ours, for upstream: brightness is set on every backlight even when one fails. On the AYN
+#   0079  ours, for upstream: brightness is set on every backlight even when one fails. On the AYN
 #         Thor the kernel lists the bottom panel's backlight first; gamescope 0046 switches that panel
 #         off in the menu, its write fails, and the loop stopped before the top panel, so the slider
 #         did nothing there. The kernel keeps a failed write's level and the panel gets it when it is
 #         switched on, so both screens still follow the one slider. User report 2026-12-12.
-#   0096  ours, RetroForge-only: first boot's network page: B on the network list moves the focus to
+#   0082  ours, RetroForge-only: first boot's network page: B on the network list moves the focus to
 #         Next instead of going back to the language page; B on Next still goes back. Settings >
 #         Network needs nothing: B there goes to the Settings list, as on every Settings page, and in
-#         the password dialog it closes the dialog (0063). User request 2026-12-11.
-#   0097  ours, for upstream: Home gives the focus back to the card that had it last, so Back from a
+#         the password dialog it closes the dialog (0050). User request 2026-12-11.
+#   0083  ours, for upstream: Home gives the focus back to the card that had it last, so Back from a
 #         game's page, or the main menu closed over Home, returns to that card instead of the
 #         first one (issue #81). A game that starts clears it: after playing, Home starts at that
 #         game, which recent apps put first.
-#   0098  ours, RetroForge-only: a game whose download is paused (0095) gets the bin beside Settings,
+#   0084  ours, RetroForge-only: a game whose download is paused (0081) gets the bin beside Settings,
 #         which otherwise shows only for an installed game: asked first, it deletes what was downloaded
 #         (the plugin's discard_paused, the same as Downloads' Delete: Steam and GOG first installs).
 #         User request 2026-12-17.
-#   0099  ours, for upstream: a game's own gamepad type (its gamepad_profile_target setting) applies
+#   0085  ours, for upstream: a game's own gamepad type (its gamepad_profile_target setting) applies
 #         without a gamepad profile of the game's own, and a game without one gets the gamepad's own
 #         type back, the one its composite device had when OGUI first saw it (its InputPlumber
 #         config's; core/systems/launcher/gamepad_target.gd). Before, the type was read only beside a
 #         per-game profile, and a game without one kept whatever type the game before had set: one
 #         game on Xbox 360 left every game after it there. The plugin's Game settings > Controller row
-#         (Default, the Xbox 360 pad for a PC game since 0101 / DualSense) needs both.
-#   0100  ours, RetroForge-only: the power menu gets a Bootloader button after Shutdown, behind a
+#         (Default, the Xbox 360 pad for a PC game since 0087 / DualSense) needs both.
+#   0086  ours, RetroForge-only: the power menu gets a Bootloader button after Shutdown, behind a
 #         separator: a reboot with "bootloader" as the reboot argument, as `systemctl reboot
 #         --reboot-argument=bootloader` gives it, which the device tree's reboot-mode makes the reason
 #         that opens OpenABL's menu. systemctl writes /run/systemd/reboot-param itself, which only
 #         root may (the button did nothing), so the argument goes through logind's
 #         SetRebootParameter (busctl), then systemctl reboot. User request 2026-12-20.
-#   0101  ours: a Steam, GOG or Epic game without a gamepad type of its own gets the Xbox 360 pad
+#   0087  ours: a Steam, GOG or Epic game without a gamepad type of its own gets the Xbox 360 pad
 #         (gamepad_target.gd's default_for, by the launch item's library). On the Pocket Max
 #         (2026-12-20) the DualSense Edge gave XInput-only games (Stealth Inc 2), an older SDL2
 #         (Hades), older Rewired (Moving Out) and Rewired on Linux (West of Loathing) no input or half
@@ -532,113 +533,128 @@
 #         next (an emulator, PortMaster's gptokeyb, a launcher's pad mappings) opens the pad it
 #         keeps. OGUI's Gamepad Settings shows a game's default type and saves one only when it is
 #         picked: saving the pad in place gave a game the device's own type for good.
-#   0102  ours: a game's gyro aiming (its gyro_* settings, the plugin's Game settings > Controller
+#   0088  ours: a game's gyro aiming (its gyro_* settings, the plugin's Game settings > Controller
 #         Gyro rows) becomes the `gyro` block of the InputPlumber profile LaunchManager loads for it,
 #         saved beside that profile as *_gyro.json (core/systems/launcher/gyro_settings.gd).
 #         InputPlumber patch 0007 aims. A *_tilt output is its position mode, the handheld's tilt
 #         holding the stick; always on, gyro_button sets the centre again while held. A game without
 #         them loads its profile as before.
-#   0103  ours: the game page's, the running game card's and the quick bar's Gamepad buttons open the
+#   0089  ours: the game page's, the running game card's and the quick bar's Gamepad buttons open the
 #         game's Game settings at the plugin's Controller section (pad type, gyro, Button remapping),
 #         not OGUI's gamepad page, which set the same pad from a shorter list (2026-12-20, user: one
 #         place). That page stays for remapping: pad type hidden, icons from the game's pad, opaque
 #         over a game, and Game settings gets the same backdrop. Its backdrop never showed: it looked
 #         for the in-game state on the menu state machine (its "global_state_machine" variable
 #         loads the menu one); the game is on the global one.
-#   0104  ours: when the last game ends with only the main menu, its power menu or the quick bar open
+#   0090  ours: when the last game ends with only the main menu, its power menu or the quick bar open
 #         (Exit in the menu's game card, or the game closing itself), they close and the game's page
 #         or Home shows with its focus. They stayed open with no focus while the page behind had it,
 #         and the next A started the game again from behind the menu (Mac VM, 2026-12-21).
-#   0105  ours: a game page whose game has no logo art (a ROM nothing was scraped for) shows the game's
+#   0091  ours: a game page whose game has no logo art (a ROM nothing was scraped for) shows the game's
 #         name where the logo goes, as a card with no art does. It showed nothing that named the
 #         game, and L1/R1 step between games there (Mac VM, 2026-12-21).
-#   0106  ours: a disabled CardButton is drawn at half opacity. It ignored A but looked like one that
+#   0092  ours: a disabled CardButton is drawn at half opacity. It ignored A but looked like one that
 #         works (Check for updates while checking, Installing, a ScreenScraper row on a build with no
 #         login); the theme's disabled look only reaches plain Buttons (Mac VM, 2026-12-21). A disabled
 #         card button, setting row, toggle or dropdown takes no focus, so the D-pad passes over it (the
 #         focused one keeps it until the focus moves on), and a disabled toggle's switch is not drawn on
 #         Godot's default disabled box, which looked like a tick box (user, Pocket Max, 2026-12-21).
-#   0107  ours: Help's on-screen keyboard combo is Guide + X (Guide + North, what InputManager and the
+#   0093  ours: Help's on-screen keyboard combo is Guide + X (Guide + North, what InputManager and the
 #         Guide layer do; it said Guide + B, which opens the main menu), and its keyboard section
 #         lists all eight shortcuts (Space Y, cursor L1/R1, Caps Lock L3, Symbols R3 added) (Mac VM,
 #         2026-12-21).
-#   0108  ours, for upstream: the keyboard named its keys by String.chr() of their character, and
+#   0094  ours, for upstream: the keyboard named its keys by String.chr() of their character, and
 #         the 65 keys with none (Shift, Backspace, ...) made String.chr(0), which Godot 4.7 reports as
 #         "Unexpected NUL character": 68 such errors at every start, one more per special key press
 #         (Mac VM, 2026-12-21, found with strace).
-#   0109  ours: a tap or click on a bottom bar prompt sends its action, as its button does: Quick Bar
+#   0095  ours: a tap or click on a bottom bar prompt sends its action, as its button does: Quick Bar
 #         Menu opens the quick bar, Back goes back, Accept presses what is selected, a page's own
 #         prompt (Downloads' Clear all) its action. They were labels only (user, 2026-12-21).
-#   0110  ours: a raised card's shadow rises with it (RaiseEffect tweens its offset too). Left where the
-#         card rested, the strip the card uncovered showed the shadow's centre-less ring (0036): a pale
-#         box under the focused card (user, Pocket Max, 2026-12-21).
-#   0111  ours: notifications show at the bottom right, above the bottom bar: at the top right they
+#   0096  ours: notifications show at the bottom right, above the bottom bar: at the top right they
 #         covered the page title, the search bar or the Help and Settings buttons (user, 2026-12-21).
-#   0112  ours: Home scrolls its row so the card before the focused one shows whole, one gap from the
+#   0097  ours: Home scrolls its row so the card before the focused one shows whole, one gap from the
 #         left edge; half a card's offset left that card cut in half at the edge (user, 2026-12-21).
-#   0113  ours: the game page's bin asks "Uninstall <game>?" (Uninstall or Keep) before it uninstalls;
+#   0098  ours: the game page's bin asks "Uninstall <game>?" (Uninstall or Keep) before it uninstalls;
 #         it uninstalled at once (user, 2026-12-21). The dialog's open() takes the answer B gives
 #         (B was dead on it): Keep here and on the plugin's paused-download delete.
-#   0114  ours: Down from the search bar goes to the cards (Home) or the results (library), Enter goes
+#   0099  ours: Down from the search bar goes to the cards (Home) or the results (library), Enter goes
 #         to the results, B in the library's top bar goes back. With a keyboard the results could not
 #         be reached, and B was dead in the top bar (user, 2026-12-21: keyboard on search).
-#   0115  ours: B pressed in the top bar (search, Help, Settings) puts focus back on the page, so its
+#   0100  ours: B pressed in the top bar (search, Help, Settings) puts focus back on the page, so its
 #         release goes back as from the page: B was dead there on every page but Home.
-#   0116  ours: focus goes back to the page when a menu over it closes. A game's page does not listen for
+#   0101  ours: focus goes back to the page when a menu over it closes. A game's page does not listen for
 #         the refresh, so A and B were dead after the main menu (Mac VM, 2026-12-21; upstream has it too).
-#   0117  ours: Settings: a page with nothing to select (Bluetooth with no adapter) gives focus back to the list;
+#   0102  ours: Settings: a page with nothing to select (Bluetooth with no adapter) gives focus back to the list;
 #         it left nothing focused and B was dead (VM walk, 2026-12-21).
-#   0118  ours: cards (quick bar, Playing Now) open as tall as their content needs and follow it; they grew by the
+#   0103  ours: cards (quick bar, Playing Now) open as tall as their content needs and follow it; they grew by the
 #         size the content last had, so Hardware ran off the screen (VM walk, 2026-12-21).
-#   0119  ours: Quick bar > Performance starts on its first row, not on Advanced Mode (VM walk, 2026-12-21).
-#   0120  ours: Help: Up and Down scroll it, and the D-pad and A no longer reach the page behind (VM walk, 2026-12-21).
-#   0121  ours: Settings > Audio selects no output device when there is none (an error at every start).
-#   0122  ours: no "Unable to parse value for OGUI_FEATURE_..." for a variable that is not set (two at every start).
-#   0123  ours: one "No input icon mapping found" per controller, not one per icon (27 at each menu over a game).
-#   0124  ours: Installed and All Games build cards for up to 8 ms a frame; one a frame, 354 games took 5 s more
+#   0104  ours: Quick bar > Performance starts on its first row, not on Advanced Mode (VM walk, 2026-12-21).
+#   0105  ours: Help: Up and Down scroll it, and the D-pad and A no longer reach the page behind (VM walk, 2026-12-21).
+#   0106  ours: Settings > Audio selects no output device when there is none (an error at every start).
+#   0107  ours: no "Unable to parse value for OGUI_FEATURE_..." for a variable that is not set (two at every start).
+#   0108  ours: one "No input icon mapping found" per controller, not one per icon (27 at each menu over a game).
+#   0109  ours: Installed and All Games build cards for up to 8 ms a frame; one a frame, 354 games took 5 s more
 #         than listing them (VM, 2026-12-22).
-#   0125  ours: each library loads once at startup: as it registers, and not again with the shell (each store was
+#   0110  ours: each library loads once at startup: as it registers, and not again with the shell (each store was
 #         asked twice, each tab's cards built twice).
-#   0126  ours: quick bar cards: the D-pad waits while a card opens (Down on Performance went to Hardware), and an open
+#   0111  ours: quick bar cards: the D-pad waits while a card opens (Down on Performance went to Hardware), and an open
 #         card with nothing to select scrolls (Hardware could not be read to its end; user, 2026-12-22).
-#   0127  ours: Settings > Display has the other pages' margin: its rows touched the scroll bar (user, 2026-12-22).
-#   0128  ours: B on a page of a game's settings goes back to their list, as in Settings; it closed them (VM walk, 2026-12-22).
-#   0129  ours: Guide with the keyboard up over a game (or a sign-in page) shows the main menu; it opened unseen, the
+#   0112  ours: Settings > Display has the other pages' margin: its rows touched the scroll bar (user, 2026-12-22).
+#   0113  ours: B on a page of a game's settings goes back to their list, as in Settings; it closed them (VM walk, 2026-12-22).
+#   0114  ours: Guide with the keyboard up over a game (or a sign-in page) shows the main menu; it opened unseen, the
 #         pad still the game's (VM, 2026-12-22).
-#   0130  ours: a game that ended is noticed at once, by its reaper's exit; it took four checks a second apart, so the menus
+#   0115  ours: a game that ended is noticed at once, by its reaper's exit; it took four checks a second apart, so the menus
 #         came back ~4 s after every game, emulator and app (Hades on the Pocket Max, 2026-12-22).
-#   0131  ours: audio mixed at 48 kHz, as PipeWire runs: OGUI's stream plays even in silence, and resampling it from Godot's
+#   0116  ours: audio mixed at 48 kHz, as PipeWire runs: OGUI's stream plays even in silence, and resampling it from Godot's
 #         44.1 kHz cost pipewire-pulse 38 ms of CPU a second, 12 without (Pocket Max, 2026-12-22).
-#   0132  ours: input after a dim gives each screen its own brightness back; both got the first backlight's (a device
+#   0117  ours: input after a dim gives each screen its own brightness back; both got the first backlight's (a device
 #         with two screens, 2026-12-22).
-#   0133  ours, RetroForge-only: the plugin zips the OS ships are mounted in place. RetroForge's plugin
+#   0118  ours, RetroForge-only: the plugin zips the OS ships are mounted in place. RetroForge's plugin
 #         sits in the image read-only, /usr/share/retroforge/opengamepadui/plugins/retroforge.zip, and
 #         PluginLoader mounts the zips there before user://plugins, without copying or extracting
 #         them. Before, the session copied the zip into the home only when its plugin.version
 #         changed, so a change without a version bump never reached the device after an OTA (user,
 #         2026-12-22: always run the plugin the image was built with). A user://plugins zip of the
 #         same id is neither mounted nor extracted, so one left by an older image never loads.
-#   0134  ours, for upstream: the library menu starts with a card list for Installed and All Games. With apps
-#         but no games (0091) All Games had none, and the next refresh crashed OGUI at every start of a
-#         freshly flashed card (Pocket 5, v0.90.0, 2026-12-23).
 #
-# 0020, 0028 and 0044 fixed the patch they follow and were folded into it (0017, 0026, 0019) on
-# 2026-11-11; their numbers stay unused so the others keep theirs.
-# 0017, 0034 and 0067 served only Valve's Steam client (its reaper, the game it started, Big Picture's
-# volume HUD over Remote Play) and went with it on 2026-12-10; their numbers stay unused too.
+# Renumbered 2026-12-24: the patches carried were numbered again from 0001, in the order they apply,
+# closing the gaps the dropped and folded ones left. Commits, changelogs and plans before then use
+# the old numbers; old > new:
 #
-# 0021 (a Steam desktop shortcut starts Steam's gamepad UI) was dropped on 2026-11-27: the RetroForge
-# plugin takes those shortcuts out of the library as OGUI lists them (11 on the Air X's disk, none
-# in its library), and 0039 keeps the plugin on.
+#   0004>0001 0005>0002 0006>0003 0007>0004 0008>0005 0009>0006 0010>0007 0011>0008 0012>0009
+#   0013>0010 0014>0011 0015>0012 0018>0013 0019>0014 0022>0015 0023>0016 0024>0017 0025>0018
+#   0026>0019 0027>0020 0029>0021 0030>0022 0031>0023 0032>0024 0033>0025 0036>0026 0037>0027
+#   0038>0028 0039>0029 0040>0030 0041>0031 0042>0032 0043>0033 0045>0034 0046>0035 0047>0036
+#   0048>0037 0049>0038 0051>0039 0052>0040 0053>0041 0054>0042 0055>0043 0056>0044 0057>0045
+#   0058>0046 0060>0047 0061>0048 0062>0049 0063>0050 0064>0051 0065>0052 0066>0053 0068>0054
+#   0069>0055 0070>0056 0071>0057 0072>0058 0073>0059 0074>0060 0075>0061 0076>0062 0077>0063
+#   0078>0064 0079>0065 0080>0066 0081>0067 0082>0068 0083>0069 0084>0070 0085>0071 0086>0072
+#   0087>0073 0088>0074 0089>0075 0090>0076 0091>0077 0092>0078 0093>0079 0094>0080 0095>0081
+#   0096>0082 0097>0083 0098>0084 0099>0085 0100>0086 0101>0087 0102>0088 0103>0089 0104>0090
+#   0105>0091 0106>0092 0107>0093 0108>0094 0109>0095 0111>0096 0112>0097 0113>0098 0114>0099
+#   0115>0100 0116>0101 0117>0102 0118>0103 0119>0104 0120>0105 0121>0106 0122>0107 0123>0108
+#   0124>0109 0125>0110 0126>0111 0127>0112 0128>0113 0129>0114 0130>0115 0131>0116 0132>0117
+#   0133>0118
 #
-# 0016 (OGUI's own ThreadPool starts on first use) was dropped the same day: only OGUI's Steam plugin
-# used that pool, and RetroForge ships no such plugin and no store to get it from (0039). OGUI itself
-# never starts the pool, and our plugin and patches run their background work on Godot's
+# Old numbers that have no new one: 0001-0003 and 0050 went upstream (above). 0020, 0028 and 0044
+# fixed the patch they follow and were folded into it (old 0017, 0026, 0019) on 2026-11-11; on
+# 2026-12-24 0134 (the empty card lists) was folded into old 0091, 0059 (only focusable windows) into
+# old 0019, 0110 (the shadow rises) into old 0036 and 0035 (library cards) into old 0023, each the
+# patch it fixed or finished. 0017, 0034 and 0067 served only Valve's Steam client (its reaper, the
+# game it started, Big Picture's volume HUD over Remote Play) and went with it on 2026-12-10.
+#
+# Old 0021 (a Steam desktop shortcut starts Steam's gamepad UI) was dropped on 2026-11-27: the
+# RetroForge plugin takes those shortcuts out of the library as OGUI lists them (11 on the Air X's
+# disk, none in its library), and 0029 keeps the plugin on.
+#
+# Old 0016 (OGUI's own ThreadPool starts on first use) was dropped the same day: only OGUI's Steam
+# plugin used that pool, and RetroForge ships no such plugin and no store to get it from (0029).
+# OGUI itself never starts the pool, and our plugin and patches run their background work on Godot's
 # WorkerThreadPool, whose threads the engine already has.
 #
-# The earlier 0006/0007 (plugin store URL as a project setting, set to "" for RetroForge) were dropped on
-# 2026-10-06: with the store off, OGUI's first-start screen showed an empty catalog. 0039 removes the
-# store for good, that screen included (it now skips itself).
+# The first 0006/0007 (plugin store URL as a project setting, set to "" for RetroForge) were dropped
+# on 2026-10-06: with the store off, OGUI's first-start screen showed an empty catalog. 0029 removes
+# the store for good, that screen included (it now skips itself).
 #
 # So the PKGBUILD keeps upstream's aarch64 engine binary, Rust core and reaper from the release
 # tarball, and rebuilds only opengamepad-ui.pck from the tagged source plus these patches. Drop a
@@ -653,4 +669,4 @@ name: opengamepadui
 pkgbuild_local: PKGBUILD
 local_sources: retro-city-background.jpg
 pkgrel_suffix: 1
-patches: 0004-running-app-exit-before-window.patch 0005-performance-manager-save-default-profiles.patch 0006-performance-menu-power-profiles-without-tdp.patch 0007-performance-manager-profile-key-app-id.patch 0008-animated-effects-setting.patch 0009-library-banner-clip-with-a-scissor-not-a-canvas-group.patch 0010-inputplumber-signal-handlers-deferred.patch 0011-settings-unset-keys-quiet.patch 0012-input-icons-mangmi-digital-triggers.patch 0013-hardware-manager-single-gpu-no-glxinfo.patch 0014-home-recents-and-icon-device-name-quiet.patch 0015-running-game-card-name-without-library-item.patch 0018-network-one-working-profile-connected-means-activated-forget.patch 0019-launch-focus-a-focusable-window-of-the-app.patch 0022-launch-manager-orphan-windows-warned-once.patch 0023-home-card-rebuilt-when-its-library-item-is-replaced.patch 0024-input-focus-profile-instead-of-intercept-mode.patch 0025-running-app-a-game-steam-starts-keeps-its-own-app-id.patch 0026-osk-touches-outside-the-keys-reach-the-menu.patch 0027-wifi-one-row-per-network.patch 0029-network-the-open-network-in-use-can-be-forgotten.patch 0030-card-button-a-tap-presses-on-release.patch 0031-audio-manager-a-volume-above-zero-clears-a-mute.patch 0032-card-art-only-near-the-screen.patch 0033-launch-manager-recent-apps-names-only.patch 0035-library-menu-a-card-is-rebuilt-when-its-library-item-is-replaced.patch 0036-card-art-rounds-its-own-corners-shadows-skip-their-hidden-centre.patch 0037-scripts-with-no-per-frame-work-stop-running-every-frame.patch 0038-input-menus-follow-the-d-pad-again-after-a-touch.patch 0039-settings-and-first-boot-no-plugin-store.patch 0040-hardware-manager-platform-gpu-no-pci-ids.patch 0041-input-icon-manager-loads-each-mapping-once.patch 0042-disks-menu-builds-its-cards-when-shown.patch 0043-launch-manager-focused-app-handled-deferred.patch 0045-quick-settings-volume-and-brightness-step-by-5.patch 0046-settings-general-arm-soc-name-and-no-bios-row.patch 0047-audio-manager-the-startup-volume-reaches-the-sliders.patch 0048-power-saver-input-during-a-game-keeps-the-screen-lit.patch 0049-wifi-password-keyboard-opens-and-enter-submits.patch 0051-settings-d-pad-moves-between-the-list-and-its-page.patch 0052-audio-manager-the-fallback-sink-is-not-an-output-device.patch 0053-launch-manager-reads-a-process-environment-only-while-it-is-new.patch 0054-input-manager-does-not-ask-dbus-whether-inputplumber-runs-on-every-event.patch 0055-game-loading-stays-until-the-game-has-focus-with-its-art.patch 0056-game-settings-keeps-the-game-after-it-closes.patch 0057-card-the-focused-card-stands-out.patch 0058-power-saver-a-dim-left-in-place-is-undone-at-the-next-start.patch 0059-launch-manager-never-focuses-a-window-gamescope-cannot-focus.patch 0060-launch-manager-a-steam-window-never-takes-the-focus-from-the-game.patch 0061-audio-a-volume-key-press-is-written-once-on-the-5-grid.patch 0062-launch-manager-a-declared-profile-is-its-launchers-apps-a-missing-one-is-passed-over.patch 0063-wifi-a-late-password-prompt-only-on-the-network-page.patch 0064-launch-manager-a-newly-focusable-window-is-told-by-our-own-record.patch 0065-game-page-l1-and-r1-show-the-game-before-or-after.patch 0066-disks-menu-shows-home-and-the-sd-card-only.patch 0068-mangoapp-options-the-system-adds-after-every-preset.patch 0069-box-art-the-logo-and-grid-art-fit-their-boxes.patch 0070-settings-controllers-page-scrolls.patch 0071-display-the-default-ui-scale-is-1-1.patch 0072-osk-a-key-that-hides-the-keyboard.patch 0073-osk-key-down-signal-for-key-feedback.patch 0074-osk-keys-type-on-release-inside-a-on-press-editing-keys-repeat.patch 0075-osk-y-types-a-space-l1-and-r1-move-the-cursor.patch 0076-osk-home-end-and-delete-work-in-text-fields.patch 0077-osk-shift-and-caps-lock-show-when-they-are-on.patch 0078-osk-opens-on-the-last-key-used.patch 0079-osk-a-key-press-clicks-focus-moves-are-silent.patch 0080-osk-a-touch-that-bounces-types-once.patch 0081-osk-text-fields-get-steamos-keyboard-taller-keys-no-gaps.patch 0082-osk-a-symbols-page-and-the-full-keyboard-one-key-away.patch 0083-tabs-a-tap-switches-tabs-and-the-library-tabs-span-the-bar.patch 0084-osk-key-glyphs-and-icons-a-little-smaller.patch 0085-library-cloud-games-stay-on-their-own-tab.patch 0086-running-app-an-x11-app-taken-for-wayland-gets-its-windows.patch 0087-osk-a-little-shorter-and-the-field-stays-above-it.patch 0088-first-boot-the-finished-page-asks-to-send-anonymous-usage-data.patch 0089-theme-retroforge-from-the-retroforge-org-palette-the-default.patch 0090-theme-retroforge-org-fonts-space-grotesk-and-plus-jakarta-sans.patch 0091-library-apps-stay-off-all-games.patch 0092-theme-retro-city-a-neon-sunset-theme.patch 0093-display-manager-a-failed-backlight-does-not-stop-the-others.patch 0094-game-page-an-update-button-beside-play-while-an-update-waits.patch 0095-game-page-pause-on-the-button-while-a-store-download-runs.patch 0096-first-boot-b-on-the-network-list-goes-to-next.patch 0097-home-back-from-a-game-page-returns-to-its-card.patch 0098-game-page-the-bin-deletes-a-paused-download.patch 0099-launch-manager-a-games-own-gamepad-type-and-the-gamepads-own-for-the-rest.patch 0100-power-menu-a-bootloader-button.patch 0101-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch 0102-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch 0103-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch 0104-card-ui-a-game-that-ends-under-the-main-menu-closes-it.patch 0105-game-page-a-game-with-no-logo-shows-its-name.patch 0106-disabled-controls-are-greyed-out-and-passed-over.patch 0107-help-the-keyboard-combo-and-all-the-keyboards-shortcuts.patch 0108-osk-keys-with-no-character-log-no-unicode-errors.patch 0109-context-bar-a-tap-on-a-prompt-does-what-its-button-does.patch 0110-card-the-shadow-rises-with-the-card.patch 0111-notifications-show-above-the-bottom-bar-not-over-the-page-title.patch 0112-home-the-card-before-the-focused-one-shows-whole.patch 0113-game-page-the-bin-asks-before-it-uninstalls.patch 0114-search-bar-down-and-enter-go-to-the-results-b-goes-back.patch 0115-b-in-the-top-bar-goes-back-as-from-the-page.patch 0116-a-page-gets-focus-back-when-a-menu-over-it-closes.patch 0117-settings-a-page-with-nothing-to-select-stays-on-the-list.patch 0118-cards-open-as-tall-as-their-content.patch 0119-performance-starts-on-its-first-row.patch 0120-help-the-d-pad-scrolls-help-and-moves-nothing-behind-it.patch 0121-audio-no-output-device-selects-none.patch 0122-feature-flags-an-unset-variable-is-not-a-bad-value.patch 0123-input-icons-one-warning-per-unknown-controller.patch 0124-library-several-cards-a-frame.patch 0125-library-each-library-loads-once-at-startup.patch 0126-cards-keep-the-d-pad-while-open-and-scroll.patch 0127-display-settings-keep-clear-of-the-scroll-bar.patch 0128-game-settings-b-goes-back-to-the-list.patch 0129-guide-from-the-keyboard-over-a-game-shows-the-menu.patch 0130-launch-manager-a-game-that-ended-is-noticed-at-once.patch 0131-audio-mix-at-48-khz.patch 0132-power-saver-each-screen-wakes-to-its-own-brightness.patch 0133-plugin-loader-system-plugins-mount-in-place-from-the-image.patch 0134-library-no-games-does-not-crash-the-refresh.patch
+patches: 0001-running-app-exit-before-window.patch 0002-performance-manager-save-default-profiles.patch 0003-performance-menu-power-profiles-without-tdp.patch 0004-performance-manager-profile-key-app-id.patch 0005-animated-effects-setting.patch 0006-library-banner-clip-with-a-scissor-not-a-canvas-group.patch 0007-inputplumber-signal-handlers-deferred.patch 0008-settings-unset-keys-quiet.patch 0009-input-icons-mangmi-digital-triggers.patch 0010-hardware-manager-single-gpu-no-glxinfo.patch 0011-home-recents-and-icon-device-name-quiet.patch 0012-running-game-card-name-without-library-item.patch 0013-network-one-working-profile-connected-means-activated-forget.patch 0014-launch-focus-a-focusable-window-of-the-app.patch 0015-launch-manager-orphan-windows-warned-once.patch 0016-home-card-rebuilt-when-its-library-item-is-replaced.patch 0017-input-focus-profile-instead-of-intercept-mode.patch 0018-running-app-a-game-steam-starts-keeps-its-own-app-id.patch 0019-osk-touches-outside-the-keys-reach-the-menu.patch 0020-wifi-one-row-per-network.patch 0021-network-the-open-network-in-use-can-be-forgotten.patch 0022-card-button-a-tap-presses-on-release.patch 0023-audio-manager-a-volume-above-zero-clears-a-mute.patch 0024-card-art-only-near-the-screen.patch 0025-launch-manager-recent-apps-names-only.patch 0026-card-art-rounds-its-own-corners-shadows-skip-their-hidden-centre.patch 0027-scripts-with-no-per-frame-work-stop-running-every-frame.patch 0028-input-menus-follow-the-d-pad-again-after-a-touch.patch 0029-settings-and-first-boot-no-plugin-store.patch 0030-hardware-manager-platform-gpu-no-pci-ids.patch 0031-input-icon-manager-loads-each-mapping-once.patch 0032-disks-menu-builds-its-cards-when-shown.patch 0033-launch-manager-focused-app-handled-deferred.patch 0034-quick-settings-volume-and-brightness-step-by-5.patch 0035-settings-general-arm-soc-name-and-no-bios-row.patch 0036-audio-manager-the-startup-volume-reaches-the-sliders.patch 0037-power-saver-input-during-a-game-keeps-the-screen-lit.patch 0038-wifi-password-keyboard-opens-and-enter-submits.patch 0039-settings-d-pad-moves-between-the-list-and-its-page.patch 0040-audio-manager-the-fallback-sink-is-not-an-output-device.patch 0041-launch-manager-reads-a-process-environment-only-while-it-is-new.patch 0042-input-manager-does-not-ask-dbus-whether-inputplumber-runs-on-every-event.patch 0043-game-loading-stays-until-the-game-has-focus-with-its-art.patch 0044-game-settings-keeps-the-game-after-it-closes.patch 0045-card-the-focused-card-stands-out.patch 0046-power-saver-a-dim-left-in-place-is-undone-at-the-next-start.patch 0047-launch-manager-a-steam-window-never-takes-the-focus-from-the-game.patch 0048-audio-a-volume-key-press-is-written-once-on-the-5-grid.patch 0049-launch-manager-a-declared-profile-is-its-launchers-apps-a-missing-one-is-passed-over.patch 0050-wifi-a-late-password-prompt-only-on-the-network-page.patch 0051-launch-manager-a-newly-focusable-window-is-told-by-our-own-record.patch 0052-game-page-l1-and-r1-show-the-game-before-or-after.patch 0053-disks-menu-shows-home-and-the-sd-card-only.patch 0054-mangoapp-options-the-system-adds-after-every-preset.patch 0055-box-art-the-logo-and-grid-art-fit-their-boxes.patch 0056-settings-controllers-page-scrolls.patch 0057-display-the-default-ui-scale-is-1-1.patch 0058-osk-a-key-that-hides-the-keyboard.patch 0059-osk-key-down-signal-for-key-feedback.patch 0060-osk-keys-type-on-release-inside-a-on-press-editing-keys-repeat.patch 0061-osk-y-types-a-space-l1-and-r1-move-the-cursor.patch 0062-osk-home-end-and-delete-work-in-text-fields.patch 0063-osk-shift-and-caps-lock-show-when-they-are-on.patch 0064-osk-opens-on-the-last-key-used.patch 0065-osk-a-key-press-clicks-focus-moves-are-silent.patch 0066-osk-a-touch-that-bounces-types-once.patch 0067-osk-text-fields-get-steamos-keyboard-taller-keys-no-gaps.patch 0068-osk-a-symbols-page-and-the-full-keyboard-one-key-away.patch 0069-tabs-a-tap-switches-tabs-and-the-library-tabs-span-the-bar.patch 0070-osk-key-glyphs-and-icons-a-little-smaller.patch 0071-library-cloud-games-stay-on-their-own-tab.patch 0072-running-app-an-x11-app-taken-for-wayland-gets-its-windows.patch 0073-osk-a-little-shorter-and-the-field-stays-above-it.patch 0074-first-boot-the-finished-page-asks-to-send-anonymous-usage-data.patch 0075-theme-retroforge-from-the-retroforge-org-palette-the-default.patch 0076-theme-retroforge-org-fonts-space-grotesk-and-plus-jakarta-sans.patch 0077-library-apps-stay-off-all-games.patch 0078-theme-retro-city-a-neon-sunset-theme.patch 0079-display-manager-a-failed-backlight-does-not-stop-the-others.patch 0080-game-page-an-update-button-beside-play-while-an-update-waits.patch 0081-game-page-pause-on-the-button-while-a-store-download-runs.patch 0082-first-boot-b-on-the-network-list-goes-to-next.patch 0083-home-back-from-a-game-page-returns-to-its-card.patch 0084-game-page-the-bin-deletes-a-paused-download.patch 0085-launch-manager-a-games-own-gamepad-type-and-the-gamepads-own-for-the-rest.patch 0086-power-menu-a-bootloader-button.patch 0087-launch-manager-pc-games-get-the-xbox-360-pad-by-default.patch 0088-launch-manager-a-games-gyro-aiming-goes-into-its-profile.patch 0089-game-settings-the-gamepad-buttons-open-the-games-controller-section.patch 0090-card-ui-a-game-that-ends-under-the-main-menu-closes-it.patch 0091-game-page-a-game-with-no-logo-shows-its-name.patch 0092-disabled-controls-are-greyed-out-and-passed-over.patch 0093-help-the-keyboard-combo-and-all-the-keyboards-shortcuts.patch 0094-osk-keys-with-no-character-log-no-unicode-errors.patch 0095-context-bar-a-tap-on-a-prompt-does-what-its-button-does.patch 0096-notifications-show-above-the-bottom-bar-not-over-the-page-title.patch 0097-home-the-card-before-the-focused-one-shows-whole.patch 0098-game-page-the-bin-asks-before-it-uninstalls.patch 0099-search-bar-down-and-enter-go-to-the-results-b-goes-back.patch 0100-b-in-the-top-bar-goes-back-as-from-the-page.patch 0101-a-page-gets-focus-back-when-a-menu-over-it-closes.patch 0102-settings-a-page-with-nothing-to-select-stays-on-the-list.patch 0103-cards-open-as-tall-as-their-content.patch 0104-performance-starts-on-its-first-row.patch 0105-help-the-d-pad-scrolls-help-and-moves-nothing-behind-it.patch 0106-audio-no-output-device-selects-none.patch 0107-feature-flags-an-unset-variable-is-not-a-bad-value.patch 0108-input-icons-one-warning-per-unknown-controller.patch 0109-library-several-cards-a-frame.patch 0110-library-each-library-loads-once-at-startup.patch 0111-cards-keep-the-d-pad-while-open-and-scroll.patch 0112-display-settings-keep-clear-of-the-scroll-bar.patch 0113-game-settings-b-goes-back-to-the-list.patch 0114-guide-from-the-keyboard-over-a-game-shows-the-menu.patch 0115-launch-manager-a-game-that-ended-is-noticed-at-once.patch 0116-audio-mix-at-48-khz.patch 0117-power-saver-each-screen-wakes-to-its-own-brightness.patch 0118-plugin-loader-system-plugins-mount-in-place-from-the-image.patch

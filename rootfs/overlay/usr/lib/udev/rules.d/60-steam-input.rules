@@ -12,7 +12,7 @@
 # 054c:0df2, since 2026-12-17): the `KERNELS=="*054C:0DF2*"` rule below matches its hidraw node too,
 # so the session's SDL (HIDAPI), Proton and Steam read it as a real Edge (paddles, touchpad, motion,
 # rumble). It was an Xbox 360 pad before (uinput evdev, no hidraw), and Steam, GOG and Epic games
-# still get one while they run (OpenGamepadUI patch 0101, since 2026-12-20).
+# still get one while they run (OpenGamepadUI patch 0087, since 2026-12-20).
 #
 # TO BUMP: replace everything below the license block with the new upstream file and update the commit
 # and blob above (`git hash-object` of the upstream file).
