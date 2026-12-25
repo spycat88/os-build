@@ -1,0 +1,48 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] soundwire: qcom: mark the peripherals unattached when a resume resets the bus
+
+On a bus without clock stop (the WSA881x speaker bus on SM8250), runtime
+resume restarts the controller with SWRM_COMP_SW_RESET and lets the
+hardware enumerate the peripherals again. The SoundWire core is never told
+that the bus went away. A peripheral the core still has as ATTACHED comes
+back as ATTACHED -> ATTACHED, which sdw_handle_slave_status() ignores, so
+neither sdw_initialize_slave() nor the driver's update_status() runs, and
+wsa881x keeps hw_init set and skips wsa881x_init().
+
+At runtime this rarely shows: the WSA881x runtime-suspends first, pulling
+its powerdown line while the controller is still up, and the controller
+reports it unattached. System sleep is different. 0855 forces the
+controller through the runtime suspend/resume path for system sleep, and a
+WSA881x still active then (its 3 s autosuspend not yet over when the suspend
+script closes the PCM) is never powered down. Its bus clock is cut under
+it, it is re-enumerated on resume without being set up again, and the
+speakers stay silent until reboot, because the shell keeps a stream open
+and the amp never idles long enough to be re-initialised.
+
+Clear the peripherals' status before the reset, as the Intel and AMD
+managers do after a bus reset on resume (sdw_clear_slave_status()). The
+ones that come back then go through the full attach path. On clock-stop
+buses nothing changes: only this branch resets the bus.
+---
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index 4e56fe8..45f7943 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -1803,6 +1803,17 @@ static int __maybe_unused swrm_runtime_resume(struct device *dev)
+ 	enable_irq(ctrl->irq);
+ 
+ 	if (ctrl->clock_stop_not_supported) {
++		/*
++		 * The reset below restarts the bus: every peripheral loses sync
++		 * and is enumerated again. Tell the core and the peripheral
++		 * drivers, so the ones that come back go through
++		 * sdw_initialize_slave() and their own init again. Without this
++		 * a peripheral that was still attached when the controller was
++		 * suspended (system sleep, where nothing powers it down first)
++		 * is seen as attached -> attached, and is never set up again.
++		 */
++		sdw_clear_slave_status(&ctrl->bus, SDW_UNATTACH_REQUEST_MASTER_RESET);
++
+ 		reinit_completion(&ctrl->enumeration);
+ 		ctrl->reg_write(ctrl, SWRM_COMP_SW_RESET, 0x01);
+ 		usleep_range(100, 105);

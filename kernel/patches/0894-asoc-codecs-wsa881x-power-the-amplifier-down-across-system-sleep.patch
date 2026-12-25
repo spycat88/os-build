@@ -1,0 +1,28 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] ASoC: codecs: wsa881x: power the amplifier down across system sleep
+
+The WSA881x has runtime PM only. One still runtime-active at system
+suspend keeps its powerdown line de-asserted through the sleep while the
+SoundWire controller under it is suspended (0855) and reset on resume
+(no clock stop on this bus), so the amp drops off the bus with its
+registers in an unknown state and its regmap cache still marked clean.
+
+Use pm_runtime_force_suspend()/pm_runtime_force_resume() for system
+sleep. The amp is then always powered down before its controller
+suspends, and comes back after it through the same path as a runtime
+resume: powerdown released, wait for the attach and wsa881x_init()
+(0892 makes sure the attach is seen as a new one), regcache_sync().
+An amp that was runtime-suspended at suspend time stays suspended.
+---
+diff --git a/sound/soc/codecs/wsa881x.c b/sound/soc/codecs/wsa881x.c
+index 17d60f1..724d347 100644
+--- a/sound/soc/codecs/wsa881x.c
++++ b/sound/soc/codecs/wsa881x.c
+@@ -1209,6 +1209,7 @@ static int wsa881x_runtime_resume(struct device *dev)
+ }
+ 
+ static const struct dev_pm_ops wsa881x_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(wsa881x_runtime_suspend, wsa881x_runtime_resume, NULL)
+ };
+ 
