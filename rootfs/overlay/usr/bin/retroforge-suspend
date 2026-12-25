@@ -185,6 +185,15 @@ AUDIO_STATE=/run/retroforge/audio-profiles
 # emulator's stream 119 on Speaker 65 came back as 146 on Headphones 64; moving it to 65 by index
 # brought the sound back.
 AUDIO_STREAMS=/run/retroforge/audio-streams
+# A card's sinks can outlive its "off" profile, and one that is still there keeps its PCM open. HW
+# 2026-12-25, Retroid Pocket 5: after the park, Speaker 51 (device 50, the card's) was still RUNNING with
+# the shell's and an emulator's streams on it and pcmC0D1p open, so the speaker path was torn down under
+# a running stream by the kernel's system sleep (the SM8250 SoundWire speaker bus is reset on resume),
+# and the speakers stayed silent until a reboot. The park moves the streams off such a sink to the
+# fallback and suspends it, which closes the PCM; this holds the ones it suspended, one index a line,
+# so the unpark can resume them. The streams go back with audio_restreams.
+AUDIO_SUSPENDED=/run/retroforge/audio-suspended
+FALLBACK_SINK=retroforge-fallback
 pa() {  # pactl as the session user; non-zero when there is no sound server
   for d in /run/user/*; do
     [ -S "$d/pulse/native" ] || continue
@@ -209,12 +218,44 @@ audio_park() {
         printf '%s\t%s\n' "$card" "$prof" >> "$AUDIO_STATE"
         pa set-card-profile "$card" off || log "audio: could not park $card"
       done
+  audio_close_left
+}
+# Sinks of the parked cards that are still there after the park (alsa_output.<card>.*): move their
+# streams to the fallback sink, then suspend them, so no PCM of a parked card stays open.
+audio_close_left() {
+  : > "$AUDIO_SUSPENDED"
+  [ -s "$AUDIO_STATE" ] || return 0
+  _left=$(pa list short sinks 2>/dev/null | awk -F'\t' -v st="$AUDIO_STATE" '
+    BEGIN { while ((getline l < st) > 0) { split(l, f, "\t"); sub(/^alsa_card\./, "", f[1]); c[f[1]] = 1 } }
+    $2 ~ /^alsa_output\./ { n = substr($2, 13); for (k in c) if (index(n, k ".") == 1) { print $1; break } }')
+  [ -n "$_left" ] || return 0
+  log "audio: sinks still there after the park: $(echo $_left)"
+  _fb=$(pa list short sinks 2>/dev/null | awk -F'\t' -v n="$FALLBACK_SINK" '$2 == n { print $1; exit }')
+  pa list short sink-inputs 2>/dev/null | cut -f1,2 | while IFS="$(printf '\t')" read -r stream sink; do
+    printf '%s\n' "$_left" | grep -qx "$sink" || continue
+    if [ -n "$_fb" ]; then
+      pa move-sink-input "$stream" "$_fb" || log "audio: could not move stream $stream off sink $sink"
+    fi
+  done
+  for _s in $_left; do
+    if pa suspend-sink "$_s" 1; then
+      echo "$_s" >> "$AUDIO_SUSPENDED"
+    else
+      log "audio: could not suspend sink $_s"
+    fi
+  done
 }
 # The restore is retried: just after the thaw pipewire-pulse can miss pactl's 3 s timeout, and a card
 # left "off" here stays off (pactl's profile is a saved one, so WirePlumber also stores "off" for it;
 # 50-retroforge-dont-restore-off.conf keeps that from surviving a reboot, this keeps it from lasting
 # until one).
 audio_unpark() {
+  if [ -s "$AUDIO_SUSPENDED" ]; then
+    while read -r _s; do
+      pa suspend-sink "$_s" 0 || log "audio: could not resume sink $_s"
+    done < "$AUDIO_SUSPENDED"
+  fi
+  rm -f "$AUDIO_SUSPENDED"
   [ -s "$AUDIO_STATE" ] || { rm -f "$AUDIO_STATE" "$AUDIO_STREAMS"; return 0; }
   while IFS="$(printf '\t')" read -r card prof; do
     _t=1
