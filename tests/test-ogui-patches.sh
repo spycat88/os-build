@@ -1772,6 +1772,18 @@ if [ -f "$P0091" ] && grep -q "^patches: .* 0077-library-apps-stay-off-all-games
   ok "Installed and All Games have a card list before their first card"
 else bad "the refresh reads a card list All Games does not have, and OGUI restarts forever"; fi
 
+# 0119: the focus profile sent the right stick nowhere, so it did not end the screensaver or a dim (user, 2026-12-25).
+CASE="the right stick reaches the menus as ogui_scroll_* (0119)"
+P0119="$PATCHES/0119-input-the-right-stick-reaches-the-menus-as-ogui-scroll.patch"
+IP0009="$ROOT/packages/inputplumber/patches/0009-fix-DBus-a-stick-direction-mapped-to-any-DBus-action-presses-it.patch"
+if [ -f "$P0119" ] && grep -q "^patches: .* 0119-input-the-right-stick-reaches-the-menus-as-ogui-scroll.patch" "$ROOT/packages/opengamepadui/source.pin" \
+  && [ "$(grep -c '^-					"dbus": "none"$' "$P0119")" = 4 ] \
+  && (for d in up down left right; do grep -q "^+					\"dbus\": \"ogui_scroll_$d\"$" "$P0119" || exit 1; done) \
+  && [ -f "$IP0009" ] && grep -q "^patches: .* 0009-fix-DBus-a-stick-direction-mapped-to-any-DBus-action-presses-it.patch" "$ROOT/packages/inputplumber/source.pin" \
+  && grep -q '^+                            Capability::DBus(_) => self.translate_axis_to_button(source_config),$' "$IP0009"; then
+  ok "its four directions are ogui_scroll_*, and InputPlumber presses them past the deadzone"
+else bad "the right stick does not reach OGUI while it has focus"; fi
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

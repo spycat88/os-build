@@ -4873,6 +4873,13 @@ func run() -> void:
 	saver._on_input(action(true))
 	check("a button ends it, and the countdown starts over", [up.showing, saver._timer.time_left > 50], [false, true])
 	await wait(2.2)
+	# The sticks in the menus: the left as ui_left.., the right as ogui_scroll_* (OGUI 0119).
+	for stick in ["ui_left", "ogui_scroll_up"]:
+		saver._on_idle()
+		var again: Node = saver._screen
+		saver._on_input(action(true, stick))
+		check("a stick ends it (%s)" % stick, [is_instance_valid(again), again.showing], [true, false])
+		await wait(2.2)
 
 	# Power off: black, then the panel off through gamescope; any input turns it back on.
 	check("Power off: the third style", [style_row.option_button.item_count, style_row.option_button.get_item_text(2)], [3, "Power off"])

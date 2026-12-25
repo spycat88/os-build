@@ -1,0 +1,58 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 14:11:10 +0000
+Subject: [PATCH] Input: the right stick reaches the menus as ogui_scroll_*
+
+The focus profile sent the right stick nowhere (dbus "none"), so while
+OpenGamepadUI had focus nothing of it reached Godot: it neither woke
+the screen from PowerSaver's dim nor ended a plugin's screensaver,
+which every button and the left stick do.
+
+Send its four directions as ogui_scroll_up/down/left/right, the
+project's existing actions that nothing binds yet, past 0.5 as the
+left stick's. Needs InputPlumber to press a DBus action other than
+ui_left/right/up/down from a stick direction (RetroForge inputplumber
+patch 0009); without it the mapping sends nothing, as before.
+---
+ assets/gamepad/profiles/ogui_focus.json | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/assets/gamepad/profiles/ogui_focus.json b/assets/gamepad/profiles/ogui_focus.json
+index 6317b4e..65a9a83 100644
+--- a/assets/gamepad/profiles/ogui_focus.json
++++ b/assets/gamepad/profiles/ogui_focus.json
+@@ -424,7 +424,7 @@
+ 			},
+ 			"target_events": [
+ 				{
+-					"dbus": "none"
++					"dbus": "ogui_scroll_left"
+ 				}
+ 			]
+ 		},
+@@ -458,7 +458,7 @@
+ 			},
+ 			"target_events": [
+ 				{
+-					"dbus": "none"
++					"dbus": "ogui_scroll_right"
+ 				}
+ 			]
+ 		},
+@@ -492,7 +492,7 @@
+ 			},
+ 			"target_events": [
+ 				{
+-					"dbus": "none"
++					"dbus": "ogui_scroll_up"
+ 				}
+ 			]
+ 		},
+@@ -526,7 +526,7 @@
+ 			},
+ 			"target_events": [
+ 				{
+-					"dbus": "none"
++					"dbus": "ogui_scroll_down"
+ 				}
+ 			]
+ 		},

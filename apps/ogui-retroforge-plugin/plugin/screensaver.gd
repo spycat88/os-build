@@ -11,7 +11,9 @@ extends RefCounted
 ##
 ## Input is watched as PowerSaver watches it (0037): the root window's window_input, emitted before
 ## any node handles the event, and a stick resting below 0.2 is not activity; during a game also
-## gamescope's input counters (keyboard, mouse and touch reach the game, not OGUI).
+## gamescope's input counters (keyboard, mouse and touch reach the game, not OGUI). In the menus
+## the pad comes as OGUI's DBus actions (its focus profile, OGUI 0017): the left stick as ui_left..
+## past 0.6, the right stick as ogui_scroll_* past 0.5 (OGUI 0119, InputPlumber 0009).
 ## Stored in OGUI's settings, section "retroforge": screensaver_minutes (0 is off) and
 ## screensaver_style ("art", "logo" or "off"). Absent: 3 minutes of game art, or on an OLED panel
 ## (RETROFORGE_PANEL_OLED) Power off after 1 minute.
@@ -90,7 +92,7 @@ func attach(into: Node = null, at := -1) -> bool:
 	_minutes_row = dropdown_scene.instantiate()
 	_minutes_row.name = "RetroForgeScreensaver"
 	_minutes_row.title = "Screensaver"
-	_minutes_row.description = "Comes up after this long without input in the menus. With Power off, a game's screen also turns off after %d minutes without input. Any button brings it back." % GAME_OFF_MINUTES
+	_minutes_row.description = "Comes up after this long without input in the menus. With Power off, a game's screen also turns off after %d minutes without input. Any button or stick brings it back." % GAME_OFF_MINUTES
 	_style_row = dropdown_scene.instantiate()
 	_style_row.name = "RetroForgeScreensaverStyle"
 	_style_row.title = "Screensaver style"

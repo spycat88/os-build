@@ -1,0 +1,106 @@
+From 24edd956d32f540a6966e85dc540dc638a824e2b Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 14:10:33 +0000
+Subject: [PATCH] fix(DBus): a stick direction mapped to any DBus action
+ presses it
+
+A device profile can map a stick direction (source axis with a
+direction and deadzone) to a DBus target. Only ui_left, ui_right,
+ui_up and ui_down came out of it: the stick's x/y value went to the
+DBus target as is, and the target only knows how to pick a direction
+out of it for those four. Any other action (ui_r3, a custom one) was
+dropped, so a profile had no way to send e.g. the right stick to a
+DBus client without it navigating like the left one.
+
+Translate such a mapping as Axis -> Button already is: pressed past the
+mapping's deadzone in its direction. The DBus target sends a press and
+a release only when that changes (its per-capability button state),
+not on every move of the stick. The four directions keep the raw value
+and the target's own threshold.
+---
+ src/input/event/value.rs      | 11 +++++++--
+ src/input/event/value_test.rs | 42 ++++++++++++++++++++++++++++++++++-
+ 2 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/src/input/event/value.rs b/src/input/event/value.rs
+index b18df2a..b24ef49 100644
+--- a/src/input/event/value.rs
++++ b/src/input/event/value.rs
+@@ -281,8 +281,15 @@ impl InputValue {
+                             Capability::NotImplemented => Ok(InputValue::None),
+                             // Axis -> Sync
+                             Capability::Sync => Ok(InputValue::None),
+-                            // Axis -> DBus
+-                            Capability::DBus(_) => Ok(self.clone()),
++                            // Axis -> DBus direction: the DBus target thresholds the
++                            // raw value of a stick direction itself
++                            Capability::DBus(
++                                Action::Left | Action::Right | Action::Up | Action::Down,
++                            ) => Ok(self.clone()),
++                            // Axis -> any other DBus action: button-like, pressed past
++                            // the mapping's deadzone in its direction (the DBus target
++                            // has no direction to pick from a stick's x and y for it)
++                            Capability::DBus(_) => self.translate_axis_to_button(source_config),
+                             // Axis -> Gamepad
+                             Capability::Gamepad(gamepad) => match gamepad {
+                                 // Axis -> Button
+diff --git a/src/input/event/value_test.rs b/src/input/event/value_test.rs
+index 15508f1..abcd068 100644
+--- a/src/input/event/value_test.rs
++++ b/src/input/event/value_test.rs
+@@ -1,7 +1,9 @@
+ use crate::config::capability_map::CapabilityConfig;
+ use crate::input::capability::{
+-    Capability, Gamepad, GamepadButton, Keyboard, Mouse, MouseButton, Touch, TouchButton, Touchpad,
++    Capability, Gamepad, GamepadAxis, GamepadButton, Keyboard, Mouse, MouseButton, Touch,
++    TouchButton, Touchpad,
+ };
++use crate::input::event::dbus::Action;
+ use crate::input::event::value::InputValue;
+ 
+ #[test]
+@@ -44,3 +46,41 @@ fn test_touchpad_button_translations() {
+         .expect("should translate touchscreen button to mouse button");
+     assert!(res.pressed());
+ }
++
++#[test]
++fn test_axis_direction_to_dbus_action() {
++    let source_cap = Capability::Gamepad(Gamepad::Axis(GamepadAxis::RightStick));
++    let source_config: CapabilityConfig = serde_yaml::from_str(
++        "gamepad:\n  axis:\n    name: RightStick\n    direction: up\n    deadzone: 0.5\n",
++    )
++    .expect("should parse the source config");
++    let target_config = CapabilityConfig::default();
++    let stick = |x: f64, y: f64| InputValue::Vector2 {
++        x: Some(x),
++        y: Some(y),
++    };
++
++    // A stick direction stays the raw value: the DBus target thresholds it
++    let target_cap = Capability::DBus(Action::Up);
++    let res = stick(0.0, -0.3)
++        .translate(&source_cap, &source_config, &target_cap, &target_config)
++        .expect("should translate a stick to a DBus direction");
++    assert!(matches!(res, InputValue::Vector2 { .. }));
++
++    // Any other action is a button, pressed past the deadzone in the direction
++    let target_cap = Capability::DBus(Action::Custom("ogui_scroll_up".to_string()));
++    for (x, y, pressed) in [
++        (0.0, -0.8, true),
++        (0.0, -0.3, false),
++        (0.0, 0.8, false),
++        (-0.8, 0.0, false),
++    ] {
++        let res = stick(x, y)
++            .translate(&source_cap, &source_config, &target_cap, &target_config)
++            .expect("should translate a stick direction to a DBus action");
++        assert!(
++            matches!(res, InputValue::Bool(p) if p == pressed),
++            "stick ({x}, {y}): {res:?}"
++        );
++    }
++}
+-- 
+2.43.0
+
