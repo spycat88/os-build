@@ -191,7 +191,9 @@ AUDIO_STREAMS=/run/retroforge/audio-streams
 # a running stream by the kernel's system sleep (the SM8250 SoundWire speaker bus is reset on resume),
 # and the speakers stayed silent until a reboot. The park moves the streams off such a sink to the
 # fallback and suspends it, which closes the PCM; this holds the ones it suspended, one index a line,
-# so the unpark can resume them. The streams go back with audio_restreams.
+# with a second field "muted" when the park muted it, so the unpark can resume (and unmute) them. The
+# streams go back with audio_restreams. The sink is muted first and given a moment, so the PCM closes
+# and the amps power down on silence: closing it mid-sound popped the speakers (HW 2026-12-25, RP5).
 AUDIO_SUSPENDED=/run/retroforge/audio-suspended
 FALLBACK_SINK=retroforge-fallback
 pa() {  # pactl as the session user; non-zero when there is no sound server
@@ -230,6 +232,13 @@ audio_close_left() {
     $2 ~ /^alsa_output\./ { n = substr($2, 13); for (k in c) if (index(n, k ".") == 1) { print $1; break } }')
   [ -n "$_left" ] || return 0
   log "audio: sinks still there after the park: $(echo $_left)"
+  _muted=""
+  for _s in $_left; do
+    case "$(pa get-sink-mute "$_s" 2>/dev/null)" in
+      *no*) pa set-sink-mute "$_s" 1 && _muted="$_muted $_s" ;;
+    esac
+  done
+  [ -n "$_muted" ] && sleep 0.2
   _fb=$(pa list short sinks 2>/dev/null | awk -F'\t' -v n="$FALLBACK_SINK" '$2 == n { print $1; exit }')
   pa list short sink-inputs 2>/dev/null | cut -f1,2 | while IFS="$(printf '\t')" read -r stream sink; do
     printf '%s\n' "$_left" | grep -qx "$sink" || continue
@@ -238,10 +247,13 @@ audio_close_left() {
     fi
   done
   for _s in $_left; do
+    _m=""
+    case " $_muted " in *" $_s "*) _m="$(printf '\tmuted')" ;; esac
     if pa suspend-sink "$_s" 1; then
-      echo "$_s" >> "$AUDIO_SUSPENDED"
+      printf '%s%s\n' "$_s" "$_m" >> "$AUDIO_SUSPENDED"
     else
       log "audio: could not suspend sink $_s"
+      [ -n "$_m" ] && pa set-sink-mute "$_s" 0
     fi
   done
 }
@@ -251,8 +263,9 @@ audio_close_left() {
 # until one).
 audio_unpark() {
   if [ -s "$AUDIO_SUSPENDED" ]; then
-    while read -r _s; do
+    while IFS="$(printf '\t')" read -r _s _m; do
       pa suspend-sink "$_s" 0 || log "audio: could not resume sink $_s"
+      [ "$_m" = muted ] && { pa set-sink-mute "$_s" 0 || log "audio: could not unmute sink $_s"; }
     done < "$AUDIO_SUSPENDED"
   fi
   rm -f "$AUDIO_SUSPENDED"

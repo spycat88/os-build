@@ -153,6 +153,8 @@ pa() {
     move-sink-input) printf 'move %s|%s\n' "$2" "$3" >> "$PA_LOG" ;;
     set-card-profile) printf '%s|%s\n' "$2" "$3" >> "$PA_LOG"; if [ "$3" = off ]; then : > "$PARKED"; fi ;;
     suspend-sink) printf 'suspend %s %s\n' "$2" "$3" >> "$PA_LOG" ;;
+    get-sink-mute) echo "Mute: no" ;;
+    set-sink-mute) printf 'mute %s %s\n' "$2" "$3" >> "$PA_LOG" ;;
     list)
       case "$2 $3" in
         'short sink-inputs') [ -z "$SINK_INPUTS" ] || printf '%s\t%s\tclient\tdriver\tspec\n' $SINK_INPUTS ;;
@@ -190,15 +192,15 @@ sh -c ". $W/audio.sh; PA_LOG=$W/pa.log; SINKS='31 retroforge-fallback 64 $HP 65 
 # 90's Headphones 64 went away. A sink of a card that was not parked (another USB card's) is left alone.
 rm -f "$W/parked"
 sh -c ". $W/audio.sh; PA_LOG=$W/pa.log; SINKS='31 retroforge-fallback 64 $HP 65 $SPK 70 alsa_output.usb-other.analog'; SINKS_OFF='31 retroforge-fallback 65 $SPK 70 alsa_output.usb-other.analog'; DEFAULT=$SPK; SINK_INPUTS='84 65 119 65 90 64'; audio_park"
-[ "$(cat "$W/pa.log")" = "$(printf 'alsa_card.platform-sound|off\nmove 84|31\nmove 119|31\nsuspend 65 1')" ] \
-  && [ "$(cat "$W/audio-suspended")" = 65 ] \
-  && ok "moves the streams off a sink that outlived the park and suspends it, nothing else" \
+[ "$(cat "$W/pa.log")" = "$(printf 'alsa_card.platform-sound|off\nmute 65 1\nmove 84|31\nmove 119|31\nsuspend 65 1')" ] \
+  && [ "$(cat "$W/audio-suspended")" = "$(printf '65\tmuted')" ] \
+  && ok "mutes a sink that outlived the park, moves its streams off and suspends it, nothing else" \
   || bad "park with a surviving sink: '$(cat "$W/pa.log")', suspended: '$(cat "$W/audio-suspended")'"
 : > "$W/pa.log"
 sh -c ". $W/audio.sh; PA_LOG=$W/pa.log; SINKS='31 retroforge-fallback 64 $HP 65 $SPK 131 $HP'; SINK_INPUTS='84 31 119 31'; audio_unpark"
-[ "$(head -2 "$W/pa.log")" = "$(printf 'suspend 65 0\nalsa_card.platform-sound|HiFi (Headphones, Speaker)')" ] \
+[ "$(head -3 "$W/pa.log")" = "$(printf 'suspend 65 0\nmute 65 0\nalsa_card.platform-sound|HiFi (Headphones, Speaker)')" ] \
   && grep -qx 'move 84|65' "$W/pa.log" && grep -qx 'move 119|65' "$W/pa.log" && [ ! -e "$W/audio-suspended" ] \
-  && ok "resumes the suspended sink first and moves its streams back to it" \
+  && ok "resumes and unmutes the suspended sink first and moves its streams back to it" \
   || bad "unpark after a surviving sink: '$(cat "$W/pa.log")'"
 # The state of the first park again, for the restore case below.
 printf 'alsa_card.platform-sound\tHiFi (Headphones, Speaker)\n' > "$W/audio-profiles"
