@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 21:40:00 +0000
+Subject: [PATCH] fix(AudioManager): a full volume bar is the 200% limit
+
+The volume keys go to 200% (volume_limit), but the quick settings and
+Settings > Audio sliders and the volume indicator showed the volume as
+0-100 %, so they ended at 100%. Past a full bar the speaker kept getting
+louder with nothing shown, and the presses back down from 200% left the
+bar full for 20 presses (Retroid Pocket 5, 2026-12-25).
+
+Show the volume on the bars as a share of the limit
+(AudioManager.volume_to_bar/bar_to_volume): an empty bar is 0, a full
+one 200%. A slider sets the volume the same way, and a key press steps
+the bar by 5, so every press moves the bar and the top of the bar is the
+loudest the keys go.
+---
+diff --git a/core/global/audio_manager.gd b/core/global/audio_manager.gd
+index 11d6eb8..1834b56 100644
+--- a/core/global/audio_manager.gd
++++ b/core/global/audio_manager.gd
+@@ -144,16 +144,27 @@ func step_volume(direction: int) -> void:
+ 	var level := await _get_current_volume()
+ 	if level >= 0:
+ 		current_volume = level
+-	var percent := roundi(current_volume * 100)
+-	var limit := roundi(volume_limit.to_float() * 100)
++	# Stepped on the bar's grid, so a press moves the bar by VolumeStep.STEP whatever the limit.
++	var percent := roundi(volume_to_bar(current_volume))
+ 	while _steps_due != 0:
+ 		var step := signi(_steps_due)
+ 		_steps_due -= step
+-		percent = VolumeStep.next(percent, step, limit)
+-		await set_volume(percent / 100.0)
++		percent = VolumeStep.next(percent, step, 100)
++		await set_volume(bar_to_volume(percent))
+ 	_stepping = false
+ 
+ 
++## The volume as the sliders and the volume indicator show it: 0 to 100 for 0 to volume_limit, so
++## a full bar is the loudest the keys go (200%), not 100% with the rest past the end of the bar.
++func volume_to_bar(volume: float) -> float:
++	return clampf(volume / volume_limit.to_float(), 0, 1) * 100
++
++
++## The volume a bar position (0 to 100) stands for: the inverse of volume_to_bar().
++func bar_to_volume(bar: float) -> float:
++	return clampf(bar, 0, 100) / 100.0 * volume_limit.to_float()
++
++
+ ## Toggles mute on the current audio device
+ func toggle_mute() -> int:
+ 	_muted = !_muted
+diff --git a/core/ui/common/quick_bar/quick_settings_menu.gd b/core/ui/common/quick_bar/quick_settings_menu.gd
+index 78c9089..af78be1 100644
+--- a/core/ui/common/quick_bar/quick_settings_menu.gd
++++ b/core/ui/common/quick_bar/quick_settings_menu.gd
+@@ -20,7 +20,7 @@ var _showing_volume := false
+ func _ready() -> void:
+ 	# Set the volume sliders
+ 	var current_volume := AudioManager.get_current_volume()
+-	output_volume.value = current_volume * 100
++	output_volume.value = AudioManager.volume_to_bar(current_volume)
+ 	output_volume.value_changed.connect(_on_output_volume_slider_changed)
+ 	AudioManager.volume_changed.connect(_on_output_volume_changed)
+ 	AudioManager.volume_read.connect(_on_output_volume_read)
+@@ -52,15 +52,14 @@ func _on_output_volume_read(value: float) -> void:
+ 
+ func _show_output_volume(value: float) -> void:
+ 	_showing_volume = true
+-	output_volume.value = value * 100
++	output_volume.value = AudioManager.volume_to_bar(value)
+ 	_showing_volume = false
+ 
+ 
+ func _on_output_volume_slider_changed(value: float) -> void:
+ 	if _showing_volume:
+ 		return
+-	var percent: float = value * 0.01
+-	AudioManager.set_volume(percent)
++	AudioManager.set_volume(AudioManager.bar_to_volume(value))
+ 
+ 
+ func _on_brightness_slider_changed(value: float) -> void:
+diff --git a/core/ui/common/settings/audio_settings_menu.gd b/core/ui/common/settings/audio_settings_menu.gd
+index 2fcde7f..3b64fde 100644
+--- a/core/ui/common/settings/audio_settings_menu.gd
++++ b/core/ui/common/settings/audio_settings_menu.gd
+@@ -19,7 +19,7 @@ func _ready() -> void:
+ 		input_device.visible = false
+ 		return
+ 	var current_volume := AudioManager.get_current_volume()
+-	output_volume.value = current_volume * 100
++	output_volume.value = AudioManager.volume_to_bar(current_volume)
+ 	output_volume.value_changed.connect(_on_output_volume_slider_changed)
+ 	output_device.item_selected.connect(_on_output_device_changed)
+ 	AudioManager.volume_changed.connect(_on_output_volume_changed)
+@@ -44,7 +44,7 @@ func _on_output_volume_read(value: float) -> void:
+ 
+ func _show_output_volume(value: float) -> void:
+ 	_showing_volume = true
+-	output_volume.value = value * 100
++	output_volume.value = AudioManager.volume_to_bar(value)
+ 	_showing_volume = false
+ 
+ 
+@@ -75,5 +75,4 @@ func _on_output_device_changed(idx: int) -> void:
+ func _on_output_volume_slider_changed(value: float) -> void:
+ 	if _showing_volume:
+ 		return
+-	var percent := value * 0.01
+-	AudioManager.set_volume(percent)
++	AudioManager.set_volume(AudioManager.bar_to_volume(value))
+diff --git a/core/ui/components/volume_indicator.gd b/core/ui/components/volume_indicator.gd
+index c0c396c..f73baab 100644
+--- a/core/ui/components/volume_indicator.gd
++++ b/core/ui/components/volume_indicator.gd
+@@ -23,7 +23,7 @@ func _ready() -> void:
+ 
+ func _on_volume_changed(value: float) -> void:
+ 	visible = true
+-	level_indicator.value = value * 100
++	level_indicator.value = audio_manager.volume_to_bar(value)
+ 	timer.start()
+ 	var xwayland := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
+ 	if xwayland:
