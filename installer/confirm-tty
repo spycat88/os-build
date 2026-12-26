@@ -74,6 +74,11 @@ case "$SCREEN" in
     # the most misleading sentence on the screen -- it reassures about the exact thing being erased.
     library_line="     Your SD card is never written to. Nothing on it is read, moved or
      erased -- your game library is safe."
+    # --copy-home: the card's /home is read and copied, so "nothing on it is read" would be false.
+    if [ "$(fact HOME_ACTION)" = copy ]; then
+      library_line="     Your SD card is never written to. Its /home ($(fact HOME_COPY_GIB) GiB of games,
+     saves and settings) is copied to the new install; nothing on it is moved or erased."
+    fi
     replaces_block=""
     if [ "$(fact REPLACES_OURS)" = 1 ]; then
       library_line="     Your SD card is never written to. Nothing on it is read, moved or

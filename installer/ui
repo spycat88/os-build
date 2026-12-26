@@ -45,7 +45,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from uipad import (                                                            # noqa: E402
     CARDINALS, CARDINAL_NAME, NullView, PadInput, ScriptedInput, TOKEN_BACK, TOKEN_QUIT, log)
 from uiflow import (                                                           # noqa: E402
-    RESET_LEVELS, PreflightScreen, ProgressScreen, ResetScreen, SpineRun, VerifyRun, gather_preflight,
+    RESET_LEVELS, CopyHomeScreen, PreflightScreen, ProgressScreen, ResetScreen, SpineRun, VerifyRun,
+    gather_preflight,
     random_sequence, release_facts, write_reset_request)
 
 # Factory reset mode (uiflow's Factory reset section): set by retroforge-reset@<level>.service.
@@ -209,6 +210,15 @@ class ConsentScreen:
                 "Android itself still boots, factory-reset; its system is untouched. Your SD card "
                 "is never written to -- but anything on the INTERNAL disk is a different matter, "
                 "see above.",
+            ))
+        elif f.get("HOME_ACTION") == "copy":
+            # The card IS read on this path, so the sentence below would be false on it.
+            blocks.append((
+                "What survives",
+                "Android itself still boots, factory-reset; its system is untouched. Your SD card "
+                "is never written to: its /home (%s GiB of games, saves and settings) is copied to "
+                "the new install, and nothing on it is moved or erased."
+                % f.get("HOME_COPY_GIB", "?"),
             ))
         else:
             blocks.append((
@@ -619,6 +629,13 @@ def run(server, view, source, base, deadline=0):
                 # really does re-ask.
                 log("re-asking the update server what there is to install")
                 stack[-1] = PreflightScreen(dict(top.facts, **release_facts()), top.gib)
+            elif result[0] == "ask-copy":
+                # The SD card's /home fits: ask whether to bring it. The pre-flight stays under the
+                # question so Back returns to it with the share the operator chose.
+                top.result = None
+                stack.append(CopyHomeScreen(top))
+            elif result[0] == "back":
+                stack.pop()
             elif result[0] == "start":
                 # `fresh`, ALWAYS, because it is the only thing this UI can honestly promise. On a
                 # disk of ours the pre-flight screen says the install "will be erased and replaced,
@@ -626,12 +643,19 @@ def run(server, view, source, base, deadline=0):
                 # carve.sh handles `plan` in the same branch as `fresh`. The spine's other intent,
                 # `reinstall`, keeps /home and is not reachable from any screen here yet, so naming
                 # it would be a promise nothing behind it keeps.
+                #
+                # The copy question, when it was asked, sits on top of the pre-flight: the facts are
+                # the pre-flight's either way.
+                pre = top.preflight if top.name == "copy-home" else top
+                copy_home = bool(result[2]) if len(result) > 2 else False
+                if top.name == "copy-home":
+                    stack.pop()
                 spine = SpineRun(result[1], server.path,
-                                 top.facts["bundle"], "fresh")
+                                 pre.facts["bundle"], "fresh", copy_home)
                 # The disk travels WITH the screen: when the spine finishes, the pre-flight that
                 # knew which disk this is has long been off the stack, and the checker must not
                 # go looking for it a second time.
-                stack.append(ProgressScreen(spine, top.facts["disk"]))
+                stack.append(ProgressScreen(spine, pre.facts["disk"]))
             elif result[0] == "retry":
                 # A failed install, from the top. Re-running IS the recovery -- the installer keeps
                 # no backups precisely because it has to be -- and the facts are re-gathered rather

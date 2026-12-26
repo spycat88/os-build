@@ -14,6 +14,7 @@ channel ([ota.md](ota.md)). The card's OS itself is not copied. Connect to Wi-Fi
 
 - [What it does to the device](#what-it-does-to-the-device)
 - [The install, step by step](#the-install-step-by-step)
+- [Copying your /home](#copying-your-home)
 - [When it refuses](#when-it-refuses)
 - [When it fails](#when-it-fails)
 - [How it runs](#how-it-runs)
@@ -40,7 +41,11 @@ unallocated. The firmware partitions (`xbl`, `abl`, `devinfo`, `super`, every OE
 and are safe by construction, on any layout, including boards nobody has captured.
 
 **RetroForge on your SD card is not touched.** Its partitions are refused as a target outright, and
-the new `/home` starts empty: games and saves on the card do not come across.
+nothing on it is ever written.
+
+**Your games and saves can come across.** When the card's `/home` (ROMs, BIOS files, saves, save
+states and settings) fits in the `/home` the install would create, the installer asks whether to copy
+it; otherwise the new `/home` starts empty. See [Copying your /home](#copying-your-home).
 
 **Your Wi-Fi networks do come across.** Every Wi-Fi profile NetworkManager has on the card (the
 networks joined in Settings, and a dev card's baked-in one) is copied into the new slot's `/etc`
@@ -61,15 +66,17 @@ This is best-effort: a profile that cannot be copied is logged, and the install 
    size, what Android keeps (**left/right to change**), what RetroForge gets, **every partition that
    will be destroyed, by index and name**, and what will be downloaded. Every figure is measured by the
    same programs that will act on it.
-4. **Consent.** A random four-button sequence, drawn as positions on a diamond and echoed back. The
+4. **Copy your games and saves?** Asked only when the card's `/home` fits: **Copy** (bottom button)
+   brings it across, **Start empty** (right button) does not, SELECT goes back to the pre-flight.
+5. **Consent.** A random four-button sequence, drawn as positions on a diamond and echoed back. The
    buttons are named by **position**, never by letter: `A` is a different physical button on an AYANEO
    Pocket ACE than on a Pocket S2. A wrong press re-randomises rather than locking you out. **SELECT
    aborts**, and it is never part of a sequence.
-5. **Progress.** The spine's own steps, with the download percentage read off its output.
-6. **Done.** Power off, remove the card, power on. It boots from internal storage from then on, with
+6. **Progress.** The spine's own steps, with the download percentage read off its output.
+7. **Done.** Power off, remove the card, power on. It boots from internal storage from then on, with
    or without the card.
 
-Nothing is written to the disk until after step 4. The bundle is verified *before* consent is asked,
+Nothing is written to the disk until after step 5. The bundle is verified *before* consent is asked,
 so a download that will not verify costs you nothing. Cancel and Restart both reboot, back into the
 card if the install did not finish.
 
@@ -77,6 +84,28 @@ Once an internal install exists, **Linux mode boots it and not the card: interna
 bootloader's **force external** option is the way back to the card, and to this installer. The very
 last byte the installer writes is the internal bootloader entry, so an interrupted install still boots
 the card.
+
+---
+
+## Copying your /home
+
+`installer/home-copy.sh` decides whether the card's `/home` fits, and the UI and the spine both ask it,
+so the question is only put when the spine will agree.
+
+- **What fits.** The card's `/home` usage (df's used figure for its filesystem) plus 1 GiB of room to
+  keep playing has to fit in the new `/home`, less 2% and 1 GiB for the new filesystem's own overhead.
+  The new `/home` is what `carve.sh plan` gives RetroForge at the chosen Android share, less the fixed
+  partitions (`genpart.sh --min`). The pre-flight says on the **RetroForge gets** line whether it
+  fits, and giving Android less (left) is how to make room.
+- **Checked twice.** The spine (`--copy-home`, fresh installs only) asks again before consent, and
+  refuses with nothing written if it does not fit, or if `/home` is on the target disk rather than
+  the card. The consent screen then says the card's `/home` is read.
+- **The copy.** After the empty player home is staged and before the boot entry is written: `tar`
+  to `tar`, numeric owners, xattrs and sparse files kept, `lost+found` left out, with a progress bar
+  on the `/home` step. The card is only read.
+- **Best-effort.** A copy that fails does not fail the install (Android's data is already gone by
+  then, and the card still holds everything). The done screen says it did not finish, and the
+  install record notes it; whatever was copied stays.
 
 ---
 
@@ -174,7 +203,7 @@ the update server. `release-info` answers with the root the card booted from
 (`BUNDLE=running:<device>`), and `retroforge-install` copies that slot into root-a byte for byte, up to
 the filesystem's size, then runs the same handler a bundle install does (`post-install-fresh.sh`
 re-randomises the fsid and seeds var-a). Before the carve it checks that the device is the mounted
-root, holds btrfs, and fits root-a. Only the OS slot is copied: `/home` is staged empty and `/var`
+root, holds btrfs, and fits root-a. Only the OS slot is copied: `/home` is staged empty (or the card's copied, when asked) and `/var`
 comes from the image's seed, exactly as with a bundle. The dev keyring and the `dev` channel pin
 come along, so the installed device takes later dev bundles as updates.
 

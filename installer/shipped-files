@@ -12,6 +12,7 @@ select-target.sh
 carve.sh
 rauc-session.sh
 post-install-fresh.sh
+home-copy.sh
 verify-install.sh
 release-info
 boot-medium

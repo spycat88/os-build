@@ -819,6 +819,7 @@ flow() {  # <python snippet reading `pf` (a PreflightScreen)>
   RETROFORGE_DEVICE_ENV="$T/bin/device-env" RETROFORGE_INSTALL_BUNDLE="${BUNDLE_OVERRIDE-https://x/b.raucb}" \
   RETROFORGE_RELEASE_INFO="${RELINFO_OVERRIDE-$ROOT/installer/release-info}" \
   RETROFORGE_OTA_URL=https://ota.example RETROFORGE_OTA_CONFIG=/dev/null \
+  RETROFORGE_HOME_COPY="${HOME_COPY_OVERRIDE-$T/no-home-copy.sh}" \
   SNIPPET="$1" python3 - <<'PY'
 import json, os, sys
 sys.path.insert(0, os.path.join(os.environ["ROOT"], "installer"))
@@ -945,7 +946,7 @@ CASE="pre-flight: the medium works out for itself what it would install"
 # which is where the first end-to-end hardware run stopped.
 out="$(BUNDLE_OVERRIDE= NET_CURL_BODY="$MANIFEST" \
   flow 'pf.handle("S"); print(json.dumps({"r": pf.result, "d": pf.describe(), "f": pf.facts}))')"
-printf '%s' "$out" | grep -q '"r": \["start", 16\]' \
+printf '%s' "$out" | grep -q '"r": \["start", 16, false\]' \
   && ok "a resolved release makes the screen startable with nothing else configured" \
   || bad "it will not start against a published release: $out"
 printf '%s' "$out" | grep -q 'RetroForge 0.2.0, 4.0 GiB from ota.example' \
@@ -981,7 +982,7 @@ printf '%s' "$argv" | grep -q -- '--bundle https://ota.example/stable/retroforge
 printf '%s' "$argv" | grep -qi 'seed' \
   && bad "the spine was handed a /home source it no longer accepts: $argv" \
   || ok "and no /home source -- the spine builds the player home itself"
-grep -q 'top.facts\["bundle"\], "fresh")' "$ROOT/installer/ui" \
+grep -q 'pre.facts\["bundle"\], "fresh", copy_home)' "$ROOT/installer/ui" \
   && ok "and the loop passes the SCREEN's facts, so nothing re-resolves behind the consent" \
   || bad "installer/ui does not hand SpineRun the screen's own bundle"
 # --intent, WHICH HARDWARE FOUND MISSING. On a disk that already carries RetroForge the spine refuses
@@ -990,9 +991,97 @@ grep -q 'top.facts\["bundle"\], "fresh")' "$ROOT/installer/ui" \
 printf '%s' "$argv" | grep -q -- '--intent fresh' \
   && ok "and --intent fresh, which is what the pre-flight screen promised" \
   || bad "the spine is started with no intent, so a disk of ours refuses: $argv"
-grep -q '"fresh")' "$ROOT/installer/ui" \
+grep -q '"fresh", copy_home)' "$ROOT/installer/ui" \
   && ok "the loop names the intent explicitly rather than leaving it to a default" \
   || bad "installer/ui does not pass an intent to SpineRun"
+
+CASE="pre-flight: copying the SD card's /home is offered only when it fits"
+# home-copy.sh answers for the size on screen; the stub fits at 16 GiB of Android and not at 20, so a
+# RIGHT press is what takes the offer away -- the answer has to move with the knob.
+cat >"$T/bin/home-copy.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$T/rel/home-copy-calls"
+[ "\$1" = plan ] || exit 2
+if [ "\$3" -le 16 ]; then
+  printf 'SOURCE=/dev/mmcblk1p8\nSOURCE_BYTES=42949672960\nSOURCE_GIB=40\nHOME_MIB=76800\nHOME_GIB=75\nFREE_GIB=31\nFITS=1\n'
+else
+  printf 'SOURCE=/dev/mmcblk1p8\nSOURCE_BYTES=42949672960\nSOURCE_GIB=40\nHOME_MIB=30720\nHOME_GIB=30\nFREE_GIB=0\nFITS=0\nREASON=too big\n'
+fi
+EOF
+chmod +x "$T/bin/home-copy.sh"
+rm -f "$T/rel/home-copy-calls"
+out="$(HOME_COPY_OVERRIDE="$T/bin/home-copy.sh" flow '
+pf.handle("S"); fit = pf.result; d1 = pf.describe()
+pf.result = None; pf.handle("RIGHT"); pf.handle("S"); nofit = pf.result; d2 = pf.describe()
+print(json.dumps({"fit": fit, "nofit": nofit, "d1": d1, "d2": d2}))')"
+printf '%s' "$out" | grep -q '"fit": \["ask-copy", 16\]' \
+  && ok "when it fits, Continue asks the question instead of starting" \
+  || bad "a copy that fits was not offered: $out"
+printf '%s' "$out" | grep -q '"nofit": \["start", 20, false\]' \
+  && ok "when it does not, Continue starts with an empty /home and asks nothing" \
+  || bad "a copy that does not fit was offered, or the start lost its size: $out"
+printf '%s' "$out" | grep -q "room to copy your SD card's 40 GiB /home" \
+  && printf '%s' "$out" | grep -q "40 GiB /home does not fit -- give Android less" \
+  && ok "and the pre-flight says which, on the line with the space that decides it" \
+  || bad "the pre-flight does not say whether the /home fits: $out"
+grep -q 'plan /dev/sda 16' "$T/rel/home-copy-calls" && grep -q 'plan /dev/sda 20' "$T/rel/home-copy-calls" \
+  && ok "home-copy.sh is asked again for every size on screen" \
+  || bad "home-copy.sh was not re-asked: $(cat "$T/rel/home-copy-calls" 2>&1)"
+out="$(HOME_COPY_OVERRIDE="$T/no-such-home-copy" flow 'pf.handle("S"); print(json.dumps({"r": pf.result, "d": pf.describe()}))')"
+printf '%s' "$out" | grep -q '"r": \["start", 16, false\]' \
+  && ok "a helper that cannot answer is NOT a yes: no question, an empty /home" \
+  || bad "an unanswered plan was treated as fitting: $out"
+
+CASE="copy question: Copy, Start empty and Back"
+out="$(HOME_COPY_OVERRIDE="$T/bin/home-copy.sh" flow '
+res = {}
+for tok in ("S", "E", "BACK"):
+    q = uiflow.CopyHomeScreen(pf); q.handle(tok); res[tok] = q.result
+res["d"] = uiflow.CopyHomeScreen(pf).describe()
+print(json.dumps(res))')"
+printf '%s' "$out" | grep -q '"S": \["start", 16, true\]' && ok "SOUTH copies" || bad "SOUTH: $out"
+printf '%s' "$out" | grep -q '"E": \["start", 16, false\]' && ok "EAST starts empty" || bad "EAST: $out"
+printf '%s' "$out" | grep -q '"BACK": \["back"\]' && ok "SELECT goes back to the pre-flight" || bad "BACK: $out"
+printf '%s' "$out" | grep -q '40 GiB' && printf '%s' "$out" | grep -q '75 GiB' && printf '%s' "$out" | grep -q 'about 31 GiB' \
+  && ok "it quotes what is copied, the /home it goes into and what is left" \
+  || bad "the question does not carry home-copy.sh's figures: $out"
+
+CASE="copy question: the answer reaches the spine"
+rm -f "$T/rel/spine-argv"
+BUNDLE_OVERRIDE= NET_CURL_BODY="$MANIFEST" RETROFORGE_SPINE="$T/bin/spine-recorder" \
+  flow '
+import time
+r = uiflow.SpineRun(16, "/nonexistent.sock", pf.facts["bundle"], "fresh", True)
+for _ in range(500):
+    if r.returncode() is not None: break
+    time.sleep(0.01)' >/dev/null 2>&1
+grep -q -- '--intent fresh --copy-home' "$T/rel/spine-argv" 2>/dev/null \
+  && ok "Copy starts the spine with --copy-home" || bad "argv: $(cat "$T/rel/spine-argv" 2>&1)"
+rm -f "$T/rel/spine-argv"
+BUNDLE_OVERRIDE= NET_CURL_BODY="$MANIFEST" RETROFORGE_SPINE="$T/bin/spine-recorder" \
+  flow '
+import time
+r = uiflow.SpineRun(16, "/nonexistent.sock", pf.facts["bundle"], "fresh")
+for _ in range(500):
+    if r.returncode() is not None: break
+    time.sleep(0.01)' >/dev/null 2>&1
+[ -s "$T/rel/spine-argv" ] && ! grep -q -- '--copy-home' "$T/rel/spine-argv" \
+  && ok "and Start empty does not" || bad "argv: $(cat "$T/rel/spine-argv" 2>&1)"
+
+CASE="progress: a /home copy that did not finish is on the done screen"
+out="$(flow '
+class R: tail = []
+p = uiflow.ProgressScreen(R(), "/dev/sda")
+for ln in ("[retroforge-install] == /home ==", " 42% copying your games and saves from the SD card"):
+    p.feed(ln)
+pct = p.percent
+p.feed("[retroforge-install] home copy: failed"); p.finish(0); p.finish_verify(0)
+bad = p.describe()
+q = uiflow.ProgressScreen(R(), "/dev/sda"); q.feed("[retroforge-install] home copy: ok"); q.finish(0); q.finish_verify(0)
+print(json.dumps({"pct": pct, "bad": bad, "good": q.describe()}))')"
+printf '%s' "$out" | grep -q '"pct": 42' && ok "the copy drives the /home bar" || bad "no percentage: $out"
+printf '%s' "$out" | grep -q 'were NOT all copied' && ok "a failed copy is said, not swallowed" || bad "failed copy: $out"
+printf '%s' "$out" | grep -q "Copied from the SD card" && ok "and a good one is confirmed" || bad "good copy: $out"
 
 CASE="pre-flight: it cannot start an install it has no bundle for"
 out="$(BUNDLE_OVERRIDE= NET_HOST_RC=22 \

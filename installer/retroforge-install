@@ -2,7 +2,7 @@
 # retroforge internal install — THE SPINE. Phase 4c of .claude/plans/internal-install.plan.md.
 #
 #   retroforge-install --bundle <url> [--disk <dev>] [--userdata-gib N]
-#                    [--intent fresh|reinstall] [--erase-home]
+#                    [--intent fresh|reinstall] [--erase-home] [--copy-home]
 #   retroforge-install --bundle running:<root-dev> ...
 #
 # THE SOURCE IS A BUNDLE, OR THE RUNNING ROOT. `running:<dev>` is what installer/release-info
@@ -37,7 +37,7 @@
 #   mkfs               esp, boot-a, boot-b, home. NOT var-a (seed_var reformats it) and NOT var-b
 #   rauc               root-a streamed and verified; the handler randomises its fsid and seeds var-a
 #   /home              the empty player home, staged into the partition just created exactly as
-#                      the card stages it
+#                      the card stages it; with --copy-home, then the card's /home copied into it
 #   ESP                loader.conf; then slot A's kernel, initramfs and DTBs on boot-a
 #   slot A's entry     THE FILE THAT FLIPS THE DEVICE. See below
 #
@@ -127,6 +127,8 @@ BLSLIB=${RETROFORGE_BLSLIB:-$(find_component lib-bls.sh \
 # The running-root source only: the handler rauc-session.sh names for a bundle, run here directly,
 # and the table the slot size comes from.
 POST_INSTALL=${POST_INSTALL:-$(find_component post-install-fresh.sh install || true)}
+# --copy-home only: measures whether the card's /home fits, and copies it.
+HOMECOPY=${RETROFORGE_HOME_COPY:-$(find_component home-copy.sh install || true)}
 PARTTABLE=${RETROFORGE_PARTITION_TABLE:-$(find_component partition-table.txt image || true)}
 # Where the running root is mounted, and the mount table that says from what. Seams for the suite.
 RUNNING_MNT=${RETROFORGE_RUNNING_MNT:-/}
@@ -142,10 +144,11 @@ usage() {
   printf '  --userdata-gib <n>    size Android'"'"'s data partition is recreated at (fresh only)\n' >&2
   printf '  --intent fresh|reinstall   what the USER asked for; never inferred from the disk\n' >&2
   printf '  --erase-home          reinstall only: recreate /home instead of keeping it\n' >&2
+  printf '  --copy-home           fresh only: copy the SD card'"'"'s /home into the new one\n' >&2
   exit 2
 }
 
-DISK=""; UD_GIB=""; BUNDLE=""; INTENT=""; ERASE_HOME=0
+DISK=""; UD_GIB=""; BUNDLE=""; INTENT=""; ERASE_HOME=0; COPY_HOME=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --disk)         DISK="${2:-}"; shift 2 ;;
@@ -153,6 +156,7 @@ while [ $# -gt 0 ]; do
     --bundle)       BUNDLE="${2:-}"; shift 2 ;;
     --intent)       INTENT="${2:-}"; shift 2 ;;
     --erase-home)   ERASE_HOME=1; shift ;;
+    --copy-home)    COPY_HOME=1; shift ;;
     -h|--help)      usage ;;
     *)              printf '%s: unknown argument %s\n' "$PROG" "$1" >&2; usage ;;
   esac
@@ -227,7 +231,7 @@ recon() {
   local t missing=""
   for t in "$SGDISK" \
            mkfs.vfat mkfs.ext4 mkfs.btrfs btrfstune btrfs blkid \
-           mount umount tar rauc dbus-daemon gdbus partprobe udevadm pgrep; do
+           mount umount tar df rauc dbus-daemon gdbus partprobe udevadm pgrep; do
     command -v "$t" >/dev/null 2>&1 || missing="$missing $t"
   done
   [ -z "$missing" ] && log "tools: all present" \
@@ -246,6 +250,10 @@ recon() {
   for c in "$SLOTWRITE" "$BLSLIB" "$HOMESTAGE"; do
     [ -n "$c" ] && [ -r "$c" ] || die "cannot find lib-slotwrite.sh / lib-bls.sh / lib-homestage.sh"
   done
+  if [ "$COPY_HOME" = 1 ]; then
+    [ -n "$HOMECOPY" ] && [ -x "$HOMECOPY" ] \
+      || die "cannot find home-copy.sh -- the SD card's /home could not be copied"
+  fi
   [ -r "$KEYRING" ] || die "no readable RAUC keyring at $KEYRING -- nothing would be verified"
   [ -x "$CONFIRM" ] || die "no consent program at $CONFIRM -- an installer that cannot take consent cannot install"
 
@@ -308,6 +316,10 @@ select_target() {
     || die "--intent reinstall, but $DISK carries no retroforge install to reinstall over"
   [ "$INTENT" != fresh ] || [ -n "$UD_GIB" ] \
     || die "a fresh install needs --userdata-gib: how much of the disk Android keeps"
+  # The copy goes into the /home a fresh install creates. A reinstall keeps a /home (or recreates it
+  # at the size it already is), and copying a card over a kept one would merge two libraries.
+  [ "$COPY_HOME" = 0 ] || [ "$INTENT" = fresh ] \
+    || die "--copy-home is for a fresh install, which creates the /home it copies into"
 
   # A REINSTALL THAT KEEPS /home HAS TO HAVE A /home TO KEEP, and nothing downstream checks it:
   # make_filesystems skips mkfs_home on that path and seed_home returns early, so an unformatted
@@ -457,6 +469,34 @@ verify_sources() {
 }
 
 # =================================================================================================
+# 4b. the SD card's /home -- does it fit? BEFORE THE FIRST sgdisk
+# =================================================================================================
+# --copy-home only. The UI asks the question only when home-copy.sh says the copy fits, and this asks
+# it again, because nothing the UI decided is trusted downstream and the answer depends on the
+# Android share it passed. A copy that cannot fit is refused HERE, where the disk is untouched,
+# rather than discovered halfway through a copy onto a disk whose userdata is already gone.
+#
+# The source must not be on the target disk. On a card boot it never is; checking it is what makes
+# "the SD card's /home" a fact rather than an assumption.
+HOME_COPY_GIB=""
+check_home_copy() {
+  [ "$COPY_HOME" = 1 ] || return 0
+  step "home copy"
+  local plan src
+  plan="$("$HOMECOPY" plan "$DISK" "$UD_GIB")" \
+    || die "cannot tell whether the SD card's /home fits -- nothing has been written"
+  src="$(field "$plan" SOURCE)"
+  case "$(readlink -f "$src" 2>/dev/null || printf '%s' "$src")" in
+    "$(readlink -f "$DISK")"*) die "/home is on the target disk $DISK, not on the SD card -- nothing has been written" ;;
+  esac
+  [ "$(field "$plan" FITS)" = 1 ] \
+    || die "the SD card's /home does not fit: $(field "$plan" REASON) -- nothing has been written"
+  HOME_COPY_GIB="$(field "$plan" SOURCE_GIB)"
+  log "the SD card's /home ($src, $HOME_COPY_GIB GiB) fits the new /home ($(field "$plan" HOME_GIB) GiB)"
+  record "home copy: $src, $(field "$plan" SOURCE_BYTES) bytes, into a $(field "$plan" HOME_MIB) MiB /home"
+}
+
+# =================================================================================================
 # 5. CONFIRM — the last point at which the disk is untouched
 # =================================================================================================
 # §4d. This function decides WHETHER consent was given; it does not draw anything. The screen is
@@ -546,7 +586,13 @@ write_confirm_facts() {  # <file>
       # What the fresh path does to an EXISTING retroforge /home, which is the whole reason
       # REPLACES_OURS exists. carve.sh has always said "it is being replaced, /home included" -- but
       # it says it after consent has been taken, where nobody can act on it.
-      printf 'HOME_ACTION=create\n'
+      if [ "$COPY_HOME" = 1 ]; then
+        # The card's /home is READ, so the screen's "nothing on it is read" would be false.
+        printf 'HOME_ACTION=copy\n'
+        printf 'HOME_COPY_GIB=%s\n' "${HOME_COPY_GIB:-unknown}"
+      else
+        printf 'HOME_ACTION=create\n'
+      fi
       printf 'HOME_GIB=%s\n' "$(home_gib_or_unknown)"
     else
       # The reinstall screen, and it is a SEPARATE branch rather than a variation, because the
@@ -802,9 +848,30 @@ seed_home() {
   mount_at "${DEV[retroforge-home]}" "$mnt"
   stage_player_home "$mnt"
   sync
-  unmount_at "$mnt"
   record "home: player home staged"
   log "player home staged"
+  [ "$COPY_HOME" = 0 ] || copy_home "$mnt"
+  unmount_at "$mnt"
+}
+
+# The SD card's /home, into the one just staged. BEST-EFFORT, like carry_wifi and for the same
+# reason: this runs after the carve, and a copy that fails costs the user nothing they still have --
+# the card is only read, so every game and save is still on it -- while refusing here would cost them
+# an install whose Android data is already gone. What a failure must not be is SILENT: the user chose
+# to bring their library across, so the line below is what the UI reads to say it did not arrive.
+# A partial copy is left in place: it is the user's own files, and the card holds the rest.
+HOME_COPY_RESULT=""
+copy_home() {  # <mounted home>
+  if "$HOMECOPY" copy "$1"; then
+    HOME_COPY_RESULT=ok
+    record "home copy: done"
+    log "home copy: ok"
+  else
+    HOME_COPY_RESULT=failed
+    warn "the SD card's /home was not copied completely -- the games and saves are still on the card"
+    record "home copy: FAILED"
+    log "home copy: failed"
+  fi
 }
 
 # =================================================================================================
@@ -865,6 +932,7 @@ main() {
   select_target
   open_install_record
   verify_sources
+  check_home_copy
   take_consent
   carve
   make_filesystems
@@ -880,7 +948,10 @@ main() {
 RetroForge is installed on $DISK.
 
   Android still boots and arrives factory-reset; its apps, saves and photos are gone.
-  RetroForge on your SD card was not touched.
+  RetroForge on your SD card was not touched.$(case "$HOME_COPY_RESULT" in
+    ok)     printf '\n  Its /home -- games, saves and settings -- was copied to the new install.' ;;
+    failed) printf '\n  Its /home was NOT copied completely; everything is still on the card.' ;;
+  esac)
   The device now boots RetroForge from internal storage by default.
   To boot Android, or to boot this installer again, hold Volume Up at startup and pick it
   from the bootloader's own menu -- "force external" is what reaches the card once an

@@ -25,6 +25,9 @@ DEVICE_ENV = os.environ.get("RETROFORGE_DEVICE_ENV", "/usr/lib/retroforge/device
 SELECT_TARGET = os.environ.get(
     "RETROFORGE_SELECT_TARGET", "/usr/lib/retroforge/install/select-target.sh")
 CARVE = os.environ.get("RETROFORGE_CARVE", "/usr/lib/retroforge/install/carve.sh")
+# Whether the SD card's /home fits the /home the carve would make. The same program the spine asks
+# before consent, so the question is only put when the spine will agree with the answer.
+HOME_COPY = os.environ.get("RETROFORGE_HOME_COPY", "/usr/lib/retroforge/install/home-copy.sh")
 SPINE = os.environ.get("RETROFORGE_SPINE", "/usr/lib/retroforge/install/retroforge-install")
 VERIFY_INSTALL = os.environ.get(
     "RETROFORGE_VERIFY_INSTALL", "/usr/lib/retroforge/install/verify-install.sh")
@@ -133,6 +136,30 @@ def plan_carve(disk, gib):
         "REPLACES_OURS": fields.get("REPLACES_OURS", "unknown"),
         "destroy": destroy,
         "error": "",
+    }
+
+
+def plan_home_copy(disk, gib):
+    """
+    home-copy.sh plan -- does the SD card's /home fit, at this Android share?
+
+    {"fits": bool, "source_gib", "home_gib", "free_gib", "reason"}. Never raises, and a helper that
+    could not answer means NOT fits: the question is only asked when the copy is known to fit, so
+    "could not tell" must not read as yes.
+    """
+    rc, out = run_tool([HOME_COPY, "plan", disk, str(gib)])
+    f = kv(out) if rc == 0 else {}
+    reason = f.get("REASON", "")
+    if rc != 0:
+        lines = [ln.strip() for ln in out.strip().splitlines() if ln.strip()]
+        reason = lines[-1] if lines else "home-copy.sh did not answer (rc=%d)" % rc
+    return {
+        "fits": f.get("FITS") == "1",
+        "measured": rc == 0,
+        "source_gib": f.get("SOURCE_GIB", "?"),
+        "home_gib": f.get("HOME_GIB", "?"),
+        "free_gib": f.get("FREE_GIB", "?"),
+        "reason": reason,
     }
 
 
@@ -265,13 +292,17 @@ class PreflightScreen:
         self.facts = facts
         self.gib = gib
         self.plan = plan_carve(facts["disk"], gib)
-        self.result = None      # ("start", gib) | ("quit",)
+        # Re-asked with the carve: the /home the card's has to fit is what is left after Android's
+        # share, so it moves with LEFT/RIGHT.
+        self.homecopy = plan_home_copy(facts["disk"], gib)
+        self.result = None      # ("start", gib, copy_home) | ("ask-copy", gib) | ("quit",)
 
     def _replan(self, gib):
         if gib < UD_GIB_MIN:
             return
         self.gib = gib
         self.plan = plan_carve(self.facts["disk"], gib)
+        self.homecopy = plan_home_copy(self.facts["disk"], gib)
 
     def handle(self, token):
         if token == "LEFT":
@@ -282,7 +313,12 @@ class PreflightScreen:
             # Nothing is written by pressing this. It starts the spine, which recons, verifies the
             # bundle and THEN takes consent -- the disk is still untouched on the other side of it.
             if self.ready():
-                self.result = ("start", self.gib)
+                # THE COPY IS ONLY OFFERED WHEN IT FITS. When it does not, there is no question to
+                # ask -- the /home starts empty, and the "RetroForge gets" line has already said so.
+                if self.homecopy["fits"]:
+                    self.result = ("ask-copy", self.gib)
+                else:
+                    self.result = ("start", self.gib, False)
             else:
                 # The disk is already known; it is the download that is not. Ask again for that
                 # alone -- and keep the size the operator chose, which is why this is a result the
@@ -313,6 +349,20 @@ class PreflightScreen:
         return ("This installer has not been told what to install, and cannot continue."
                 if f.get("release") else
                 "The download has not been worked out yet -- press Check again.")
+
+    def home_copy_note(self):
+        """
+        One clause about the SD card's /home, on the line that says how much RetroForge gets --
+        because that is the number that decides it, and LEFT/RIGHT is how to change it. Not a block
+        of its own: this screen has overflowed the panel before (HW 2026-08-25).
+        """
+        h = self.homecopy
+        if not h["measured"]:
+            return "   (your SD card's /home could not be measured, so it cannot be copied)"
+        if h["fits"]:
+            return "   (room to copy your SD card's %s GiB /home)" % h["source_gib"]
+        return ("   (your SD card's %s GiB /home does not fit -- give Android less to copy it)"
+                % h["source_gib"])
 
     def describe(self):
         f, d = self.facts, self.facts["disk_facts"]
@@ -382,7 +432,7 @@ class PreflightScreen:
         blocks += [
             ("Target", "%s  %s  %s GiB" % (f["disk"], d["model"], d["size_gib"])),
             ("Android keeps", "%s GiB   (left / right to change)" % self.gib),
-            ("RetroForge gets", "%s GiB" % self.plan["RETROFORGE_GIB"]),
+            ("RetroForge gets", "%s GiB%s" % (self.plan["RETROFORGE_GIB"], self.home_copy_note())),
             (lost_head, lost),
             ("To install", self.to_install()),
         ]
@@ -403,6 +453,58 @@ class PreflightScreen:
         }
 
 
+class CopyHomeScreen:
+    """
+    "Copy your games and saves?" -- asked after the pre-flight, and only when the copy fits.
+
+    Its own screen rather than a toggle on the pre-flight: that screen is already full, and this is a
+    question with two real answers that deserves to be read. Nothing is written by either answer: both
+    start the spine, which still verifies and still takes consent before the disk is touched.
+    BACK goes back to the pre-flight with the Android share the operator chose.
+    """
+
+    name = "copy-home"
+
+    def __init__(self, preflight):
+        self.preflight = preflight
+        self.result = None      # ("start", gib, copy_home) | ("back",)
+
+    def handle(self, token):
+        gib = self.preflight.gib
+        if token == "S":
+            self.result = ("start", gib, True)
+        elif token == "E":
+            self.result = ("start", gib, False)
+        elif token in (TOKEN_BACK, TOKEN_QUIT):
+            self.result = ("back",)
+
+    def describe(self):
+        h = self.preflight.homecopy
+        return {
+            "screen": "copy-home",
+            "title": "Copy your games and saves from the SD card?",
+            "blocks": [
+                ("On the SD card",
+                 "/home holds %s GiB: your ROMs, BIOS files, saves, save states and settings."
+                 % h["source_gib"]),
+                ("On internal storage",
+                 "RetroForge's /home will be %s GiB. After the copy about %s GiB is left free."
+                 % (h["home_gib"], h["free_gib"])),
+                ("Your SD card",
+                 "It is only read, never changed. Keep it as a backup until you have checked "
+                 "everything came across."),
+                ("If you start empty",
+                 "Internal storage starts with an empty /home, as a new card does."),
+            ],
+            "diamonds": [],
+            "prompt": "",
+            "note": "The copy adds time to the install, depending on how much there is.",
+            "buttons": [{"pos": "S", "label": "Copy"}, {"pos": "E", "label": "Start empty"},
+                        {"pos": "SELECT", "label": "Back"}],
+            "abort": "",
+        }
+
+
 # =================================================================================================
 # the install itself — the spine as a subprocess, and the bar over it
 # =================================================================================================
@@ -419,6 +521,9 @@ class PreflightScreen:
 # hold gets the same number from the same source with no second bus client in the installer.
 STEP_RE = r"^\[[^]]+\] == (.+) ==\s*$"
 PERCENT_RE = r"^\s*(\d{1,3})%\s+(.*)$"
+# The spine's verdict on the SD card's /home, which it copies best-effort after the carve: a failed
+# copy does not fail the install, so this is the only way the done screen learns it.
+HOME_COPY_RE = r"^\[[^]]+\] home copy: (ok|failed)\s*$"
 
 # The spine's steps, in the order it prints them, with what to call them on a panel. `/home (kept)`
 # is the reinstall path's name for the same phase and is folded in.
@@ -511,7 +616,7 @@ class VerifyRun(ChildLines):
 class SpineRun(ChildLines):
     """installer/retroforge-install as a child process, read without blocking the frame."""
 
-    def __init__(self, gib, sock_path, bundle, intent):
+    def __init__(self, gib, sock_path, bundle, intent, copy_home=False):
         import subprocess
 
         env = dict(os.environ)
@@ -536,6 +641,8 @@ class SpineRun(ChildLines):
         # empty.
         argv = [SPINE, "--bundle", bundle,
                 "--userdata-gib", str(gib), "--intent", intent]
+        if copy_home:
+            argv.append("--copy-home")
         log("starting the spine: %s" % " ".join(argv))
         self.proc = subprocess.Popen(
             argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, bufsize=0)
@@ -565,6 +672,8 @@ class ProgressScreen:
         self.verify = None
         self.verify_bad = []            # the `!!` lines, which are what the operator has to read
         self.verify_tail = []           # its last few lines, for the case where it refused to run
+        # None = not asked for, "ok", "failed": what the spine said about the SD card's /home.
+        self.home_copy = None
 
     def begin_verify(self):
         self.verify = "running"
@@ -587,6 +696,10 @@ class ProgressScreen:
     def feed(self, line):
         import re
 
+        m = re.match(HOME_COPY_RE, line)
+        if m:
+            self.home_copy = m.group(1)
+            return
         m = re.match(STEP_RE, line)
         if m:
             step = PHASE_ALIAS.get(m.group(1), m.group(1))
@@ -644,6 +757,13 @@ class ProgressScreen:
         buttons = []
         if self.rc == 0:
             title = "RetroForge is installed"
+            if self.home_copy == "ok":
+                blocks = blocks + [("Your games and saves",
+                                    "Copied from the SD card's /home.")]
+            elif self.home_copy == "failed":
+                blocks = blocks + [("Your games and saves were NOT all copied",
+                                    "Copying the SD card's /home did not finish. Everything is "
+                                    "still on the card: copy what is missing from it later.")]
             # THE CARD MUST NOT COME OUT UNTIL THE CHECK HAS SPOKEN. verify-install.sh is the only
             # thing that reads back what was written, and its own header asks to be run "BEFORE the
             # card comes out, while there is still a shell that can fix things" -- so telling the

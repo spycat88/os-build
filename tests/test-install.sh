@@ -1656,5 +1656,122 @@ printf '%s' "$draw" | grep -qi 'not the letter printed on the button' \
   && bad "a sequence of printed-letter buttons rendered as if it were positions" \
   || ok "a sequence it cannot draw is refused, not rendered blank"
 
+
+# --- the SD card's /home, copied into the new one (--copy-home) ----------------------------------
+# The spine half: the fit is asked BEFORE consent and a copy that does not fit writes nothing; the
+# copy runs after the home is staged, and a failed copy does not fail the install but is said.
+sp_homecopy_stub() {  # <fits 0|1> <copy rc>
+  cat >"$SP_STUBS/home-copy.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "home-copy.sh \$*" >>"\$SP_CALLS"
+if [ "\$1" = plan ]; then
+  printf 'SOURCE=/dev/mmcblk1p8\nSOURCE_BYTES=42949672960\nSOURCE_GIB=40\nHOME_MIB=76800\nHOME_GIB=75\nFREE_GIB=31\nFITS=$1\nREASON=too big\n'
+  exit 0
+fi
+exit $2
+EOF
+  chmod +x "$SP_STUBS/home-copy.sh"
+}
+
+CASE="spine: --copy-home checks the fit before consent, and copies after the home is staged"
+spine_dir homecopy
+sp_homecopy_stub 1 0
+out="$(RETROFORGE_HOME_COPY="$SP_STUBS/home-copy.sh" spine_run --copy-home)" \
+  && ok "exits 0" || bad "failed: $out"
+sp_before 'home-copy.sh plan' 'confirm ' \
+  && ok "the fit is asked before the consent screen" || bad "no plan before consent: $(cat "$SP/calls")"
+grep -q "home-copy.sh plan $SP_DISK 16" "$SP/calls" \
+  && ok "for the disk and the Android share being installed" || bad "plan args: $(grep home-copy "$SP/calls")"
+sp_before "mount .*000000000013 $SP_RUN/home" "home-copy.sh copy $SP_RUN/home" \
+  && sp_before "home-copy.sh copy $SP_RUN/home" "mount .* $SP_RUN/boot-a" \
+  && ok "the copy goes into the mounted new /home, before the entry that flips the device" \
+  || bad "copy order: $(cat "$SP/calls")"
+grep -qx 'HOME_ACTION=copy' "$SP_FACTS" && grep -qx 'HOME_COPY_GIB=40' "$SP_FACTS" \
+  && ok "the consent screen is told the card's /home is read, and how much" \
+  || bad "facts: $(cat "$SP_FACTS" 2>&1)"
+grep -q '^\[retroforge-install\] home copy: ok$' <<<"$out" && grep -q 'was copied to the new install' <<<"$out" \
+  && ok "and the run says it was copied" || bad "no copy verdict: $out"
+
+CASE="spine: a /home that does not fit is refused before anything is written"
+spine_dir homecopynofit
+sp_homecopy_stub 0 0
+out="$(RETROFORGE_HOME_COPY="$SP_STUBS/home-copy.sh" spine_run --copy-home)" \
+  && bad "installed with a /home that does not fit" || ok "refuses"
+grep -q 'does not fit' <<<"$out" && ok "and says why" || bad "no reason: $out"
+grep -q '^confirm ' "$SP/calls" && bad "consent was still asked" || ok "before the consent screen"
+carve_wrote && bad "the disk was written" || ok "and nothing was written"
+
+CASE="spine: a copy that fails does not fail the install, and is said"
+spine_dir homecopyfail
+sp_homecopy_stub 1 1
+out="$(RETROFORGE_HOME_COPY="$SP_STUBS/home-copy.sh" spine_run --copy-home)" \
+  && ok "the install still finishes" || bad "a failed copy failed the install: $out"
+grep -q '^\[retroforge-install\] home copy: failed$' <<<"$out" && grep -q 'NOT copied completely' <<<"$out" \
+  && ok "and the run says the copy did not finish" || bad "no failure verdict: $out"
+[ "$(sp_entries a)" = "retroforge-a+3.conf" ] && ok "the device still gets its boot entry" || bad "entries: $(sp_entries a)"
+
+CASE="spine: --copy-home is a fresh install's, and absent it nothing is copied"
+spine_dir homecopyreinstall
+sp_homecopy_stub 1 0
+SP_SEL_MODE=reinstall
+out="$(RETROFORGE_HOME_COPY="$SP_STUBS/home-copy.sh" spine_run --intent reinstall --copy-home)" \
+  && bad "a reinstall copied a card over a kept /home" || ok "a reinstall with --copy-home is refused"
+carve_wrote && bad "the disk was written" || ok "before anything was written"
+spine_dir homecopynone
+sp_homecopy_stub 1 0
+out="$(RETROFORGE_HOME_COPY="$SP_STUBS/home-copy.sh" spine_run)" || bad "failed: $out"
+grep -q 'home-copy.sh' "$SP/calls" && bad "home-copy.sh ran without --copy-home" || ok "without it, home-copy.sh is never run"
+grep -qx 'HOME_ACTION=create' "$SP_FACTS" && ok "and the consent screen still says /home is created" || bad "facts: $(cat "$SP_FACTS")"
+
+# --- installer/home-copy.sh itself -----------------------------------------------------------------
+HC="$ROOT/installer/home-copy.sh"
+HCD="$T/homecopy"; mkdir -p "$HCD/bin" "$HCD/src/player/roms/gba" "$HCD/src/player/.config" "$HCD/src/lost+found" "$HCD/dst"
+printf 'rom\n' >"$HCD/src/player/roms/gba/game.gba"
+printf 'save\n' >"$HCD/src/player/.config/x"
+printf 'junk\n' >"$HCD/src/lost+found/#123"
+# df: the source is its own mount with $HC_USED bytes used; anything else reads as 0 used.
+cat >"$HCD/bin/df" <<EOF
+#!/usr/bin/env bash
+last="\${@: -1}"
+if [ "\$last" = "$HCD/src" ]; then
+  printf 'Filesystem Mounted Used\n/dev/mmcblk1p8 $HCD/src %s\n' "\${HC_USED:-1073741824}"
+else
+  printf 'Used\n0\n'
+fi
+EOF
+# carve.sh plan: RetroForge gets $HC_MIB.
+cat >"$HCD/bin/carve.sh" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = plan ] || exit 2
+printf 'RETROFORGE_MIB=%s\nRETROFORGE_GIB=%s\n' "$HC_MIB" "$(( HC_MIB / 1024 ))"
+EOF
+chmod +x "$HCD/bin"/*
+hc() { PATH="$HCD/bin:$PATH" RETROFORGE_HOME_SRC="$HCD/src" RETROFORGE_CARVE="$HCD/bin/carve.sh" \
+       RETROFORGE_GENPART="$ROOT/image/genpart.sh" RETROFORGE_HOME_COPY_PROGRESS=0.1 "$HC" "$@" 2>&1; }
+min="$("$ROOT/image/genpart.sh" --min)"
+
+CASE="home-copy.sh plan: what fits, measured against the /home the carve makes"
+out="$(HC_USED=$(( 40 << 30 )) HC_MIB=$(( min + 80 * 1024 )) hc plan /dev/sda 16)"
+grep -qx 'FITS=1' <<<"$out" && grep -qx 'SOURCE_GIB=40' <<<"$out" && grep -qx 'HOME_GIB=80' <<<"$out" \
+  && grep -qx 'SOURCE=/dev/mmcblk1p8' <<<"$out" \
+  && ok "40 GiB fits an 80 GiB /home, and /home is RetroForge's share less the fixed layout" || bad "$out"
+out="$(HC_USED=$(( 79 << 30 )) HC_MIB=$(( min + 80 * 1024 )) hc plan /dev/sda 16)"
+grep -qx 'FITS=0' <<<"$out" && grep -q '^REASON=' <<<"$out" \
+  && ok "79 GiB does not: the filesystem's overhead and room to keep playing are kept back" || bad "$out"
+mkdir -p "$HCD/notmount"
+out="$(PATH="$HCD/bin:$PATH" RETROFORGE_HOME_SRC="$HCD/notmount" RETROFORGE_CARVE="$HCD/bin/carve.sh" \
+       RETROFORGE_GENPART="$ROOT/image/genpart.sh" HC_MIB=99999 "$HC" plan /dev/sda 16 2>&1)" \
+  && bad "answered for a /home that df cannot place: $out" || ok "a /home it cannot measure is not an answer"
+
+CASE="home-copy.sh copy: everything but lost+found, with a bar"
+out="$(HC_USED=10 hc copy "$HCD/dst")" && ok "exits 0" || bad "failed: $out"
+cmp -s "$HCD/src/player/roms/gba/game.gba" "$HCD/dst/player/roms/gba/game.gba" \
+  && cmp -s "$HCD/src/player/.config/x" "$HCD/dst/player/.config/x" \
+  && ok "ROMs and dotfiles arrive byte for byte" || bad "the copy is incomplete: $(cd "$HCD/dst" && find . | tr '\n' ' ')"
+[ ! -e "$HCD/dst/lost+found/#123" ] && ok "lost+found is left behind" || bad "lost+found was copied"
+grep -q '^100% copying your games and saves' <<<"$out" && ok "and it ends with a 100% line the UI reads" || bad "$out"
+[ -f "$HCD/src/player/roms/gba/game.gba" ] && ok "the source is untouched" || bad "the source lost a file"
+out="$(HC_USED=10 hc copy "$HCD/no-such-dest")" && bad "copied into nothing" || ok "a missing destination is refused"
+
 printf '\ntest-install.sh: %d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
 [ "$FAIL" -eq 0 ]
