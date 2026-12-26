@@ -6,7 +6,7 @@
 #
 # <sha256|commit>  <kind>  <url>  <release>/<asset>  <from | bytes | dir frag pkg>
 4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961 file https://archive.mesa3d.org/mesa-26.3.1.tar.xz sources/mesa-26.3.1.tar.xz mesa
-92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec file https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz sources/linux-7.3.8.tar.xz kernel/SOURCE.pin
+8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e file https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz sources/linux-7.3.11.tar.xz kernel/SOURCE.pin
 cc9c4dde65230d875470beef6afc41940c62690a593b0b1ec4c698e72ff3987f file https://commondatastorage.googleapis.com/perfetto-luci-artifacts/v56.1/linux-arm64/tracebox prebuilt/tracebox packages/tracebox/pack.pin
 4da29745c782b7db18f5f37c49e77bf163121dd3761e2fc7636fa0cbf35c2456 file https://downloads.sourceforge.net/project/linuxconsole/linuxconsoletools-1.8.1.tar.bz2 sources/linuxconsoletools-1.8.1.tar.bz2 fftest
 089bc60fb59d6aecc5d994ff530fd0dcb3ee39aa55867849a2bbc4e555f9c304 file https://ffmpeg.org/releases/ffmpeg-7.1.2.tar.xz sources/ffmpeg-7.1.2.tar.xz steamlink-libs

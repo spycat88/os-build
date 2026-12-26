@@ -95,9 +95,10 @@
 # frames; and TU_AUTOTUNE_FLAGS=preempt_optimize,adapt: smaller tiles reach a preemption point sooner
 # (adapt again, since the variable replaces drirc's tu_autotune_flags).
 # Neither on the single-ring A650/A610 (SM8250, SM6115) nor an unknown board: they do not preempt,
-# so the layer would only be one more thing in the process; there kernel/patches/0270 keeps the UI
-# ahead. The SoC class comes from device-env (the session does not export it). A definition's "env"
-# overrides both, e.g. {"DISABLE_RETROFORGE_GAME_LOWPRIO": "1"} for an emulator that misbehaves.
+# so the layer would only be one more thing in the process; there the kernel's within-ring order
+# (stable since 7.3.10, was kernel/patches/0270) keeps the UI ahead. The SoC class comes from
+# device-env (the session does not export it). A definition's "env" overrides both,
+# e.g. {"DISABLE_RETROFORGE_GAME_LOWPRIO": "1"} for an emulator that misbehaves.
 #
 # VRAM report limit, as Valve sets it for the Steam Frame's games: every emulator starts with mesa's
 # vram-report-limit layer (implicit, gated on ENABLE_MESA_VRAM_REPORT_LIMIT; packages/mesa) reporting

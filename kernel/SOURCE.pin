@@ -1,13 +1,13 @@
 # Kernel source pin. kernel/build.sh reads the five fields below; CI's upstream-watch reads
 # `version:`. Everything else here is notes for the next bump and the next HW gate.
 #
-# Current: 7.3.8, pinned 2026-12-06 (issue #63). Builds; not booted yet. The per-board HW gate
+# Current: 7.3.11, pinned 2026-12-26. Not built or booted yet. The per-board HW gate
 # for the 7.3 series is not finished (see "7.3.x on hardware" below).
-version:    7.3.8
-url:        https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz
-sha256:     92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec
-git_tag:    v7.3.8
-git_commit: 5c986616994475d0e5f56f22dfddd2fadcd2c07b
+version:    7.3.11
+url:        https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz
+sha256:     8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e
+git_tag:    v7.3.11
+git_commit: 5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f
 
 # ============================== The fields ==============================
 #
@@ -17,10 +17,10 @@ git_commit: 5c986616994475d0e5f56f22dfddd2fadcd2c07b
 # it by WKD or from keyserver.ubuntu.com; keys.openpgp.org serves it without user IDs and gpg then
 # reports "no public key"). That key has no trust path here, so the check that counts is
 # continuity: the same signed file still lists the pins we shipped before with the hashes we
-# recorded. Re-checked 2026-12-06:
+# recorded. Re-checked 2026-12-26:
+#   7.3.8   92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec
 #   7.3.5   8f293f83d54f0b7b9be56863ebc5e4ea79d73e530b4ae55c572be97ef39f0990
 #   7.3.4   b11b6df8295e8e991ff040b71aaa4994a8b55caa23b6b092907f195b5840fd1f
-#   7.3.3   79c66dde66cd96877fcde8f7d36aec946b1f423d2b97b5a7b1751b75c764f3d1
 # On each bump, add the outgoing pin and drop the oldest; three is enough for a chain.
 #
 # git_commit is the dereferenced tag (`git ls-remote origin 'v<version>^{}'`), not the annotated
@@ -60,9 +60,85 @@ git_commit: 5c986616994475d0e5f56f22dfddd2fadcd2c07b
 #                       replaced by stable's own fix for the same qrtr HELLO race.
 #   7.3.8   2026-12-06  issue #63: 7.3.6-7.3.8 in one step; thirteen of ours deleted (twelve
 #                       landed, 0881 superseded), five landed in part, 0284 now load-bearing.
+#   7.3.11  2026-12-26  7.3.9-7.3.11 in one step; seven of ours deleted (five landed, 0266 and
+#                       0975 superseded), 0287 and 1030 rebased.
 #
 # A point release inside a series is a prediction about effort, never about risk: 7.2.5 needed a
 # new patch and 7.2.6 broke Wi-Fi, and both were found on hardware, not by an offline gate.
+
+# ============================== 7.3.11 ==============================
+#
+# 7.3.9 (511 commits), 7.3.10 (1132) and 7.3.11 (361) taken in one step: 1670 files. sha256 from
+# the signed .asc above (good signature, the same autosigner key, and it still lists 7.3.4-7.3.8
+# with the hashes we recorded); git_commit from `git ls-remote ... 'v7.3.11^{}'` ('v7.3.8^{}'
+# gives back the old pin). kernel.org has no incr/ patches for these pairs (404), so the file
+# list came from `diff -rq` of the two tarballs.
+#
+# Method: the series-bump rebase, as at 7.3.8: a git tree of pristine 7.3.8 with one commit per
+# patch, cherry-picked in lexical order onto pristine 7.3.11. Three conflicts: 0975 (superseded,
+# below), 0287 and 1030 (resolved by hand and regenerated); every other patch file is unchanged
+# and still gives the same result at --fuzz=0.
+#
+# Landed, deleted (5), all went empty in the rebase or reverse at --fuzz=0 on pristine 7.3.11:
+# 0268 (devfreq idle_time at idle onset), 0270 (sched_prio inversion within a ring), 0275
+# (a6xx preemption records across suspend), all three from the same assorted-fixes series,
+# stable 7.3.10; 0885 (wcd934x MCLK held, 7.3.10); 1166 (sm8250/sm8750 ADSP remote heap
+# no-map, 7.3.10, with the same change for agatti, kodiak, talos and glymur). 1166 was
+# load-bearing since 7.3.4; stable now carries the dts halves itself.
+# Superseded, deleted (2):
+#   0975  stable bbc173d0ed8f (7.3.11) is the posted fix in a later revision (ctx->args owned by
+#         the context, the send and the wait failing to separate labels, fl->interrupted drained
+#         on release), and 496fd670f0a8 makes put_work_scheduled an atomic_xchg(), which is
+#         what our xchg() change from armada did. The old file conflicted on 15 of 23 hunks.
+#   0266  stable "drm/msm/a6xx: Fix stale boot up BW vote" (7.3.10) drops the boot bus vote once
+#         at the end of a6xx_gmu_resume() when the GMU scales bandwidth; 0266 dropped it in every
+#         a6xx_gmu_set_freq() with a bandwidth index. Its README drop condition ("when mainline
+#         drops the boot vote") is met, and two fixes for one vote is one too many (the 1018
+#         rule at 7.3.5). Both applied together cleanly; only upstream's is kept.
+# Rebased:
+#   0287  stable added a6xx_gmu_scales_bw() (the helper the patch had avoided needing); the
+#         set_freq bandwidth branch now tests it like upstream does. Code otherwise unchanged;
+#         header carries a 7.3.11 note.
+#   1030  the XHCI CNR wait it deletes gained an -ENODEV early exit (stable "usb: pci-quirks:
+#         abort xHCI handoff if MMIO is inaccessible", 7.3.10); the hack still deletes the whole
+#         wait, check included.
+#
+# Intersection with our patches, 25 files. Beside the landings above:
+#   a6xx_gmu.c                 "Fix GMU shutdown idle check": slumber now waits on
+#                              CXGXCPUBUSYIGNAHB for up to 100 ms (was GPUBUSYIGNAHB, 10 ms).
+#   a6xx_hfi.c                 bw table built under a6xx_gmu_scales_bw() (same condition).
+#   msm_submitqueue.c          drm_sched_entity_init() return value checked.
+#   hci_qca.c (1006-1041, 9 files) the serdev port is tracked open/closed through
+#                              HCI_UART_PROTO_READY, so a failed reopen is not closed again;
+#                              WCN3950 (Air X) and WCN7750 (Duo) power-on retries go through it.
+#   ufshcd.c, ufs-qcom.c/h     ABORT TASK skipped for device management commands, MCQ OCS
+#                              polled after SQ cleanup, ESI reprogrammed after a host reset.
+#   dwc3 core.c, host.c        connect_mutex initialised at core probe; xhci pointer cleared on
+#                              init failure.
+#   tcpm.c                     VDM discovery work no longer waited for under port->lock.
+#   ucsi.c (1042)              the mux is left to the altmode driver for alt-mode partners.
+#   rmi_driver.c, kernel-parameters.txt  one-line fixes, not in a hunk of ours.
+# Beside us, not intersecting: pinctrl lpass-lpi refuses pins in gpio-reserved-ranges (none of
+# our DTs reserve LPI pins); egpio marked a GPIO function on sm8250, sm6115 and eliza; spmi-gpio
+# keeps the old config on a failed write; sm8750 TLMM gains the I2C strong pull-up bit;
+# qcom-geni I2C clears the DMA buffer pointer, geni SPI quiesces on shutdown; audioreach
+# shmem payload size; ath10k bundled mgmt TX status (Air X); mac80211 monitor/suspend fixes;
+# sched_ext locking and fork fixes; btrfs fsync-after-link loss and direct-IO COW double release.
+# No Kconfig change in anything we build (ast, stm, hwmon, pmbus, iio accel, watchdog only).
+#
+# PATCHES: 485 (492 - 7) applied cumulatively at --fuzz=0, no rejects, and the result is
+# byte-identical to the rebased tree; check-order.py: no problems. DROP CHECK: every (patch,
+# file) pair reverse-applied --dry-run --fuzz=0 to pristine 7.3.11: none reverse. Positive
+# control on the patched tree: 765 reverse. CONFIG: all 812 symbols named in kernel/*.config
+# exist in the patched tree.
+# NOT DONE: `make kernel` (not asked for), and no hardware gate.
+#
+# Owed: a build, then on hardware the series list below plus: GPU load and suspend on ACE/S2/FIT
+# (0266 out, upstream's boot vote drop and the new GMU slumber wait in), DDR vote on an A740 idle
+# (the measurement 0266 was written from: GPU `ebi` peak should fall when idle), Odin 3 / Duo
+# GPU bus DCVS (0287 on scales_bw), Odin (SDM845) audio with stable's wcd934x MCLK, SM8250 and
+# SM8750 ADSP + fastrpc probe with stable's no-map dts, a sensors reopen after resume (0975 now
+# stable's revision), Air X Bluetooth power-on and USB boot on a board that needs 1030.
 
 # ============================== 7.3.8 ==============================
 #
