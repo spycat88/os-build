@@ -44,6 +44,12 @@ CONF=/etc/retroforge/rest.conf
 # fake (default) or mem, from the board profile; rest.conf can override it.
 : "${RETROFORGE_SUSPEND_MODE:=$("${RETROFORGE_DEVICE_ENV:-/usr/lib/retroforge/device-env}" 2>/dev/null | sed -n 's/^RETROFORGE_SUSPEND_MODE=//p')}"
 : "${RETROFORGE_POWER_DIR:=/sys/power}"
+# Power ops mem mode leaves out on top of RETROFORGE_SUSPEND_SKIP. The kernel's s2idle puts every CPU
+# in its deepest idle state itself, so offlining them and dropping the governors saves nothing while
+# asleep and costs time on both sides: the hotplug going down, then the kernel's resume and ours up to
+# power_leave running on one core at its lowest clock. Retroid Pocket 5, 2026-12-25: ~0.3 s offlining,
+# 2.4 s from the kernel's "suspend exit" to the CPUs coming back. rest.conf can set it empty.
+: "${RETROFORGE_SUSPEND_MEM_SKIP=cpu governor gpugov}"
 # From the board profile: SM8250 stops the sound its own way (audio_park).
 : "${RETROFORGE_SOC_CLASS:=$("${RETROFORGE_DEVICE_ENV:-/usr/lib/retroforge/device-env}" 2>/dev/null | sed -n 's/^RETROFORGE_SOC_CLASS=//p')}"
 # No XDG_RUNTIME_DIR default here: this runs as root, the session as `player`, and gs_resolve_display
@@ -54,7 +60,8 @@ FIFO=/run/retroforge/wake.fifo
 LOG=/var/log/retroforge-suspend.log
 # Log to a FILE, not the journal, on the suspend/resume path — habit from when the whole system froze;
 # harmless now that journald stays up (system.slice), and it keeps a durable trace on plain disk I/O.
-log() { echo "$(date '+%F %T') retroforge-suspend: $*" >> "$LOG" 2>/dev/null; }
+# Milliseconds, so the log times each stage of a cycle.
+log() { echo "$(date '+%F %T.%3N') retroforge-suspend: $*" >> "$LOG" 2>/dev/null; }
 
 # Resolve the LIVE gamescope control socket (not a blind gamescope-0 default) — see the helper header
 # for the stale-socket DPMS bug and for (/run/user/<uid>/ it lives in). panel() only runs
@@ -68,6 +75,7 @@ if [ -r "$GS_LIB" ]; then . "$GS_LIB"; else gs_resolve_display() { :; }; fi
 # share retroforge-rest's dir (the two states are mutually exclusive). RETROFORGE_SUSPEND_SKIP maps to POWER_SKIP.
 POWER_STATE_DIR=/run/retroforge/rest.d
 POWER_SKIP=$RETROFORGE_SUSPEND_SKIP
+[ "$RETROFORGE_SUSPEND_MODE" = mem ] && POWER_SKIP="$POWER_SKIP $RETROFORGE_SUSPEND_MEM_SKIP"
 POW_LIB=/usr/lib/retroforge/power-ops.sh
 if [ -r "$POW_LIB" ]; then . "$POW_LIB"; else power_enter() { :; }; power_leave() { :; }; fi
 
@@ -342,8 +350,11 @@ wait_for_wake() {
 # RETROFORGE_SUSPEND_MODE=mem: suspend the kernel to RAM, "deep" where the platform offers it, else
 # s2idle. The write blocks until a wakeup source (the power key) resumes the kernel. The key stays
 # grabbed across the sleep and for the debounce after it, so the wake press never reaches
-# retroforge-powerbuttond (which acts on a release it saw pressed) and suspends us again. Non-zero
-# when the kernel refuses; the caller then waits for the key as in fake suspend.
+# retroforge-powerbuttond (which acts on a release it saw pressed) and suspends us again. The debounce
+# runs in the background so do_resume overlaps it (it used to hold the whole resume for a second);
+# the caller waits for it before exiting, as systemd would otherwise kill the grab with the unit.
+# Non-zero when the kernel refuses; the grab is then dropped at once, since wait_for_wake grabs the
+# same key next and there was no wake press to debounce.
 kernel_sleep() {
   [ -w "$RETROFORGE_POWER_DIR/state" ] || { log "no writable $RETROFORGE_POWER_DIR/state"; return 1; }
   grep -qw deep "$RETROFORGE_POWER_DIR/mem_sleep" 2>/dev/null \
@@ -360,13 +371,14 @@ kernel_sleep() {
   fi
   log "kernel suspend ($(cat "$RETROFORGE_POWER_DIR/mem_sleep" 2>/dev/null))"
   if echo mem > "$RETROFORGE_POWER_DIR/state" 2>/dev/null; then
-    log "kernel resumed"; _rc=0
+    log "kernel resumed"
   else
-    log "kernel suspend refused"; _rc=1
+    log "kernel suspend refused"
+    [ -n "$grab" ] && kill "$grab" 2>/dev/null
+    return 1
   fi
-  sleep "$(( (RETROFORGE_WAKE_DEBOUNCE_MS + 999) / 1000 ))"
-  [ -n "$grab" ] && kill "$grab" 2>/dev/null
-  return "$_rc"
+  [ -n "$grab" ] && { sleep "$(( (RETROFORGE_WAKE_DEBOUNCE_MS + 999) / 1000 ))"; kill "$grab" 2>/dev/null; } &
+  return 0
 }
 
 do_resume() {
@@ -380,7 +392,6 @@ do_resume() {
   power_leave
   log "resuming: thaw"
   freeze 0
-  audio_unpark
   log "unblank panel"
   # bl_power 0 FIRST and UNCONDITIONALLY, whichever way the blank happened. It is a no-op when the
   # backlight is already on, and if the blank came from the fallback then nothing else will undo it —
@@ -391,6 +402,8 @@ do_resume() {
   else
     log "panel restore NOT confirmed in ${RETROFORGE_PANEL_WAIT_DS}ds"
   fi
+  # After the panel: each pactl is a runuser round trip, and the screen should not wait on them.
+  audio_unpark
   # post-resume hooks (run un-frozen, after thaw): generic extension point. None ship by default (NM
   # re-associates unaided after the rfkill-unblock). Missing dir = no hooks, no-op.
   for h in /etc/retroforge/resume.d/*; do
@@ -415,6 +428,7 @@ case "${1:-sleep}" in
     fi
     do_resume
     trap - INT TERM
+    wait   # kernel_sleep's background debounce, if it is still holding the power key
     ;;
   resume)
     # Manual/override resume: stop the blocked engine (its trap releases the grab + resumes), then

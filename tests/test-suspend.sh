@@ -229,6 +229,35 @@ out="$(ks "$W/pw2")"
 mkdir -p "$W/pw3"
 out="$(ks "$W/pw3")"
 [ "$out" != rc=0 ] && ok "fails when there is no writable state ($out)" || bad "returned 0 with no state file"
+# The debounce must not hold the resume: kernel_sleep returns at once and the grab is released in the
+# background. Output goes to a file, so nothing here waits on the background job's inherited stdout.
+mkdir -p "$W/pw4"; echo '[s2idle]' > "$W/pw4/mem_sleep"; : > "$W/pw4/state"
+sh -c ". $W/ks.sh; RETROFORGE_POWER_DIR=$W/pw4; RETROFORGE_WAKE_DEBOUNCE_MS=3000; t0=\$(date +%s%3N); kernel_sleep; echo \"rc=\$? ms=\$((\$(date +%s%3N) - t0))\"" > "$W/pw4/out" 2>&1
+out="$(cat "$W/pw4/out")"; ms=${out##*ms=}
+[ "${out%% *}" = rc=0 ] && [ "${ms:-9999}" -lt 1000 ] \
+  && ok "returns before the debounce ends, the grab held in the background (${ms} ms)" \
+  || bad "got '$out' with a 3 s debounce"
+if grep -qE '^\s*wait\b' "$SUSPEND"; then
+  ok "the engine waits for the background debounce before it exits"
+else
+  bad "no wait for the background debounce: systemd would drop the grab with the unit"
+fi
+
+CASE="mem-mode-power-ops"
+# s2idle idles every CPU itself, so mem mode leaves the CPU hotplug and the governors alone.
+mem_skip=$(sed -n 's/^: "${RETROFORGE_SUSPEND_MEM_SKIP=\(.*\)}"$/\1/p' "$SUSPEND")
+missing=""
+for op in cpu governor gpugov; do
+  case " $mem_skip " in *" $op "*) ;; *) missing="$missing $op" ;; esac
+done
+[ -z "$missing" ] && ok "mem mode skips '$mem_skip' by default" \
+  || bad "RETROFORGE_SUSPEND_MEM_SKIP default '$mem_skip' lacks:$missing"
+if grep -qE '^\[ "\$RETROFORGE_SUSPEND_MODE" = mem \] && POWER_SKIP="\$POWER_SKIP \$RETROFORGE_SUSPEND_MEM_SKIP"$' "$SUSPEND"; then
+  ok "the mem skip list is added to POWER_SKIP only in mem mode"
+else
+  bad "the mem skip list is not wired into POWER_SKIP"
+fi
+CASE="kernel-sleep-mem-mode"
 if grep -qE '^\s*kernel_sleep \|\| wait_for_wake\s*$' "$SUSPEND"; then
   ok "a refused kernel suspend falls back to waiting for the power key"
 else
