@@ -45,7 +45,10 @@ drops udev's want for the masked socket.
 **Update and storage entry points**
 `usr/bin/retroforge-update` is the OS update client (RAUC), including its channel picker
 (`channels` / `set-channel`); `usr/bin/retroforge-format-sdcard` / `retroforge-format-device` pkexec into
-`usr/lib/retroforge/storage/format-device.sh`. `50-retroforge-timezone.rules` is the one polkit grant
+`usr/lib/retroforge/storage/format-device.sh`. The shell's SSH password pkexecs into
+`usr/lib/retroforge/ssh-password` (`org.retroforge.policykit.ssh-password.policy`;
+`retroforge-ssh-password.service` puts it back after an update, `etc/ssh/sshd_config.d/50-retroforge.conf`
+lets sshd take it; docs/remote-access.md). `50-retroforge-timezone.rules` is the one polkit grant
 stock polkit still prompts for.
 
 **Debugging helpers**

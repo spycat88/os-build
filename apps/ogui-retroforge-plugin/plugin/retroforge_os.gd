@@ -19,6 +19,10 @@ extends OSPlatform
 ## boot (the unit has no [Install], D5); polkit 50-retroforge-pairing.rules lets the session start
 ## and stop that one unit. The switch shows the daemon's real state, read again whenever Settings >
 ## General opens, so it never claims "on" after a crash or "off" while it still listens.
+## Under the switch, SSH password: one password for `player` and `root` (sshd otherwise takes keys
+## only). It goes on stdin to `pkexec /usr/lib/retroforge/ssh-password set` (never argv, never
+## OGUI's settings), and Remove locks both accounts again. Whether one is set is the helper's state
+## file existing (root's 0600 file in a 0755 directory: visible, not readable).
 ##
 ## Factory reset, at the very bottom of General (under System Information): two rows (keep games /
 ## erase everything), each confirmed in OGUI's dialog, starting retroforge-reset@soft|hard.service,
@@ -40,6 +44,10 @@ const CHECK_INTERVAL := 6 * 3600.0
 const IN_GAME_RETRY := 600.0  # s: a check skipped for a running game is tried again this soon
 const PAIRING_UNIT := "retroforge-pairingd.service"
 const PAIRING_PORT := 32000  # retroforge-pairingd's SERVICE_PORT
+const PKEXEC := "/usr/bin/pkexec"
+const SSH_PASSWORD_TOOL := "/usr/lib/retroforge/ssh-password"
+const SSH_PASSWORD_STATE := "/var/lib/retroforge/ssh-password"
+const SSH_PASSWORD_MIN := 6  # the helper's MIN_LENGTH
 const INSTALLER_UNIT := "retroforge-installer.service"
 const BOOT_MEDIUM := "/usr/lib/retroforge/install/boot-medium"
 const RELEASE_INFO := "/usr/lib/retroforge/install/release-info"
@@ -66,6 +74,7 @@ var button_scene := load("res://core/ui/components/card_button_setting.tscn") as
 var dropdown_scene := load("res://core/ui/components/dropdown.tscn") as PackedScene
 var section_scene := load("res://core/ui/components/section_label.tscn") as PackedScene
 var toggle_scene := load("res://core/ui/components/toggle.tscn") as PackedScene
+var input_scene := load("res://core/ui/components/text_input.tscn") as PackedScene
 var general_settings_state := load("res://assets/state/states/settings_general.tres") as State
 
 ## Test seams (tests/test-plugin.sh runs this against OGUI's own settings scene and a fake client).
@@ -75,6 +84,9 @@ var systemctl := "systemctl"
 var boot_medium := BOOT_MEDIUM
 var release_info := RELEASE_INFO
 var first_check_delay := FIRST_CHECK_DELAY
+var pkexec := PKEXEC
+var ssh_password_tool := SSH_PASSWORD_TOOL
+var ssh_password_state := SSH_PASSWORD_STATE
 var in_game := _game_running
 
 var _apply := ScrapeRunner.new()  # runs the install: `N%` lines on a worker thread
@@ -91,6 +103,11 @@ var _filling_channels := false
 var _button: Control  # card_button_setting
 var _channel: Control  # dropdown
 var _pairing: Control  # toggle
+var _ssh_input: Control  # text_input, secret
+var _ssh_set: Control  # card_button_setting
+var _ssh_remove: Control  # card_button_setting, only while a password is set
+var _ssh_runner := ScrapeRunner.new()  # pkexec with the password on stdin; a field, it outlives its thread
+var _ssh_removing := false  # the running helper is a clear, not a set
 var _install_row: Control  # card_button_setting, only on a card
 var _timer: Timer  # background checks
 var _notified := ""  # the last version a background check announced
@@ -106,6 +123,8 @@ func ready(root: Window) -> void:
 	_apply.tool = tool
 	_apply.progressed.connect(_on_install_progress)
 	_apply.finished.connect(_on_install_finished)
+	_ssh_runner.tool = pkexec
+	_ssh_runner.finished.connect(_on_ssh_password_finished)
 	var menu: Node = root.find_child("GeneralSettings", true, false)
 	var box: Node = GeneralBox.find(menu)
 	if not box:
@@ -250,15 +269,33 @@ func _add_remote_access(box: Node) -> void:
 	if separator:
 		separator.visible = false
 		_hidden.append(separator)
+	_ssh_input = input_scene.instantiate()
+	_ssh_input.name = "RetroForgeSshPassword"
+	_ssh_input.title = "SSH password"
+	_ssh_input.description = "At least %d characters. Used for both player and root." % SSH_PASSWORD_MIN
+	_ssh_input.secret = true
+	_ssh_set = button_scene.instantiate()
+	_ssh_set.name = "RetroForgeSshPasswordSet"
+	_ssh_set.text = "Set SSH password"
+	_ssh_remove = button_scene.instantiate()
+	_ssh_remove.name = "RetroForgeSshPasswordRemove"
+	_ssh_remove.text = "Remove SSH password"
 	var at: int = _channel.get_index() + 1 if is_instance_valid(_channel) else 0
-	for node in [label, HSeparator.new(), _pairing]:
+	# In the tree first, for the reason _add_updater gives.
+	for node in [label, HSeparator.new(), _pairing, _ssh_input, _ssh_set, _ssh_remove]:
 		box.add_child(node)
 		box.move_child(node, at)
 		at += 1
 		_nodes.append(node)
+	_ssh_set.button_text = "Set"
+	_ssh_set.button_up.connect(_on_ssh_password_set)
+	_ssh_remove.button_text = "Remove"
+	_ssh_remove.description = "Locks player and root again: only paired keys can log in."
+	_ssh_remove.button_up.connect(_on_ssh_password_remove)
 	_pairing.toggled.connect(_on_pairing_toggled)
 	general_settings_state.state_entered.connect(_on_general_entered)
 	_sync_pairing()
+	_sync_ssh_password()
 
 
 ## Internal storage, between Updates and Remote access, when this system runs from a card. Added once
@@ -376,6 +413,7 @@ func _on_reset_pressed(level: String, row: Control) -> void:
 
 func _on_general_entered(_from: State) -> void:
 	_sync_pairing()
+	_sync_ssh_password()
 	# The channel list is fetched online only, and the first fetch runs at shell start, often before
 	# the network is up. Every visit to the page tries again until a list arrives.
 	if _channels.is_empty() and _alive() and not _filling_channels:
@@ -408,6 +446,65 @@ func _on_pairing_toggled(on: bool) -> void:
 	else:
 		logger.info("pairing " + ("on" if on else "off"))
 	_sync_pairing()
+
+
+## The SSH password rows, from whether the helper holds a password.
+func _sync_ssh_password() -> void:
+	if not is_instance_valid(_ssh_set):
+		return
+	var is_set := FileAccess.file_exists(ssh_password_state)
+	_ssh_set.text = "Change SSH password" if is_set else "Set SSH password"
+	_ssh_set.button_text = "Change" if is_set else "Set"
+	_ssh_set.description = ssh_password_text(is_set)
+	_ssh_remove.visible = is_set
+	for row in [_ssh_set, _ssh_remove]:
+		row.disabled = _ssh_runner.running
+	_ssh_input.editable = not _ssh_runner.running
+
+
+func _on_ssh_password_set() -> void:
+	if _ssh_runner.running:
+		return
+	var password: String = _ssh_input.text
+	if password.length() < SSH_PASSWORD_MIN:
+		_notify("The SSH password needs at least %d characters." % SSH_PASSWORD_MIN)
+		return
+	if _ssh_runner.start([ssh_password_tool, "set"], password):
+		_ssh_removing = false
+		_ssh_input.text = ""
+		_sync_ssh_password()
+
+
+func _on_ssh_password_remove() -> void:
+	if not _ssh_runner.running and _ssh_runner.start([ssh_password_tool, "clear"]):
+		_ssh_removing = true
+		_sync_ssh_password()
+
+
+func _on_ssh_password_finished(code: int, _summary: Dictionary, error: String) -> void:
+	if code != 0:
+		logger.warn("ssh-password exited %d: %s" % [code, error])
+	_notify(ssh_password_result(code, _ssh_removing))
+	_sync_ssh_password()
+
+
+## What the Set row says.
+static func ssh_password_text(is_set: bool) -> String:
+	if is_set:
+		return "A password is set: ssh player@ or root@ this device with it."
+	return "Let player and root log in over SSH with a password, as well as with a paired key."
+
+
+## The notification after the helper ran (its exit codes, and pkexec's 126/127 for a refusal).
+static func ssh_password_result(code: int, removed: bool) -> String:
+	match code:
+		0:
+			return "SSH password removed." if removed else "SSH password set for player and root."
+		3:
+			return "That SSH password was refused. Use at least %d characters, with no tabs." % SSH_PASSWORD_MIN
+		126, 127:
+			return "Not allowed to change the SSH password here."
+	return "Could not change the SSH password (%d)." % code
 
 
 ## What the switch says: how to pair while it is on.

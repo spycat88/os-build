@@ -33,7 +33,7 @@ are invoked directly there rather than through `make test-disk` — a failure na
   boards from `docs/internal-storage.md` as sparse GPTs for the two disk suites to share.
 - **The installer** — `test-install.sh`, `test-ui.sh`, `test-installer-shipped.sh`,
   `test-pipefail-guards.sh` (no yes/no guard fails under `pipefail` when `grep -q` exits early).
-- **Device behaviour** — `test-pairingd.sh`,
+- **Device behaviour** — `test-pairingd.sh`, `test-ssh-password.sh` (the SSH password for player and root),
   `test-fan-curve.sh`, `test-cpu-scheduler.sh`, `test-power-led.sh`, `test-suspend.sh`,
   `test-powerbuttond.sh` (a tap suspends, a hold opens the power menu, a 10 s hold powers off),
   `test-gamescope-display.sh` (which /run/user/<uid>/ holds the live gamescope socket),

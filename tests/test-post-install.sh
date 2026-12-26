@@ -517,6 +517,21 @@ link="$(tvar B)/lib/overlays/etc/upper/systemd/system/multi-user.target.wants/re
 rm -rf "$SB/var/lib/overlays/etc/upper/systemd"
 done_
 
+t "the-shadow-in-the-overlay-does-not-survive-but-the-ssh-password-does"
+# Setting the SSH password puts a whole /etc/shadow in the /etc overlay upper, which would hide the
+# new image's own (and the entry of any system account it adds). The target gets its image's file;
+# the stored hash rides along in /var and retroforge-ssh-password.service writes it back at boot.
+printf 'root:$y$old:1::::::\n' >"$SB/var/lib/overlays/etc/upper/shadow"
+printf 'root:$y$older:1::::::\n' >"$SB/var/lib/overlays/etc/upper/shadow-"
+printf '$y$old\n' >"$SB/var/lib/retroforge/ssh-password"
+run
+expect_rc 0
+expect_absent "$(tvar B)/lib/overlays/etc/upper/shadow"
+expect_absent "$(tvar B)/lib/overlays/etc/upper/shadow-"
+expect_file "$(tvar B)/lib/retroforge/ssh-password" '$y$old'
+rm -f "$SB/var/lib/overlays/etc/upper/shadow" "$SB/var/lib/overlays/etc/upper/shadow-" "$SB/var/lib/retroforge/ssh-password"
+done_
+
 t "the-overlay-dirs-exist-even-if-the-copy-did-not-bring-them"
 # The one case that would be unrecoverable: the initramfs mounts /etc from these, so a slot without
 # them does not come up at all.

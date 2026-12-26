@@ -168,6 +168,13 @@ seed_var() {  # <dev> <slot> <mnt> <source>
   # any more, so nothing recreates it.
   rm -f "$mnt/lib/overlays/etc/upper/systemd/system/multi-user.target.wants/retroforge-pairingd.service"
 
+  # THE THIRD: /etc/shadow in the upper. Setting the SSH password (usr/lib/retroforge/ssh-password)
+  # writes a whole shadow file there, which would hide the target image's own /etc/shadow, and with
+  # it the entry of any system account that version adds. The target boots with its image's file and
+  # retroforge-ssh-password.service writes the stored hash (/var/lib/retroforge/ssh-password, copied
+  # above) back onto it before sshd starts.
+  rm -f "$mnt/lib/overlays/etc/upper/shadow" "$mnt/lib/overlays/etc/upper/shadow-"
+
   # Put the caller's handler back exactly as it was -- `trap - EXIT` only when there was nothing.
   umount "$mnt"
   if [ -n "$prev_cmd" ]; then trap "$prev_cmd" EXIT; else trap - EXIT; fi

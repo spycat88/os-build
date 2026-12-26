@@ -236,6 +236,14 @@ grep -q '_login.start(\["login", user\], password)' "$SRC/cheevos_settings.gd" \
   && grep -q '_password.text = ""' "$SRC/cheevos_settings.gd" \
   && ok "cheevos_settings.gd hands the password over on stdin only, then clears it" \
   || bad "cheevos_settings.gd: the password must go on stdin (start(args, password)) and be cleared"
+# The SSH password (Settings > General > Remote access) goes to the root helper through pkexec on
+# stdin, never in argv, and the field is emptied once it is handed over.
+grep -q '_ssh_runner.start(\[ssh_password_tool, "set"\], password)' "$SRC/retroforge_os.gd" \
+  && grep -q '_ssh_runner.tool = pkexec' "$SRC/retroforge_os.gd" \
+  && ! grep -qE '(OS.execute|Command.create)\([^)]*password' "$SRC/retroforge_os.gd" \
+  && grep -q '_ssh_input.text = ""' "$SRC/retroforge_os.gd" \
+  && ok "retroforge_os.gd hands the SSH password to pkexec on stdin only, then clears it" \
+  || bad "retroforge_os.gd: the SSH password must go on stdin (start(args, password)) and be cleared"
 grep -q 'load(plugin_base.path_join("cheevos_settings.gd"))' "$SRC/plugin.gd" && grep -q '_cheevos.detach()' "$SRC/plugin.gd" \
   && ok "plugin.gd attaches and detaches the RetroAchievements section" || bad "plugin.gd does not load cheevos_settings.gd"
 

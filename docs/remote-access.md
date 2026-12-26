@@ -1,8 +1,8 @@
 # Remote access (SSH)
 
 A release image ships the SSH server **on**, but with no host keys baked in and no account that
-has a password. Nothing about that grants access: sshd is **key-only**, so a running server with
-no authorized key admits nobody. A release image has no baked key and no default credential; only a
+has a password. Nothing about that grants access: until someone sets an SSH password on the device
+(below), sshd is **key-only**, so a running server with no authorized key admits nobody. A release image has no baked key and no default credential; only a
 dev card (`RETROFORGE_DEV=1`) bakes one, root's key from `RETROFORGE_SSH_PUBKEY`
 (`rootfs/lib-assemble-devcard.sh`). Host keys are generated per-device the first time sshd starts
 (openssh's own `sshdgenkeys.service`).
@@ -72,6 +72,29 @@ Third-party pairing GUIs that speak the same protocol work too: the endpoint and
 type (`_steamos-devkit._tcp`) are deliberately the ones existing devkit pairing tools already use.
 Nothing requires you to install one.
 
+## An SSH password, if you want one
+
+Under the pairing switch, **Settings > General > Remote access > SSH password** sets one password
+for both `player` and `root`, so `ssh player@<device>` or `ssh root@<device>` works with it and
+without a paired key (and `su` works from a `player` shell). At least 6 characters. **Remove SSH
+password** locks both accounts again, back to keys only. Nothing is set by default.
+
+- The shell hands the password on stdin to `pkexec /usr/lib/retroforge/ssh-password set`, under
+  the action `org.retroforge.policykit.ssh-password` (an active local session only, so a paired SSH
+  login cannot change it). The helper hashes it with chpasswd (the image's `ENCRYPT_METHOD`) and
+  gives root the same hash.
+- sshd takes passwords for both accounts because of `etc/ssh/sshd_config.d/50-retroforge.conf`
+  (`PasswordAuthentication yes`, `PermitRootLogin yes`). While no password is set both accounts are
+  locked (`!`), so those lines admit nobody and the key-only model above holds.
+- **Across an update.** Writing a password puts a whole `/etc/shadow` in the `/etc` overlay upper,
+  which would hide the next image's own file. So `seed_var` (`lib-slotwrite.sh`) drops that copy
+  when it populates the other slot, and `retroforge-ssh-password.service` writes the stored hash
+  (`/var/lib/retroforge/ssh-password`, root's 0600 file, carried with `/var`) back onto both accounts
+  before sshd starts. A factory reset removes it.
+- **What it costs.** As with the pairing switch, any process of `player` in the seat session (a
+  game, an emulator) can run the same pkexec, so it could set the root password too. That is why it
+  stays off until someone sets one. Use a password you do not use anywhere else.
+
 ## What the daemon is, and what it is protecting
 
 Pairing and sshd are separate, and that split is the whole security model:
@@ -92,8 +115,8 @@ truthful.
 A submitted line is rejected unless it is exactly one public key of an allowed type that
 `ssh-keygen` can fingerprint. In particular a line that begins with `authorized_keys` options
 (`command=`, `permitopen=`, `environment=`) is refused — otherwise a registration could install
-a forced command rather than a login. The daemon never sets a password and never touches root's
-`authorized_keys`.
+a forced command rather than a login. The daemon never sets a password (only the SSH password setting
+above does) and never touches root's `authorized_keys`.
 
 It runs as root because it writes another account's `authorized_keys`; that one file is the only
 privilege it needs (sshd ships enabled, so it starts nothing).
