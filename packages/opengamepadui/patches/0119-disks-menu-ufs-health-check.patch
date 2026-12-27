@@ -1,0 +1,703 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: x <x@x>
+Date: Sun, 27 Dec 2026 10:00:00 +0000
+Subject: [PATCH] feat(DisksMenu): UFS Health Check, a report of the internal
+ UFS storage
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Settings > Disks gets a UFS Health Check button below its cards, on the
+left after a separator, on a device with UFS storage. It opens a page that reports
+what the UFS device says of itself, as the kernel's ufs-sysfs reads it
+from its string, health and device descriptors (JEDEC UFS) under
+/sys/bus/platform/devices/*ufs*/:
+
+  UFS Health Check
+  ----------------
+  <devicetree model> · UFS 2.2
+  RetroForge <version> · <SoC> · <RAM> · <manufacturer> · <product> ·
+    Date Code 0x0421
+  Wed Dec 23 18:58:00 GMT 2026
+
+  [Lifetime A      ] [Lifetime B      ] [Spare Blocks    ]
+  [SLC memory ...  ] [TLC memory ...  ] [Reserved bloc...]
+  [50-60% Used     ] [50-60% Used     ] [Normal          ]
+  [0x06            ] [0x06            ] [0x01            ]
+
+  Lifetime shown in 10% increments. Readings cannot prove chip is new
+  or predict failure date.
+  /sys/devices/platform/soc@0/1d84000.ufshc
+
+The model is /proc/device-tree/model, the UFS version the device
+descriptor's specification_version (0x0220 is UFS 2.2), the RetroForge
+version os-release's VERSION_ID, the SoC qcom socinfo's machine
+(SM8650, as RetroForge Insights names it; else the General page's CPU
+model), the RAM the General page's (as sold, now a static function),
+the date code the device descriptor's manufacturing_date, and the time
+date's, in the C locale. Lifetime A and B (life_time_estimation_a / b) read "0-10% Used"
+to "90-100% Used" for 0x01-0x0A, "Exceeded endurance" for 0x0B; Spare
+Blocks (eol_info, the reserved blocks consumed) Normal, Warning (80%)
+or Critical (90%). Each box shows the value the device wrote under its
+reading and is drawn highlighted, as a focused row is. The boxes take no
+focus of their own: their row holds it, alone, so the D-pad moves
+nothing and B goes back.
+
+The page is a tab of Settings beside Disks with no entry in the list:
+the button shows it and pushes its state over Disks', and B pops it and
+shows Disks again, where the focus goes back to the button.
+
+Each descriptor read is a query to the device, resumed first when it is
+runtime-suspended, so sh reads everything in the background (Command)
+each time the page is shown. Whether Disks shows the button comes from a
+listing of sysfs alone: a device with no UFS health descriptor (the
+SM6115 handhelds' eMMC) does not get it.
+---
+ assets/state/states/settings_disk_health.tres |   8 +
+ core/systems/disks/storage_health.gd          | 148 ++++++++++++++++++
+ .../settings/disk_health_settings_menu.gd     |  86 ++++++++++
+ .../settings/disk_health_settings_menu.tscn   | 113 +++++++++++++
+ .../card_ui/settings/disks_settings_menu.gd   |  23 ++-
+ .../card_ui/settings/disks_settings_menu.tscn |  15 +-
+ .../card_ui/settings/general_settings_menu.gd |   2 +-
+ core/ui/card_ui/settings/settings_menu.tscn   |   8 +-
+ core/ui/components/health_box.gd              |  42 +++++
+ core/ui/components/health_box.tscn            |  52 ++++++
+ 10 files changed, 493 insertions(+), 4 deletions(-)
+ create mode 100644 assets/state/states/settings_disk_health.tres
+ create mode 100644 core/systems/disks/storage_health.gd
+ create mode 100644 core/ui/card_ui/settings/disk_health_settings_menu.gd
+ create mode 100644 core/ui/card_ui/settings/disk_health_settings_menu.tscn
+ create mode 100644 core/ui/components/health_box.gd
+ create mode 100644 core/ui/components/health_box.tscn
+
+diff --git a/assets/state/states/settings_disk_health.tres b/assets/state/states/settings_disk_health.tres
+new file mode 100644
+index 0000000..f529432
+--- /dev/null
++++ b/assets/state/states/settings_disk_health.tres
+@@ -0,0 +1,8 @@
++[gd_resource type="Resource" script_class="State" load_steps=2 format=3 uid="uid://n8ilevcure0rm"]
++
++[ext_resource type="Script" uid="uid://dxut26n2hvlp6" path="res://core/systems/state/state.gd" id="1_svh3f"]
++
++[resource]
++script = ExtResource("1_svh3f")
++name = "disk_health"
++data = {}
+diff --git a/core/systems/disks/storage_health.gd b/core/systems/disks/storage_health.gd
+new file mode 100644
+index 0000000..5b2fd6a
+--- /dev/null
++++ b/core/systems/disks/storage_health.gd
+@@ -0,0 +1,148 @@
++extends RefCounted
++
++## The internal UFS storage's health, as the kernel's ufs-sysfs reads it from the device's string,
++## health and device descriptors (JEDEC UFS): its manufacturer and product name, UFS version and date
++## code, the wear of its SLC cache (life time estimation A) and of its TLC bulk storage (B), and its
++## spare blocks (pre-end-of-life information). Settings > Disks > UFS Health Check shows them as a
++## report, with the board, the OS version and the time it was read. An eMMC (the SM6115 handhelds) or
++## an SD card has no UFS descriptors, and the Disks page has no button for it.
++
++## The descriptor files the shell reads, by key.
++const FILES := {
++	"manufacturer": "string_descriptors/manufacturer_name",
++	"product": "string_descriptors/product_name",
++	"spec_version": "device_descriptor/specification_version",
++	"manufacturing_date": "device_descriptor/manufacturing_date",
++	"lifetime_a": "health_descriptor/life_time_estimation_a",
++	"lifetime_b": "health_descriptor/life_time_estimation_b",
++	"eol": "health_descriptor/eol_info",
++}
++const DEVICES := "/sys/bus/platform/devices"
++const MODEL := "/proc/device-tree/model"
++const OS_RELEASE := "/etc/os-release"
++const SOCINFO := "/sys/devices/soc0"
++## The UFS host controller's platform device (1d84000.ufshc on the Snapdragons), as
++## /sys/bus/platform/devices/*ufs*/ names it, then the board's devicetree model, the OS version, the
++## SoC as qcom socinfo names it (SM8650, as RetroForge Insights reports it) and the time, in date's C-locale form (Wed Dec 23 18:58:00 GMT 2026). Each descriptor read is a query to
++## the device (resumed first if it is runtime-suspended), so the page runs this in the background
++## (Command): key=value lines, a value empty when it cannot be read, and nothing at all with no UFS
++## health descriptor. $1 to $4 stand for DEVICES, MODEL, OS_RELEASE and SOCINFO.
++const SCRIPT := """for d in "${1:-%s}"/*ufs*; do
++	[ -d "$d/health_descriptor" ] || continue
++	echo "path=$(readlink -f "$d")"
++%s
++	echo "model=$(tr -d '\\000' < "${2:-%s}" 2>/dev/null)"
++	echo "os_version=$(. "${3:-%s}" 2>/dev/null; echo "$VERSION_ID")"
++	s="${4:-%s}"; echo "soc=$(cat "$s/machine" 2>/dev/null || cat "$s/soc_id" 2>/dev/null)"
++	echo "date=$(LC_ALL=C date)"
++	exit 0
++done"""
++const MONTHS: Array[String] = ["January", "February", "March", "April", "May", "June", "July",
++	"August", "September", "October", "November", "December"]
++
++
++## Whether the device has a UFS health descriptor, the Disks page's UFS Health Check shown only
++## then. A listing of sysfs alone: no file read, so no query to the device.
++static func has_ufs(devices := DEVICES) -> bool:
++	if not DirAccess.dir_exists_absolute(devices):
++		return false
++	for name in DirAccess.get_directories_at(devices):
++		if "ufs" in name and DirAccess.dir_exists_absolute(devices + "/" + name + "/health_descriptor"):
++			return true
++	return false
++
++
++## sh's arguments for the read, its output for parse(). The paths stand for DEVICES, MODEL,
++## OS_RELEASE and SOCINFO, the real ones when left empty.
++static func sh_args(devices := "", model := "", os_release := "", socinfo := "") -> Array[String]:
++	var reads := []
++	for key: String in FILES:
++		reads.append('\techo "%s=$(cat "$d/%s" 2>/dev/null)"' % [key, FILES[key]])
++	var script := SCRIPT % [DEVICES, "\n".join(reads), MODEL, OS_RELEASE, SOCINFO]
++	var args: Array[String] = ["-c", script, "sh", devices, model, os_release, socinfo]
++	return args
++
++
++## The values the shell read, by key ("lifetime_a": "0x06"; "" for one it could not read); empty
++## when the device has no UFS health descriptor.
++static func parse(output: String) -> Dictionary:
++	var values := {}
++	for line in output.split("\n", false):
++		var pair := line.split("=", true, 1)
++		if pair.size() == 2:
++			values[pair[0]] = pair[1].strip_edges()
++	if not values.has("path"):
++		return {}
++	return values
++
++
++## The number in a "0x.." value, or -1 when it is none.
++static func number(value: String) -> int:
++	value = value.strip_edges().to_lower()
++	if not value.begins_with("0x") or not value.substr(2).is_valid_hex_number():
++		return -1
++	return value.hex_to_int()
++
++
++## bDeviceLifeTimeEstA / B: the life used, in steps of 10%, past its rated endurance at 0x0B.
++static func lifetime_text(value: String) -> String:
++	var n := number(value)
++	if n == 0:
++		return "Unknown"
++	if n >= 1 and n <= 10:
++		return "%d-%d%% Used" % [(n - 1) * 10, n * 10]
++	if n == 11:
++		return "Exceeded endurance"
++	return "Not available" if n < 0 else "Unknown"
++
++
++## bPreEOLInfo: how much of its reserved (spare) blocks the device has consumed, 80% at Warning and
++## 90% at Critical.
++static func eol_text(value: String) -> String:
++	match number(value):
++		0:
++			return "Unknown"
++		1:
++			return "Normal"
++		2:
++			return "Warning"
++		3:
++			return "Critical"
++		-1:
++			return "Not available"
++	return "Unknown"
++
++
++## wSpecVersion: 0x0220 is UFS 2.2, 0x0310 UFS 3.1, 0x0400 UFS 4.0. "UFS" alone when unreadable.
++static func version_text(value: String) -> String:
++	var digits := value.strip_edges().to_lower().substr(2)
++	if number(value) < 0 or digits.length() != 4 or not digits.is_valid_int():
++		return "UFS"
++	var text := "UFS %d.%s" % [digits.substr(0, 2).to_int(), digits[2]]
++	if digits[3] != "0":
++		text += "." + digits[3]
++	return text
++
++
++## The report's lines over its boxes: the board and UFS version; the OS version, SoC, RAM,
++## manufacturer, product name and date code (wManufactureDate as written, 0xMMYY); the time it was
++## read. The SoC is socinfo's short name (SM8650), else `cpu`, the General page's CPU model; `ram` is
++## the General page's, as sold.
++static func header_lines(values: Dictionary, cpu: String, ram: String) -> Array[String]:
++	var title := []
++	for part: String in [values.get("model", ""), version_text(values.get("spec_version", ""))]:
++		if not part.is_empty():
++			title.append(part)
++	var os_version: String = values.get("os_version", "")
++	var soc: String = values.get("soc", "")
++	var info := ["RetroForge" + ("" if os_version.is_empty() else " " + os_version),
++		soc if not soc.is_empty() else cpu, ram,
++		values.get("manufacturer", ""), values.get("product", "")]
++	if number(values.get("manufacturing_date", "")) >= 0:
++		info.append("Date Code " + values["manufacturing_date"])
++	var shown := []
++	for part: String in info:
++		if not part.strip_edges().is_empty():
++			shown.append(part.strip_edges())
++	var lines: Array[String] = [" · ".join(title), " · ".join(shown), values.get("date", "")]
++	return lines
+diff --git a/core/ui/card_ui/settings/disk_health_settings_menu.gd b/core/ui/card_ui/settings/disk_health_settings_menu.gd
+new file mode 100644
+index 0000000..f82ca61
+--- /dev/null
++++ b/core/ui/card_ui/settings/disk_health_settings_menu.gd
+@@ -0,0 +1,86 @@
++extends ScrollContainer
++
++## Settings > Disks > UFS Health Check: a report of the internal UFS storage (StorageHealth). The board and UFS
++## version; the OS version, CPU, RAM, manufacturer, product name and date code; the time it was read;
++## then Lifetime A, Lifetime B and Spare Blocks in three highlighted boxes across the page, and the
++## controller's sysfs path. The row of boxes holds the focus, alone, so the D-pad moves nothing. Read again in the background each time the page is shown. The Disks page opens it, with
++## its UFS Health Check button, shown only on a device with UFS (StorageHealth.has_ufs()); B goes back
++## to the Disks page.
++
++const StorageHealth := preload("res://core/systems/disks/storage_health.gd")
++## Its static RAM as sold, as the General page shows it
++const GeneralSettings := preload("res://core/ui/card_ui/settings/general_settings_menu.gd")
++
++var hardware_manager := load("res://core/systems/hardware/hardware_manager.tres") as HardwareManager
++var settings_state_machine := load("res://assets/state/state_machines/settings_state_machine.tres") as StateMachine
++var state := load("res://assets/state/states/settings_disk_health.tres") as State
++var logger := Log.get_logger("DiskHealthMenu", Log.LEVEL.INFO)
++
++@onready var model_label := $%ModelLabel as Label
++@onready var info_label := $%InfoLabel as Label
++@onready var date_label := $%DateLabel as Label
++@onready var path_label := $%PathLabel as Label
++## The boxes, by the StorageHealth value each shows.
++@onready var boxes := {
++	"lifetime_a": $%LifetimeABox,
++	"lifetime_b": $%LifetimeBBox,
++	"eol": $%SpareBlocksBox,
++}
++
++var _reading := false
++## The settings tab the page was opened from (Disks), shown again when B closes it.
++var _return_tab := -1
++
++
++func _ready() -> void:
++	visibility_changed.connect(_on_visibility_changed)
++	($%InputWatcher as InputWatcher).input_released.connect(_back)
++
++
++## Opened from another settings page (Disks): shown in its place, on its own state over the page's,
++## so that the Disks page takes the focus back when B pops it.
++func open() -> void:
++	var tabs := get_parent() as TabContainer
++	_return_tab = tabs.current_tab
++	tabs.current_tab = tabs.get_tab_idx_from_control(self)
++	settings_state_machine.push_state(state)
++
++
++func _back(_event = null) -> void:
++	if settings_state_machine.current_state() != state:
++		return
++	settings_state_machine.pop_state()
++	if _return_tab >= 0:
++		(get_parent() as TabContainer).current_tab = _return_tab
++
++
++func _on_visibility_changed() -> void:
++	if is_visible_in_tree():
++		_update()
++
++
++## Each descriptor read is a query to the device, so sh reads them in the background (Command).
++func _update() -> void:
++	if _reading:
++		return
++	_reading = true
++	var cmd := Command.create("sh", StorageHealth.sh_args())
++	var values := {}
++	if cmd.execute() == OK:
++		await cmd.finished
++		values = StorageHealth.parse(cmd.stdout)
++	_reading = false
++	if values.is_empty():
++		logger.warn("No UFS health descriptor under " + StorageHealth.DEVICES)
++
++	var cpu: String = hardware_manager.cpu.model if hardware_manager.cpu else ""
++	var ram_gb := GeneralSettings._get_memory_marketing_gb()
++	var lines := StorageHealth.header_lines(values, cpu, "%d GB" % ram_gb if ram_gb > 0 else "")
++	model_label.text = lines[0]
++	info_label.text = lines[1]
++	date_label.text = lines[2]
++	path_label.text = values.get("path", "")
++	for key: String in boxes:
++		var raw: String = values.get(key, "")
++		var reading := StorageHealth.eol_text(raw) if key == "eol" else StorageHealth.lifetime_text(raw)
++		boxes[key].show_reading(reading, raw)
+diff --git a/core/ui/card_ui/settings/disk_health_settings_menu.tscn b/core/ui/card_ui/settings/disk_health_settings_menu.tscn
+new file mode 100644
+index 0000000..2c9665e
+--- /dev/null
++++ b/core/ui/card_ui/settings/disk_health_settings_menu.tscn
+@@ -0,0 +1,113 @@
++[gd_scene load_steps=12 format=3 uid="uid://iap6bm4qc5a35"]
++
++[ext_resource type="Script" path="res://core/ui/card_ui/settings/disk_health_settings_menu.gd" id="1_dhm"]
++[ext_resource type="PackedScene" uid="uid://c6fg6uvng0ovi" path="res://core/systems/input/input_watcher.tscn" id="2_6shyw"]
++[ext_resource type="PackedScene" uid="uid://8m20p2s0v5gb" path="res://core/systems/input/focus_group.tscn" id="2_8gros"]
++[ext_resource type="PackedScene" uid="uid://shvyhrv5sx3v" path="res://core/systems/state/state_watcher.tscn" id="5_hkv7e"]
++[ext_resource type="Resource" uid="uid://n8ilevcure0rm" path="res://assets/state/states/settings_disk_health.tres" id="6_dhs"]
++[ext_resource type="Script" uid="uid://ohebcttenf0j" path="res://core/systems/input/focus_group_setter.gd" id="7_lonxh"]
++[ext_resource type="Script" uid="uid://cayxjxkpoixob" path="res://core/systems/input/scroller_joystick.gd" id="8_x4sfx"]
++[ext_resource type="PackedScene" uid="uid://dithv38oqgy58" path="res://core/ui/components/section_label.tscn" id="9_section"]
++[ext_resource type="PackedScene" uid="uid://cq3hxk1bo6dsa" path="res://core/ui/components/health_box.tscn" id="10_hbox"]
++[ext_resource type="LabelSettings" uid="uid://bv56n31s84bfn" path="res://assets/label/subheading_label.tres" id="11_sub"]
++[ext_resource type="LabelSettings" uid="uid://cu7tqwv34qki0" path="res://assets/label/subsection_label.tres" id="12_subsec"]
++
++[node name="DiskHealthMenu" type="ScrollContainer"]
++anchors_preset = 15
++anchor_right = 1.0
++anchor_bottom = 1.0
++grow_horizontal = 2
++grow_vertical = 2
++follow_focus = true
++horizontal_scroll_mode = 0
++script = ExtResource("1_dhm")
++
++[node name="InputWatcher" parent="." instance=ExtResource("2_6shyw")]
++unique_name_in_owner = true
++stop_propagation = true
++action = "ogui_east"
++
++[node name="StateWatcher" parent="." instance=ExtResource("5_hkv7e")]
++state = ExtResource("6_dhs")
++
++[node name="FocusGroupSetter" type="Node" parent="StateWatcher" node_paths=PackedStringArray("target")]
++script = ExtResource("7_lonxh")
++target = NodePath("../../MarginContainer/VBoxContainer/FocusGroup")
++on_signal = "state_entered"
++
++[node name="MarginContainer" type="MarginContainer" parent="."]
++layout_mode = 2
++size_flags_horizontal = 3
++theme_override_constants/margin_left = 5
++theme_override_constants/margin_top = 5
++theme_override_constants/margin_right = 5
++theme_override_constants/margin_bottom = 5
++
++[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer"]
++layout_mode = 2
++size_flags_horizontal = 3
++theme_override_constants/separation = 10
++
++[node name="FocusGroup" parent="MarginContainer/VBoxContainer" instance=ExtResource("2_8gros")]
++
++[node name="TitleLabel" parent="MarginContainer/VBoxContainer" instance=ExtResource("9_section")]
++layout_mode = 2
++text = "UFS Health Check"
++
++[node name="HSeparator" type="HSeparator" parent="MarginContainer/VBoxContainer"]
++layout_mode = 2
++
++[node name="ModelLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++text = "UFS"
++label_settings = ExtResource("12_subsec")
++autowrap_mode = 3
++
++[node name="InfoLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++text = "RetroForge"
++autowrap_mode = 3
++
++[node name="DateLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++label_settings = ExtResource("11_sub")
++
++[node name="BoxesContainer" type="HBoxContainer" parent="MarginContainer/VBoxContainer"]
++layout_mode = 2
++size_flags_horizontal = 3
++focus_mode = 2
++theme_override_constants/separation = 12
++
++[node name="LifetimeABox" parent="MarginContainer/VBoxContainer/BoxesContainer" instance=ExtResource("10_hbox")]
++unique_name_in_owner = true
++layout_mode = 2
++title = "Lifetime A"
++description = "SLC memory for high speed caching"
++
++[node name="LifetimeBBox" parent="MarginContainer/VBoxContainer/BoxesContainer" instance=ExtResource("10_hbox")]
++unique_name_in_owner = true
++layout_mode = 2
++title = "Lifetime B"
++description = "TLC memory for bulk storage"
++
++[node name="SpareBlocksBox" parent="MarginContainer/VBoxContainer/BoxesContainer" instance=ExtResource("10_hbox")]
++unique_name_in_owner = true
++layout_mode = 2
++title = "Spare Blocks"
++description = "Reserved blocks used"
++
++[node name="NoteLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++layout_mode = 2
++text = "Lifetime shown in 10% increments. Readings cannot prove chip is new or predict failure date."
++autowrap_mode = 3
++
++[node name="PathLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++label_settings = ExtResource("11_sub")
++
++[node name="ScrollerJoystick" type="Node" parent="."]
++script = ExtResource("8_x4sfx")
+diff --git a/core/ui/card_ui/settings/disks_settings_menu.gd b/core/ui/card_ui/settings/disks_settings_menu.gd
+index 62b1cb3..d587a33 100644
+--- a/core/ui/card_ui/settings/disks_settings_menu.gd
++++ b/core/ui/card_ui/settings/disks_settings_menu.gd
+@@ -6,6 +6,7 @@ var notification_manager := load("res://core/global/notification_manager.tres")
+ 
+ const drive_card_scene: PackedScene = preload("res://core/ui/components/drive_card.tscn")
+ const ShownDisks := preload("res://core/systems/disks/shown_disks.gd")
++const StorageHealth := preload("res://core/systems/disks/storage_health.gd")
+ ## How often the mount table is read while the menu is shown, in seconds: an SD card is mounted
+ ## after udisks2 reports it, and again after a format here, with no udisks2 signal either time.
+ const MOUNTS_POLL_INTERVAL := 1.0
+@@ -19,6 +20,10 @@ var logger := Log.get_logger("DisksMenu", Log.LEVEL.INFO)
+ @onready var container: VBoxContainer = $%DriveCardContainer
+ @onready var focus_group: FocusGroup = $%FocusGroup
+ @onready var no_drive_label: Label = $%NoDisksLabel
++## UFS Health Check, below the cards, on a device with UFS storage: opens the settings page beside
++## this one (disk_health_settings_menu), over it.
++@onready var health_separator: HSeparator = $%HealthSeparator
++@onready var health_button: CardButton = $%HealthButton
+ 
+ ## The partitions the cards were built for (ShownDisks.partitions()).
+ var _shown := {}
+@@ -32,6 +37,10 @@ var _formatting := false
+ 
+ # Called when the node enters the scene tree for the first time.
+ func _ready():
++	var has_ufs := StorageHealth.has_ufs()
++	health_separator.visible = has_ufs
++	health_button.visible = has_ufs
++	health_button.pressed.connect(_open_health_check)
+ 	if not udisks2.is_running():
+ 		return
+ 
+@@ -78,7 +87,7 @@ func _refresh() -> bool:
+ 
+ 	# Clear the current grid of items. Focus inside a card that goes (the SD card pulled out, or
+ 	# formatted) is given back to the menu once the new cards are in.
+-	var keep_nodes := [focus_group]
++	var keep_nodes := [focus_group, health_separator, health_button]
+ 	var focus_owner := get_viewport().gui_get_focus_owner()
+ 	var had_focus := false
+ 	for child in container.get_children():
+@@ -121,6 +130,10 @@ func _refresh() -> bool:
+ 			drive_focus.focus_neighbor_top = last_focus
+ 		last_focus = drive_focus
+ 
++	# UFS Health Check stays below the cards
++	container.move_child(health_separator, -1)
++	container.move_child(health_button, -1)
++
+ 	# Show a label if no drives are available
+ 	no_drive_label.visible = last_focus == null
+ 	container.visible = last_focus != null
+@@ -131,6 +144,14 @@ func _refresh() -> bool:
+ 	return true
+ 
+ 
++func _open_health_check() -> void:
++	var page := get_parent().get_node_or_null("DiskHealthMenu")
++	if page:
++		page.open()
++	else:
++		logger.warn("No UFS Health Check page beside the Disks page")
++
++
+ ## Each partition card's free space of its size, read again from df in the background.
+ func _update_space() -> void:
+ 	for node in container.find_children("*", "", true, false):
+diff --git a/core/ui/card_ui/settings/disks_settings_menu.tscn b/core/ui/card_ui/settings/disks_settings_menu.tscn
+index ee78e6d..08c84a5 100644
+--- a/core/ui/card_ui/settings/disks_settings_menu.tscn
++++ b/core/ui/card_ui/settings/disks_settings_menu.tscn
+@@ -1,4 +1,4 @@
+-[gd_scene load_steps=13 format=3 uid="uid://clbapexwfoqtu"]
++[gd_scene load_steps=14 format=3 uid="uid://clbapexwfoqtu"]
+ 
+ [ext_resource type="Script" uid="uid://i6v7gwgcb5fp" path="res://core/ui/card_ui/settings/disks_settings_menu.gd" id="1_ct0k3"]
+ [ext_resource type="Script" uid="uid://by74x17frliyv" path="res://core/systems/disks/disk_manager.gd" id="2_2gbtg"]
+@@ -12,6 +12,7 @@
+ [ext_resource type="Resource" uid="uid://cn236k0ajm0uw" path="res://assets/state/states/settings_disks.tres" id="6_txokm"]
+ [ext_resource type="Script" uid="uid://ohebcttenf0j" path="res://core/systems/input/focus_group_setter.gd" id="7_lonxh"]
+ [ext_resource type="Script" uid="uid://cayxjxkpoixob" path="res://core/systems/input/scroller_joystick.gd" id="8_x4sfx"]
++[ext_resource type="PackedScene" uid="uid://c71ayw7pcw6u6" path="res://core/ui/components/card_button.tscn" id="9_hbutton"]
+ 
+ [node name="DisksMenu" type="ScrollContainer"]
+ anchors_preset = 15
+@@ -72,5 +73,17 @@ layout_mode = 2
+ [node name="DriveCard3" parent="MarginContainer/DriveCardContainer" instance=ExtResource("4_brwek")]
+ layout_mode = 2
+ 
++[node name="HealthSeparator" type="HSeparator" parent="MarginContainer/DriveCardContainer"]
++unique_name_in_owner = true
++visible = false
++layout_mode = 2
++
++[node name="HealthButton" parent="MarginContainer/DriveCardContainer" instance=ExtResource("9_hbutton")]
++unique_name_in_owner = true
++visible = false
++layout_mode = 2
++size_flags_horizontal = 0
++text = "UFS Health Check"
++
+ [node name="ScrollerJoystick" type="Node" parent="."]
+ script = ExtResource("8_x4sfx")
+diff --git a/core/ui/card_ui/settings/general_settings_menu.gd b/core/ui/card_ui/settings/general_settings_menu.gd
+index acbcb9a..54d08cb 100644
+--- a/core/ui/card_ui/settings/general_settings_menu.gd
++++ b/core/ui/card_ui/settings/general_settings_menu.gd
+@@ -42,7 +42,7 @@ var logger := Log.get_logger("GeneralSettings")
+ 
+ ## Returns the installed memory in GB as it is sold (8, 12, 16, ...), from MemTotal in /proc/meminfo,
+ ## which is less than the installed size by what the kernel and firmware reserve. 0 if unreadable.
+-func _get_memory_marketing_gb() -> int:
++static func _get_memory_marketing_gb() -> int:
+ 	# Read line by line: /proc files report a length of 0, so a read by length gets nothing.
+ 	var file := FileAccess.open("/proc/meminfo", FileAccess.READ)
+ 	if not file:
+diff --git a/core/ui/card_ui/settings/settings_menu.tscn b/core/ui/card_ui/settings/settings_menu.tscn
+index d5f9c4f..f49cbad 100644
+--- a/core/ui/card_ui/settings/settings_menu.tscn
++++ b/core/ui/card_ui/settings/settings_menu.tscn
+@@ -1,4 +1,4 @@
+-[gd_scene load_steps=47 format=3 uid="uid://d2jiecrd5sw4s"]
++[gd_scene load_steps=48 format=3 uid="uid://d2jiecrd5sw4s"]
+ 
+ [ext_resource type="Script" uid="uid://dd3h5igghfxua" path="res://core/ui/card_ui/settings/settings_menu.gd" id="1_x5bjx"]
+ [ext_resource type="PackedScene" uid="uid://shvyhrv5sx3v" path="res://core/systems/state/state_watcher.tscn" id="2_xfs0b"]
+@@ -44,6 +44,7 @@
+ [ext_resource type="PackedScene" uid="uid://csor0e54svgja" path="res://core/ui/common/settings/logging_settings_menu.tscn" id="37_iwtxk"]
+ [ext_resource type="PackedScene" uid="uid://clbapexwfoqtu" path="res://core/ui/card_ui/settings/disks_settings_menu.tscn" id="40_lyyu6"]
+ [ext_resource type="PackedScene" uid="uid://cgxl1qiu50h15" path="res://core/ui/card_ui/settings/general_controller_settings_menu.tscn" id="40_uqw2r"]
++[ext_resource type="PackedScene" uid="uid://iap6bm4qc5a35" path="res://core/ui/card_ui/settings/disk_health_settings_menu.tscn" id="42_dhm"]
+ 
+ [sub_resource type="StyleBoxLine" id="StyleBoxLine_ob3o7"]
+ content_margin_top = 20.0
+@@ -537,3 +538,8 @@ metadata/_tab_index = 10
+ visible = false
+ layout_mode = 2
+ metadata/_tab_index = 11
++
++[node name="DiskHealthMenu" parent="MarginContainer/HBoxContainer/ContentContainer/VBoxContainer/ContentContainer/MarginContainer/TabContainer" instance=ExtResource("42_dhm")]
++visible = false
++layout_mode = 2
++metadata/_tab_index = 12
+diff --git a/core/ui/components/health_box.gd b/core/ui/components/health_box.gd
+new file mode 100644
+index 0000000..b3f678c
+--- /dev/null
++++ b/core/ui/components/health_box.gd
+@@ -0,0 +1,42 @@
++extends PanelContainer
++
++## A box of the UFS Health Check report: what it measures, its reading and the value the device
++## wrote ("Lifetime A", "50-60% Used", "0x06"). It takes no focus: it is drawn highlighted, as a
++## focused settings row is (the theme's SelectableText panel_focus style).
++
++@export var title := "Lifetime A":
++	set(v):
++		title = v
++		if title_label:
++			title_label.text = v
++@export var description := "":
++	set(v):
++		description = v
++		if description_label:
++			description_label.text = v
++			description_label.visible = not v.is_empty()
++
++@onready var title_label := $%TitleLabel as Label
++@onready var description_label := $%DescriptionLabel as Label
++@onready var reading_label := $%ReadingLabel as Label
++@onready var raw_label := $%RawLabel as Label
++
++
++func _ready() -> void:
++	title_label.text = title
++	description_label.text = description
++	description_label.visible = not description.is_empty()
++	theme_changed.connect(_set_style)
++	_set_style()
++
++
++## The reading and the value the device wrote ("" when it could not be read).
++func show_reading(reading: String, raw: String) -> void:
++	reading_label.text = reading
++	raw_label.text = raw
++	raw_label.visible = not raw.is_empty()
++
++
++func _set_style() -> void:
++	if has_theme_stylebox("panel_focus", "SelectableText"):
++		add_theme_stylebox_override("panel", get_theme_stylebox("panel_focus", "SelectableText").duplicate())
+diff --git a/core/ui/components/health_box.tscn b/core/ui/components/health_box.tscn
+new file mode 100644
+index 0000000..b4350c1
+--- /dev/null
++++ b/core/ui/components/health_box.tscn
+@@ -0,0 +1,52 @@
++[gd_scene load_steps=6 format=3 uid="uid://cq3hxk1bo6dsa"]
++
++[ext_resource type="Script" path="res://core/ui/components/health_box.gd" id="1_hbox"]
++[ext_resource type="LabelSettings" uid="uid://bdx3xgfcaqhse" path="res://assets/label/title_label.tres" id="2_title"]
++[ext_resource type="LabelSettings" uid="uid://bv56n31s84bfn" path="res://assets/label/subheading_label.tres" id="3_sub"]
++[ext_resource type="FontVariation" uid="uid://dxbe55mjdg2mt" path="res://assets/fonts/space_grotesk_bold.tres" id="4_font"]
++
++[sub_resource type="LabelSettings" id="LabelSettings_reading"]
++font = ExtResource("4_font")
++font_size = 30
++
++[node name="HealthBox" type="PanelContainer"]
++size_flags_horizontal = 3
++script = ExtResource("1_hbox")
++
++[node name="MarginContainer" type="MarginContainer" parent="."]
++layout_mode = 2
++mouse_filter = 2
++theme_override_constants/margin_left = 14
++theme_override_constants/margin_top = 12
++theme_override_constants/margin_right = 14
++theme_override_constants/margin_bottom = 12
++
++[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer"]
++layout_mode = 2
++mouse_filter = 2
++theme_override_constants/separation = 6
++
++[node name="TitleLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++text = "Lifetime A"
++label_settings = ExtResource("2_title")
++
++[node name="DescriptionLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++text = "SLC memory for high speed caching"
++label_settings = ExtResource("3_sub")
++autowrap_mode = 3
++
++[node name="ReadingLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++text = "-"
++label_settings = SubResource("LabelSettings_reading")
++
++[node name="RawLabel" type="Label" parent="MarginContainer/VBoxContainer"]
++unique_name_in_owner = true
++layout_mode = 2
++text = ""
++label_settings = ExtResource("3_sub")

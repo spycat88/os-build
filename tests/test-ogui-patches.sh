@@ -57,10 +57,10 @@
 #     360 pad (the DualSense Edge gave XInput-only and Rewired games no input); other apps none. When
 #     a game stops with the menus in front every device goes back to its own type, and OGUI's Gamepad
 #     Settings saves a game's type only when one is picked (patch lines only: they need OGUI's types).
-#   - 0119 StorageHealth: the Disks menu's UFS Disk Health rows, from the UFS health and device
-#     descriptors under /sys/bus/platform/devices/*ufs*/. Lifetime A and B in steps of 10% wear,
-#     the end of life warning, the 0xMMYY manufacturing date; hidden with no UFS health descriptor
-#     (an eMMC), a value it cannot read shown as such.
+#   - 0119 StorageHealth: the Settings > Disks > UFS Health Check report, from the UFS string,
+#     health and device descriptors under /sys/bus/platform/devices/*ufs*/, the devicetree model and
+#     os-release. Its header lines, Lifetime A and B in steps of 10% used, Spare Blocks, the UFS
+#     version; not offered with no UFS health descriptor (an eMMC), a value it cannot read shown as such.
 #   - 0088 GyroSettings.block: a game's gyro_* settings as the InputPlumber profile's `gyro` block
 #     (InputPlumber patch 0007), which LaunchManager adds to the profile it loads (*_gyro.json).
 set -uo pipefail
@@ -1795,33 +1795,48 @@ if [ -f "$P0091" ] && grep -q "^patches: .* 0077-library-apps-stay-off-all-games
   ok "Installed and All Games have a card list before their first card"
 else bad "the refresh reads a card list All Games does not have, and OGUI restarts forever"; fi
 
-CASE="storage health (0119)"
-P0134="$PATCHES/0119-disks-menu-storage-health-of-the-internal-ufs.patch"
+CASE="UFS health check (0119)"
+P0134="$PATCHES/0119-disks-menu-ufs-health-check.patch"
 if [ -z "$GODOT" ]; then
   printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
-elif [ ! -f "$P0134" ] || ! grep -q "^patches: .* 0119-disks-menu-storage-health-of-the-internal-ufs.patch" "$ROOT/packages/opengamepadui/source.pin"; then
+elif [ ! -f "$P0134" ] || ! grep -q "^patches: .* 0119-disks-menu-ufs-health-check.patch" "$ROOT/packages/opengamepadui/source.pin"; then
   bad "0119 is not in source.pin's patches"
 else
   P134="$T/p134"; mkdir -p "$P134"
   added_file "$P0134" core/systems/disks/storage_health.gd > "$P134/storage_health.gd"
   grep -q '^static func parse(' "$P134/storage_health.gd" \
     && ok "the patch adds core/systems/disks/storage_health.gd" || bad "storage_health.gd not found in the patch"
-  # The menu reads it in the background at each show, and keeps its rows below rebuilt cards.
+  # The page reads it in the background at each show; Disks opens it, with a button only with UFS,
+  # and B on it pops its state and shows Disks again.
   grep -q '^+	var cmd := Command.create("sh", StorageHealth.sh_args())$' "$P0134" \
-    && grep -q '^+		_update_health()$' "$P0134" && ! grep -q '^+.*OS.execute' "$P0134" \
-    && grep -q '^+	keep_nodes.append_array(health_rows.values())$' "$P0134" \
-    && ok "the menu reads the health in the background and keeps its rows through a rebuild" \
-    || bad "the menu reads the health on its own frame, or a rebuild drops its rows"
-  # /sys/bus/platform/devices: a non-UFS device, a UFS controller without descriptors, the one with
-  # them (its eol_info unreadable in the second tree).
-  DEVS="$P134/devices"; mkdir -p "$DEVS/a600000.usb" "$DEVS/1d80000.ufsphy" \
-    "$DEVS/1d84000.ufshc/health_descriptor" "$DEVS/1d84000.ufshc/device_descriptor"
-  printf '0x01\n' > "$DEVS/1d84000.ufshc/health_descriptor/life_time_estimation_a"
-  printf '0x0B\n' > "$DEVS/1d84000.ufshc/health_descriptor/life_time_estimation_b"
-  printf '0x02\n' > "$DEVS/1d84000.ufshc/health_descriptor/eol_info"
-  printf '0x0824\n' > "$DEVS/1d84000.ufshc/device_descriptor/manufacturing_date"
+    && grep -q '^+		_update()$' "$P0134" && ! grep -q '^+.*OS.execute' "$P0134" \
+    && grep -q '^+	var has_ufs := StorageHealth.has_ufs()$' "$P0134" && grep -q '^+	health_button.visible = has_ufs$' "$P0134" \
+    && grep -q '^+	var keep_nodes := \[focus_group, health_separator, health_button\]$' "$P0134" \
+    && grep -q '^+	settings_state_machine.push_state(state)$' "$P0134" \
+    && grep -q '^+		(get_parent() as TabContainer).current_tab = _return_tab$' "$P0134" \
+    && ! grep -q '^+\[node name="DiskHealthButton"' "$P0134" && grep -q '^+metadata/_tab_index = 12$' "$P0134" \
+    && ok "the page reads the report in the background, opened from Disks only with UFS, and B goes back" \
+    || bad "the page reads the report on its own frame, or Disks does not open it (only with UFS), or B does not go back"
+  # Its RAM is the General page's, as sold.
+  grep -q '^+static func _get_memory_marketing_gb() -> int:$' "$P0134" \
+    && grep -q '^+	var ram_gb := GeneralSettings._get_memory_marketing_gb()$' "$P0134" \
+    && ok "the RAM is the General page's" || bad "the RAM is not the General page's"
+  # /sys/bus/platform/devices: a non-UFS device, a UFS PHY without descriptors, the controller with
+  # them (its eol_info unreadable in the second tree); the devicetree model; os-release.
+  DEVS="$P134/devices"; U="$DEVS/1d84000.ufshc"
+  mkdir -p "$DEVS/a600000.usb" "$DEVS/1d80000.ufsphy" "$U/health_descriptor" "$U/device_descriptor" "$U/string_descriptors"
+  printf '0x06\n' > "$U/health_descriptor/life_time_estimation_a"
+  printf '0x0B\n' > "$U/health_descriptor/life_time_estimation_b"
+  printf '0x01\n' > "$U/health_descriptor/eol_info"
+  printf '0x0220\n' > "$U/device_descriptor/specification_version"
+  printf '0x0421\n' > "$U/device_descriptor/manufacturing_date"
+  printf 'SAMSUNG \n' > "$U/string_descriptors/manufacturer_name"
+  printf 'KM8V8001JM-B813\n' > "$U/string_descriptors/product_name"
   cp -r "$DEVS" "$P134/devices-noeol"; rm "$P134/devices-noeol/1d84000.ufshc/health_descriptor/eol_info"
   mkdir -p "$P134/devices-emmc/4744000.mmc"
+  printf 'Anbernic RG 476H\0' > "$P134/model"
+  printf 'NAME="RetroForge"\nVERSION_ID=v0.0.14\n' > "$P134/os-release"
+  mkdir -p "$P134/soc0" "$P134/soc0-none"; printf 'SM8650\n' > "$P134/soc0/machine"
   printf 'config_version=5\n[application]\nconfig/name="ogui-patches-test"\n' > "$P134/project.godot"
   cat > "$P134/storage_health_test.gd" <<GD
 extends SceneTree
@@ -1840,8 +1855,8 @@ func check(what: String, got, want) -> void:
 
 # Run as Command runs it, the arguments as they are: OS.execute goes through a shell, which would
 # expand the script's variables first.
-func read(devices: String) -> Dictionary:
-	var sh := OS.execute_with_pipe("sh", StorageHealth.sh_args(devices), false)
+func read(devices: String, socinfo := "$P134/soc0") -> Dictionary:
+	var sh := OS.execute_with_pipe("sh", StorageHealth.sh_args(devices, "$P134/model", "$P134/os-release", socinfo), false)
 	while OS.is_process_running(sh["pid"]):
 		OS.delay_msec(10)
 	var pipe: FileAccess = sh["stdio"]
@@ -1855,33 +1870,52 @@ func read(devices: String) -> Dictionary:
 
 
 func _initialize() -> void:
-	check("the UFS controller's descriptors, not the PHY's or another device's",
-		read("$DEVS"), {"lifetime_a": "0x01", "lifetime_b": "0x0B", "eol": "0x02", "manufacturing_date": "0x0824"})
-	check("a file it cannot read is empty, the others in place",
-		read("$P134/devices-noeol"), {"lifetime_a": "0x01", "lifetime_b": "0x0B", "eol": "", "manufacturing_date": "0x0824"})
-	check("no UFS health descriptor (an eMMC): nothing, and the rows stay hidden", read("$P134/devices-emmc"), {})
+	var v := read("$DEVS")
+	var date: String = v.get("date", "")
+	v.erase("date")
+	check("the UFS controller's descriptors, not the PHY's or another device's, the model and the version", v, {
+		"path": "$U", "manufacturer": "SAMSUNG", "product": "KM8V8001JM-B813", "spec_version": "0x0220",
+		"manufacturing_date": "0x0421", "lifetime_a": "0x06", "lifetime_b": "0x0B", "eol": "0x01",
+		"model": "Anbernic RG 476H", "os_version": "v0.0.14", "soc": "SM8650"})
+	check("no socinfo: no SoC", read("$DEVS", "$P134/soc0-none").get("soc"), "")
+	var re := RegEx.create_from_string("^[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9]\\\\d \\\\d\\\\d:\\\\d\\\\d:\\\\d\\\\d [A-Z]+ \\\\d{4}\$")
+	check("the time in date's C-locale form (Wed Dec 23 18:58:00 GMT 2026)", re.search(date) != null, true)
+	var noeol := read("$P134/devices-noeol")
+	check("a file it cannot read is empty, the others in place", [noeol.get("eol"), noeol.get("lifetime_a")], ["", "0x06"])
+	check("no UFS health descriptor (an eMMC): nothing", read("$P134/devices-emmc"), {})
 	check("no devices directory: nothing", read("$P134/none"), {})
-	check("the default is the kernel's platform devices", StorageHealth.sh_args().size(), 3)
+	check("has_ufs: the UFS controller with a health descriptor", StorageHealth.has_ufs("$DEVS"), true)
+	check("has_ufs: not an eMMC", StorageHealth.has_ufs("$P134/devices-emmc"), false)
+	check("has_ufs: not without sysfs", StorageHealth.has_ufs("$P134/none"), false)
+	v["date"] = "Wed Dec 23 18:58:00 GMT 2026"
+	check("the report's lines: board and UFS version; RetroForge, SoC as Insights names it, RAM, manufacturer, product, date code; time",
+		StorageHealth.header_lines(v, "Snapdragon 8 Gen 3", "12 GB"), [
+		"Anbernic RG 476H · UFS 2.2",
+		"RetroForge v0.0.14 · SM8650 · 12 GB · SAMSUNG · KM8V8001JM-B813 · Date Code 0x0421",
+		"Wed Dec 23 18:58:00 GMT 2026"])
+	v["soc"] = ""
+	check("no socinfo: the General page's CPU model in its place",
+		StorageHealth.header_lines(v, "Snapdragon 8 Gen 3", "12 GB")[1].get_slice(" · ", 1), "Snapdragon 8 Gen 3")
+	check("the report's lines with nothing read leave out what is missing",
+		StorageHealth.header_lines({}, "", ""), ["UFS", "RetroForge", ""])
+	check("version 0x0220: UFS 2.2", StorageHealth.version_text("0x0220"), "UFS 2.2")
+	check("version 0x0310: UFS 3.1", StorageHealth.version_text("0x0310"), "UFS 3.1")
+	check("version 0x0400: UFS 4.0", StorageHealth.version_text("0x0400"), "UFS 4.0")
+	check("version 0x0211: UFS 2.1.1", StorageHealth.version_text("0x0211"), "UFS 2.1.1")
+	check("version unreadable: UFS", StorageHealth.version_text(""), "UFS")
 	check("lifetime 0x00: unknown", StorageHealth.lifetime_text("0x00"), "Unknown")
-	check("lifetime 0x01: 0-10%", StorageHealth.lifetime_text("0x01"), "0-10% wear")
-	check("lifetime 0x02: 10-20%", StorageHealth.lifetime_text("0x02"), "10-20% wear")
-	check("lifetime 0x09: 80-90%", StorageHealth.lifetime_text("0x09"), "80-90% wear")
-	check("lifetime 0x0A: 90-100%", StorageHealth.lifetime_text("0x0A"), "90-100% wear")
-	check("lifetime 0x0a, lower case, the same", StorageHealth.lifetime_text("0x0a"), "90-100% wear")
-	check("lifetime 0x0B: past its endurance", StorageHealth.lifetime_text("0x0B"), "Exceeded its endurance")
-	check("lifetime out of range: as written", StorageHealth.lifetime_text("0x0C"), "0x0C")
+	check("lifetime 0x01: 0-10%", StorageHealth.lifetime_text("0x01"), "0-10% Used")
+	check("lifetime 0x06: 50-60%", StorageHealth.lifetime_text("0x06"), "50-60% Used")
+	check("lifetime 0x0A: 90-100%", StorageHealth.lifetime_text("0x0A"), "90-100% Used")
+	check("lifetime 0x0a, lower case, the same", StorageHealth.lifetime_text("0x0a"), "90-100% Used")
+	check("lifetime 0x0B: past its endurance", StorageHealth.lifetime_text("0x0B"), "Exceeded endurance")
+	check("lifetime out of range: unknown", StorageHealth.lifetime_text("0x0C"), "Unknown")
 	check("lifetime unreadable", StorageHealth.lifetime_text(""), "Not available")
-	check("eol 0x01: normal", StorageHealth.eol_text("0x01"), "Normal")
-	check("eol 0x02: warning", StorageHealth.eol_text("0x02"), "Warning (80% wear)")
-	check("eol 0x03: critical", StorageHealth.eol_text("0x03"), "Critical (90% wear)")
-	check("eol 0x00: unknown", StorageHealth.eol_text("0x00"), "Unknown")
-	check("eol out of range: as written", StorageHealth.eol_text("0x04"), "0x04")
-	check("date 0xMMYY: month and year", StorageHealth.date_text("0x0824"), "August 2024")
-	check("date: January", StorageHealth.date_text("0x0119"), "January 2019")
-	check("date: December", StorageHealth.date_text("0x1225"), "December 2025")
-	check("date with no month: as written", StorageHealth.date_text("0x2408"), "0x2408")
-	check("date not in BCD: as written", StorageHealth.date_text("0x0A24"), "0x0A24")
-	check("date unreadable", StorageHealth.date_text(""), "Not available")
+	check("spare blocks 0x01: normal", StorageHealth.eol_text("0x01"), "Normal")
+	check("spare blocks 0x02: warning", StorageHealth.eol_text("0x02"), "Warning")
+	check("spare blocks 0x03: critical", StorageHealth.eol_text("0x03"), "Critical")
+	check("spare blocks 0x00: unknown", StorageHealth.eol_text("0x00"), "Unknown")
+	check("spare blocks unreadable", StorageHealth.eol_text(""), "Not available")
 	quit(1 if failed else 0)
 GD
   out="$(HOME="$T/home" XDG_CONFIG_HOME="$T/config" timeout 60 "$GODOT" --headless --path "$P134" --script res://storage_health_test.gd 2>&1)"; rc=$?
