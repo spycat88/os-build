@@ -916,6 +916,7 @@ spine_run() {  # extra args passed through to the spine
       SP_PLAN_RC="$SP_PLAN_RC" SP_PLAN_GIB="$SP_PLAN_GIB" SP_PLAN_REPLACES="$SP_PLAN_REPLACES" \
       RETROFORGE_INSTALL_RUN="$SP_RUN" DEVTEST=-e REQUIRE_ROOT=0 FAT_ASSERT=0 \
       RETROFORGE_NM_CONNECTIONS="${SP_NM:-$SP/no-nm}" \
+      RETROFORGE_SSH_DIR="${SP_SSH:-$SP/no-ssh}" \
       PARTUUID_DIR="$SP_PART" DISKTEST=-e \
       PLAYER_UID="$(id -u)" PLAYER_GID="$(id -g)" \
       KEYRING="$SP_KEYRING" SGDISK="${SP_SGDISK:-sgdisk}" \
@@ -1150,6 +1151,33 @@ sp_before 'rauc-session install' "mount .*$SP_PART/aaaaaaaa-bbbb-cccc-dddd-00000
   && ok "copied after var-a is seeded, so the reformat cannot wipe them" \
   || bad "var-a was mounted for Wi-Fi before the root slot was installed"
 SP_NM=""
+
+CASE="spine: the card's SSH host keys come along"
+# A paired computer trusts the card's host key; new keys on the internal install make every client
+# refuse to connect, even when --copy-home brought authorized_keys across (found in use 2026-12-27).
+spine_dir sshkeys
+SP_SSH="$SP/ssh"; mkdir -p "$SP_SSH"
+for k in ed25519 rsa; do
+  printf 'private %s\n' "$k" >"$SP_SSH/ssh_host_${k}_key"; chmod 0644 "$SP_SSH/ssh_host_${k}_key"
+  printf 'ssh-%s AAAA\n' "$k" >"$SP_SSH/ssh_host_${k}_key.pub"
+done
+printf 'private orphan\n' >"$SP_SSH/ssh_host_ecdsa_key"
+printf 'Port 22\n' >"$SP_SSH/sshd_config"
+out="$(spine_run)" && ok "exits 0" || bad "failed: $out"
+upper="$SP_RUN/var-a/lib/overlays/etc/upper/ssh"
+cmp -s "$upper/ssh_host_ed25519_key" "$SP_SSH/ssh_host_ed25519_key" \
+  && cmp -s "$upper/ssh_host_rsa_key.pub" "$SP_SSH/ssh_host_rsa_key.pub" \
+  && ok "the key pairs land in var-a's /etc/ssh overlay upper" \
+  || bad "the host keys did not land: $(ls -A "$upper" 2>&1 | tr '\n' ' ')"
+[ "$(stat -c %a "$upper/ssh_host_ed25519_key" 2>/dev/null)" = 600 ] \
+  && [ "$(stat -c %a "$upper/ssh_host_ed25519_key.pub" 2>/dev/null)" = 644 ] \
+  && ok "private 0600 (or sshd refuses to start), public 0644" \
+  || bad "modes: $(stat -c '%n %a' "$upper"/* 2>&1 | tr '\n' ' ')"
+[ ! -e "$upper/ssh_host_ecdsa_key" ] && [ ! -e "$upper/sshd_config" ] \
+  && ok "not a half pair, and nothing but host keys" || bad "carried: $(ls -A "$upper" | tr '\n' ' ')"
+grep -q 'ssh host keys: 2 carried over' "$SP_RUN/record" \
+  && ok "the install record says how many" || bad "record: $(grep '^ssh' "$SP_RUN/record")"
+SP_SSH=""
 
 CASE="spine: a dev image installs the root it is running from"
 # --bundle running:<dev> is release-info's answer on a dev image. No rauc at all: the root is copied

@@ -136,6 +136,9 @@ MOUNTINFO=${RETROFORGE_MOUNTINFO:-/proc/self/mountinfo}
 # The Wi-Fi networks this card knows, carried to the install (carry_wifi). The merged /etc view, so
 # a network joined in Settings (the /etc overlay upper) and one baked into a dev card both count.
 NM_CONNECTIONS=${RETROFORGE_NM_CONNECTIONS:-/etc/NetworkManager/system-connections}
+# The card's SSH host keys, carried to the install (carry_host_keys). The merged /etc view again:
+# sshdgenkeys wrote them into the /etc overlay upper at the card's first sshd start.
+SSH_DIR=${RETROFORGE_SSH_DIR:-/etc/ssh}
 
 # --- arguments -----------------------------------------------------------------------------------
 usage() {
@@ -831,6 +834,43 @@ carry_wifi() {
   record "wifi: $n network(s) carried over"
 }
 
+# The card's SSH host keys, so the installed device keeps the identity a paired computer already
+# trusts. They live in the /etc overlay upper in /var, not in /home, so a fresh var-a has none and
+# sshdgenkeys makes new ones at the first internal boot: every client then sees a changed host key
+# and refuses to connect until the old one is removed from known_hosts -- even with --copy-home,
+# which brings authorized_keys across and so leaves the computer otherwise still paired. FOUND IN
+# USE 2026-12-27. Same device, same keys: they were generated on this device, for it.
+#
+# BEST-EFFORT, like carry_wifi: a key that does not come across costs a known_hosts edit, and
+# sshdgenkeys still fills in whatever is missing. Private keys 0600 as sshd insists, or it refuses to
+# start, which on a device with no serial console is SSH gone.
+carry_host_keys() {
+  local src="$SSH_DIR" mnt="$RUNDIR/var-a" dst f n=0
+  if ! compgen -G "$src/ssh_host_*_key" >/dev/null; then
+    log "no SSH host keys to carry over ($src has none)"
+    record "ssh host keys: none"
+    return 0
+  fi
+  mount_at "${DEV[retroforge-var-A]}" "$mnt"
+  dst="$mnt/lib/overlays/etc/upper/ssh"
+  if mkdir -p "$dst" && chmod 0755 "$dst"; then
+    for f in "$src"/ssh_host_*_key; do
+      [ -f "$f" ] && [ ! -L "$f" ] && [ -f "$f.pub" ] || continue
+      if cp "$f" "$f.pub" "$dst/" && chmod 0600 "$dst/${f##*/}" && chmod 0644 "$dst/${f##*/}.pub"; then
+        n=$(( n + 1 ))
+      else
+        warn "could not carry over the SSH host key ${f##*/}"
+      fi
+    done
+  else
+    warn "cannot create $dst -- the SSH host keys were not carried over"
+  fi
+  sync
+  unmount_at "$mnt"
+  log "carried over $n SSH host key(s)"
+  record "ssh host keys: $n carried over"
+}
+
 # =================================================================================================
 # 9. /home
 # =================================================================================================
@@ -938,6 +978,7 @@ main() {
   make_filesystems
   install_root
   carry_wifi
+  carry_host_keys
   seed_home
   mount_new_root
   arm_esp
