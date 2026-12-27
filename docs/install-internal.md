@@ -52,6 +52,11 @@ networks joined in Settings, and a dev card's baked-in one) is copied into the n
 overlay, so the first internal boot joins the same network. Other connection types are left behind.
 This is best-effort: a profile that cannot be copied is logged, and the install carries on.
 
+**So does the SSH host key.** The card's `ssh_host_*_key` pairs are copied into the same `/etc` overlay
+(`ssh/`), so a computer paired with the card does not see a changed host key on the internal install.
+With [the /home copy](#copying-your-home) its `authorized_keys` comes across too, and it stays paired.
+Best-effort as well: a key that is missing is generated at the first boot, as on a new card.
+
 **On a device that already runs RetroForge internally**, the installer replaces it completely,
 **including `/home`**. A repair that keeps `/home` is not offered yet; the pre-flight screen says so.
 
