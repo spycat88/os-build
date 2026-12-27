@@ -26,7 +26,7 @@ Duo's D0 writes and RP6-path delays, and 1111's default_brightness (our
 vtdr6130,o3p to vtdr6130,odin3portal, after ROCKNIX's vtdr6130,odin2portal.
 
 diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
-index 3998e48..aefb207 100644
+index 982dd52..ea38ffa 100644
 --- a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
 +++ b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
 @@ -46,6 +46,16 @@ struct panel_info {
@@ -349,9 +349,9 @@ index 3998e48..aefb207 100644
  		dev_err(panel->dev, "failed to initialize panel: %d\n", ret);
  		return ret;
  	}
-@@ -377,10 +651,13 @@ static int vtdr6130_disable(struct drm_panel *panel)
- 	scoped_guard(mutex, &pinfo->lock)
+@@ -381,10 +655,13 @@ static int vtdr6130_disable(struct drm_panel *panel)
  		pinfo->ready = false;
+ 	}
  
 -	pinfo->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
 +	if (pinfo->desc->off_in_lpm)
@@ -365,7 +365,7 @@ index 3998e48..aefb207 100644
  	mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
  	mipi_dsi_msleep(&dsi_ctx, 120);
  
-@@ -392,9 +669,8 @@ static int vtdr6130_unprepare(struct drm_panel *panel)
+@@ -397,9 +674,8 @@ static int vtdr6130_unprepare(struct drm_panel *panel)
  	struct panel_info *pinfo = to_panel_info(panel);
  
  	gpiod_set_value_cansleep(pinfo->reset_gpio, 1);
@@ -376,7 +376,7 @@ index 3998e48..aefb207 100644
  }
  
  static void vtdr6130_remove(struct mipi_dsi_device *dsi)
-@@ -542,7 +818,7 @@ static ssize_t vtdr6130_frame_len_store(struct device *dev, u16 *frame_len,
+@@ -530,7 +806,7 @@ static ssize_t vtdr6130_frame_len_store(struct device *dev, u16 *frame_len,
  	ret = dsi_ctx.accum_err;
  	/* Later DCS assumes page 0: restore it even after a failed write. */
  	dsi_ctx.accum_err = 0;
@@ -385,7 +385,7 @@ index 3998e48..aefb207 100644
  	pinfo->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
  
  	return ret ?: dsi_ctx.accum_err ?: count;
-@@ -626,7 +902,9 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
+@@ -614,7 +890,9 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
  	if (ret < 0)
  		return dev_err_probe(dev, ret, "Failed to get regulators\n");
  
@@ -396,7 +396,7 @@ index 3998e48..aefb207 100644
  	if (IS_ERR(pinfo->reset_gpio))
  		return dev_err_probe(dev, PTR_ERR(pinfo->reset_gpio), "failed to get reset gpio\n");
  
-@@ -672,6 +950,7 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
+@@ -660,6 +938,7 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
  }
  
  static const struct of_device_id vtdr6130_of_match[] = {

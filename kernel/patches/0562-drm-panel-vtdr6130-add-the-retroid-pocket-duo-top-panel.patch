@@ -8,6 +8,7 @@ The Duo top panel gets its own supplies and its Android DT's timings; the RP6 is
  1 file changed, 145 insertions(+), 41 deletions(-)
 
 diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
+index a08428a..b870026 100644
 --- a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
 +++ b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
 @@ -85,9 +85,19 @@ struct panel_desc {
@@ -30,7 +31,7 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
  	/*
  	 * Lowest DBV that still lights the panel visibly: backlight levels
  	 * 1..bl_max are spread over bl_min..bl_max, 0 stays off.
-@@ -209,8 +219,8 @@ static void vtdr6130_rp6_set_frame_len(struct mipi_dsi
+@@ -209,8 +219,8 @@ static void vtdr6130_rp6_set_frame_len(struct mipi_dsi_multi_context *dsi_ctx,
  		0x02, 0x16, 0x00, 0x14, 0x00, 0x10, 0x00,
  	};
  
@@ -41,7 +42,7 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
  }
  
  static int vtdr6130_rp6_init_sequence(struct panel_info *pinfo)
-@@ -223,25 +233,25 @@ static int vtdr6130_rp6_init_sequence(struct panel_inf
+@@ -223,25 +233,25 @@ static int vtdr6130_rp6_init_sequence(struct panel_info *pinfo)
  
  	pinfo->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
      
@@ -78,7 +79,7 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
  					0x11, 0x00, 0x00, 0x89, 0x30, 0x80, 0x07, 0x80,
  					0x04, 0x38, 0x00, 0x14, 0x02, 0x1C, 0x02, 0x1C,
  					0x02, 0x00, 0x02, 0x25, 0x00, 0x20, 0x01, 0xD5,
-@@ -256,7 +266,7 @@ static int vtdr6130_rp6_init_sequence(struct panel_inf
+@@ -256,7 +266,7 @@ static int vtdr6130_rp6_init_sequence(struct panel_info *pinfo)
  					0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
  	}
  	else {
@@ -87,7 +88,7 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
  					0x11, 0x00, 0x00, 0x89, 0x30, 0x80, 0x07, 0x80,
  					0x04, 0x38, 0x00, 0x14, 0x02, 0x1C, 0x02, 0x1C,
  					0x02, 0x00, 0x02, 0x25, 0x00, 0x20, 0x01, 0xD5,
-@@ -272,55 +282,64 @@ static int vtdr6130_rp6_init_sequence(struct panel_inf
+@@ -272,55 +282,64 @@ static int vtdr6130_rp6_init_sequence(struct panel_info *pinfo)
  	}
  
  	vtdr6130_rp6_set_frame_len(&dsi_ctx, pinfo);
@@ -177,12 +178,10 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
  
  	return dsi_ctx.accum_err;
  }
-@@ -404,6 +423,86 @@ static struct panel_desc vtdr6130_sm8250_desc = {
- 	},
- 	.supplies = sm8250_panel_supplies,
+@@ -406,6 +425,86 @@ static struct panel_desc vtdr6130_sm8250_desc = {
  	.num_supplies = ARRAY_SIZE(sm8250_panel_supplies),
-+};
-+
+ };
+ 
 +/*
 + * Retroid Pocket Duo top panel: the RP6 command set plus a 0xD0 write, with its
 + * own timings and its Android DT's supplies. Width and height not measured.
@@ -261,10 +260,12 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
 +	.supplies = rpduo_panel_supplies,
 +	.num_supplies = ARRAY_SIZE(rpduo_panel_supplies),
 +	.supply_config = rpduo_supply_config,
- };
- 
++};
++
  /*
-@@ -983,12 +1082,13 @@ static struct backlight_device *vtdr6130_create_backli
+  * AYN Odin 3 Portal: Android's on-command (120 and 60 Hz differ in 0x6c only),
+  * with a generated 12-line PPS after display on. The frame lengths are on
+@@ -958,12 +1057,13 @@ static const struct backlight_ops vtdr6130_bl_ops = {
  };
  
  static struct backlight_device *vtdr6130_create_backlight(struct mipi_dsi_device *dsi,
@@ -280,7 +281,7 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
  		.max_brightness = max,
  	};
  
-@@ -1133,6 +1233,8 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
+@@ -1108,6 +1208,8 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
  	pinfo->panel.prepare_prev_first = true;
  
      pinfo->panel.backlight = vtdr6130_create_backlight(dsi,
@@ -289,7 +290,7 @@ diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/d
  						       pinfo->desc->bl_max ?: 4095);
  	if (IS_ERR(pinfo->panel.backlight))
  		return dev_err_probe(dev, PTR_ERR(pinfo->panel.backlight),
-@@ -1159,6 +1261,7 @@ static const struct of_device_id vtdr6130_of_match[] =
+@@ -1134,6 +1236,7 @@ static const struct of_device_id vtdr6130_of_match[] = {
  	{ .compatible = "vtdr6130,odin2portal", .data = &vtdr6130_odin2portal_desc },
  	{ .compatible = "vtdr6130,odin3portal", .data = &vtdr6130_odin3portal_desc },
  	{ .compatible = "vtdr6130,rp6", .data = &vtdr6130_rp6_desc },

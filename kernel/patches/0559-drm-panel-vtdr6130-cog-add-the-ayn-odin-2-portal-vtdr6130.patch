@@ -18,8 +18,7 @@ frame_len knobs (0557's knobs store two fixed values).
 
 Below about DBV 100 the panel goes dark, and gamescope maps Steam's slider
 linearly with a ~1 % floor, so its minimum read as a black screen: levels
-1..max are spread over DBV 100..max (0 stays off), and get_brightness maps
-the DBV back to a level.
+1..max are spread over DBV 100..max (0 stays off).
 
 Supplies vddio 1.8 V, vdd 2.8 V, vci 3.0 V and blvdd 5.0 V with Android's
 loads, brought up in order with reset held (0558's supply_config).
@@ -28,10 +27,11 @@ From ROCKNIX/distribution PR #3664 (TheWeaklessOne: 0510 panel, 0511 EDID
 and frame length from the mode, 0512 backlight floor; tested by its author
 on one unit, RAM-booted on 7.3.5) as the base, with the supply list and
 Android supply loads from armada-os/armada PR #931 (Eterst, 1308). Both
-PRs are open. The get_brightness inverse of 0512's spread is ours.
+PRs are open. 0512's get_brightness inverse is not taken: the driver has
+no get_brightness (0555), so actual_brightness reports the stored level.
 
 diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
-index aefb207..0535456 100644
+index ea38ffa..a08428a 100644
 --- a/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
 +++ b/drivers/gpu/drm/panel/panel-visionox-vtdr6130-cog.c
 @@ -21,6 +21,7 @@
@@ -232,7 +232,7 @@ index aefb207..0535456 100644
  static int vtdr6130_power_off(struct panel_info *pinfo, unsigned int count)
  {
  	const struct vtdr6130_supply_config *config = pinfo->desc->supply_config;
-@@ -710,6 +887,15 @@ static int vtdr6130_get_modes(struct drm_panel *panel,
+@@ -715,6 +892,15 @@ static int vtdr6130_get_modes(struct drm_panel *panel,
  		drm_mode_probed_add(connector, mode);
  	}
  
@@ -248,25 +248,7 @@ index aefb207..0535456 100644
  	connector->display_info.width_mm = pinfo->desc->width_mm;
  	connector->display_info.height_mm = pinfo->desc->height_mm;
  	connector->display_info.bpc = pinfo->desc->bpc;
-@@ -733,13 +919,31 @@ static const struct drm_panel_funcs vtdr6130_panel_funcs = {
- 	.get_orientation = vtdr6130_get_orientation,
- };
- 
-+/* The inverse of the bl_min spread in update_status, so actual_brightness reads levels. */
-+static int vtdr6130_dbv_to_level(struct panel_info *pinfo, unsigned int max, u16 dbv)
-+{
-+	unsigned int min = pinfo->desc->bl_min;
-+
-+	if (!dbv || !min || min >= max)
-+		return dbv;
-+	if (dbv <= min)
-+		return 1;
-+
-+	return 1 + DIV_ROUND_CLOSEST((dbv - min) * (max - 1), max - min);
-+}
-+
- static int vtdr6130_bl_update_status(struct backlight_device *bl)
- {
+@@ -743,8 +929,13 @@ static int vtdr6130_bl_update_status(struct backlight_device *bl)
  	struct mipi_dsi_device *dsi = bl_get_data(bl);
  	struct panel_info *pinfo = mipi_dsi_get_drvdata(dsi);
  	u16 brightness = backlight_get_brightness(bl);
@@ -279,18 +261,9 @@ index aefb207..0535456 100644
 +
  	guard(mutex)(&pinfo->lock);
  
- 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
-@@ -770,7 +974,7 @@ static int vtdr6130_bl_get_brightness(struct backlight_device *bl)
- 
- 	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
- 
--	return brightness;
-+	return vtdr6130_dbv_to_level(pinfo, bl->props.max_brightness, brightness);
- }
- 
- static const struct backlight_ops vtdr6130_bl_ops = {
-@@ -778,13 +982,14 @@ static const struct backlight_ops vtdr6130_bl_ops = {
- 	.get_brightness = vtdr6130_bl_get_brightness,
+ 	/* drm_panel_enable() sends the level once the panel is up. */
+@@ -766,13 +957,14 @@ static const struct backlight_ops vtdr6130_bl_ops = {
+ 	.update_status = vtdr6130_bl_update_status,
  };
  
 -static struct backlight_device *vtdr6130_create_backlight(struct mipi_dsi_device *dsi)
@@ -307,7 +280,7 @@ index aefb207..0535456 100644
  	};
  
  	return devm_backlight_device_register(dev, dev_name(dev), dev, dsi,
-@@ -927,7 +1132,8 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
+@@ -915,7 +1107,8 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
  
  	pinfo->panel.prepare_prev_first = true;
  
@@ -317,7 +290,7 @@ index aefb207..0535456 100644
  	if (IS_ERR(pinfo->panel.backlight))
  		return dev_err_probe(dev, PTR_ERR(pinfo->panel.backlight),
  				     "Failed to create backlight\n");
-@@ -950,6 +1156,7 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
+@@ -938,6 +1131,7 @@ static int vtdr6130_probe(struct mipi_dsi_device *dsi)
  }
  
  static const struct of_device_id vtdr6130_of_match[] = {
