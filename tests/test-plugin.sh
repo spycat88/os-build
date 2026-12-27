@@ -4901,7 +4901,7 @@ func run() -> void:
 	check("in a game with another style: no screen-off countdown", saver._game_timer.is_stopped(), true)
 	launch_manager._running.clear()
 	OS.set_environment("RETROFORGE_PANEL_OLED", "1")
-	check("an OLED panel: Power off after 1 minute by default", [saver.default_minutes(), saver.default_style()], [1, "off"])
+	check("an OLED panel: Power off after 3 minutes by default", [saver.default_minutes(), saver.default_style()], [3, "off"])
 	OS.set_environment("RETROFORGE_PANEL_OLED", "0")
 	check("an LCD: game art after 3 minutes by default", [saver.default_minutes(), saver.default_style()], [3, "art"])
 

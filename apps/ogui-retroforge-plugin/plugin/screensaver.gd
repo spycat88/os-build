@@ -13,8 +13,8 @@ extends RefCounted
 ## any node handles the event, and a stick resting below 0.2 is not activity; during a game also
 ## gamescope's input counters (keyboard, mouse and touch reach the game, not OGUI).
 ## Stored in OGUI's settings, section "retroforge": screensaver_minutes (0 is off) and
-## screensaver_style ("art", "logo" or "off"). Absent: 3 minutes of game art, or on an OLED panel
-## (RETROFORGE_PANEL_OLED) Power off after 1 minute.
+## screensaver_style ("art", "logo" or "off"). Absent: after 3 minutes, game art, or on an OLED panel
+## (RETROFORGE_PANEL_OLED) Power off.
 
 const GeneralBox := preload("general_box.gd")
 const SECTION := "retroforge"
@@ -131,7 +131,7 @@ static func oled() -> bool:
 
 
 static func default_minutes() -> int:
-	return 1 if oled() else 3
+	return 3
 
 
 static func default_style() -> String:
