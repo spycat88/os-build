@@ -88,6 +88,15 @@ for board in "${BOARDS[@]}"; do
   [ "$(udfield "$img" 'First sector')" = "$ud_start_before" ] \
     && ok "$board: userdata still starts where it did" \
     || bad "$board: userdata moved to $(udfield "$img" 'First sector'), was $ud_start_before"
+  # The boot partitions are plain Linux data on Android's disk: on the Odin 3 three 0700 FAT
+  # partitions kept Android from booting (partition-table.txt). The ESP stays basic data.
+  types="$(for n in RETROFORGE retroforge-boot-A retroforge-boot-B; do
+             i="$(rows "$img" | awk -v n="$n" '$4==n {print $1}')"
+             sgdisk -i "$i" "$img" 2>/dev/null | sed -n 's/^Partition GUID code: \([0-9A-Fa-f-]*\).*/\1/p'
+           done | tr 'a-f' 'A-F' | tr '\n' ' ')"
+  [ "$types" = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 0FC63DAF-8483-4772-8E79-3D69D8477DE4 0FC63DAF-8483-4772-8E79-3D69D8477DE4 " ] \
+    && ok "$board: ESP is basic data and the boot partitions 8300" \
+    || bad "$board: ESP/boot-A/boot-B came back typed: $types"
   # The map is the output contract: eight name=index lines the spine resolves its partitions by.
   [ "$(printf '%s\n' "$out" | grep -cE '^(RETROFORGE|retroforge-[a-z]+-?[AB]?)=[0-9]+$')" = 8 ] \
     && ok "$board: emitted eight name=index lines" \

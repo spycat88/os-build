@@ -22,10 +22,17 @@
 #              recovered by booting a separate SD-card image. And home must stay LAST on disk: retroforge-grow-home
 #              expands it to fill the card on first boot, so nothing may follow it.
 #
-# EVERY FAT PARTITION, the ESP included, is typed 0700 (Microsoft basic data), NOT ef00. OpenABL
-# reads every FAT filesystem on the boot drive whatever its type, so nothing here needs ef00, and a
-# basic data partition is one Windows mounts and lets the user browse when the card is plugged in;
-# an EFI System partition it hides. "ESP" is this table's name for p1, not its type.
+# THE ESP IS TYPED 0700 (Microsoft basic data) AND THE BOOT PARTITIONS 8300 (Linux data), on a card
+# and on internal storage alike. OpenABL reads every FAT filesystem on the boot drive whatever its
+# type, so the type is not what finds the boot entries. Basic data is what Windows mounts and lets
+# the user browse when a card is plugged in; an EFI System partition it hides. "ESP" is this
+# table's name for p1, not its type.
+#
+# The boot partitions used to be 0700 as well, and on the AYN Odin 3 three basic data partitions on
+# sda after userdata kept Android from booting: it never reached its boot animation (AYN logo, black
+# screen, reboot). MEASURED 2026-12-27: retyping all three to EF00/8300, Armada's layout on the same
+# board, made it boot with nothing else changed. Whether the ESP alone at 0700 is tolerated is what
+# this layout tries; if the Odin 3 loops again, the ESP goes EF00 on internal storage.
 #
 # CORRECTION 2026-08-24: this block used to say "the ROCKNIX ABL finds the ESP by type GUID".
 # That is WRONG, and it is load-bearing enough to correct rather than leave — it is the only
@@ -36,11 +43,9 @@
 # GUID anywhere on the disk — and ABL boots it. ABL finds the loader by CONTENT, which is what
 # [[abl-internal-efi-path-works]] already said.
 #
-# The ESP carries no GPT attribute bits. Bit 63 ("no-auto") used to keep systemd's gpt-auto generator
-# off it, but gpt-auto only mounts an ef00 partition, so a 0700 one needs nothing; and on a basic
-# data partition Windows reads bit 63 as "do not assign a drive letter", which would hide it again.
-# The ESP's one and only mount definition is the /esp entry rootfs/lib-assemble-storage.sh puts in
-# /etc/fstab.
+# The ESP carries no GPT attribute bits: on a basic data partition Windows reads bit 63 as "do not
+# assign a drive letter", which would hide it again. Its one mount definition is the /esp entry
+# rootfs/lib-assemble-storage.sh puts in /etc/fstab; gpt-auto never mounts a 0700 partition.
 #
 # Root slots are 2G. They carry the OS (gamescope session, shell, emulators, firmware, modules).
 # The root is sealed read-only and baked with zstd (assemble-rootfs.sh), so content compresses well.
@@ -117,8 +122,8 @@
 #
 # name      size  typecode  fs        label            attrs
 esp         128M  0700      vfat      RETROFORGE         -
-boot-a      128M  0700      vfat      retroforge-boot-A  -
-boot-b      128M  0700      vfat      retroforge-boot-B  -
+boot-a      128M  8300      vfat      retroforge-boot-A  -
+boot-b      128M  8300      vfat      retroforge-boot-B  -
 rootfs-a    2G    8300      btrfs     retroforge-root-A  -
 rootfs-b    2G    8300      btrfs     retroforge-root-B  -
 var-a       256M  8300      ext4      retroforge-var-A   -
