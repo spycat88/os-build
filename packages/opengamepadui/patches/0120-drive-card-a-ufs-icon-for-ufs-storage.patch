@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 11:00:00 +0000
+Subject: [PATCH] feat(DriveCard): a UFS icon for the internal UFS storage
+
+udisks2 types a UFS LUN as it does an SSD, a SCSI disk that does not
+rotate, so Settings > Disks showed the SSD icon for the internal UFS
+storage of the Snapdragon handhelds. A disk whose sysfs device runs
+through the UFS host controller (/sys/class/block/sda ->
+../../devices/platform/soc@0/1d84000.ufshc/host0/.../block/sda, or
+1d84000.ufs in newer device trees) now gets a UFS icon of its own: a
+chip with its pins and UFS cut out of it, drawn in the 36x36 box and
+white fill of the SSD icon. Every other disk keeps the icon udisks2's
+interface type picks.
+---
+ assets/icons/interface-ufs.svg        |  1 +
+ assets/icons/interface-ufs.svg.import | 43 +++++++++++++++++++++++++++
+ core/systems/disks/shown_disks.gd     | 14 +++++++++
+ core/ui/components/drive_card.gd      |  6 ++++
+ 4 files changed, 64 insertions(+)
+ create mode 100644 assets/icons/interface-ufs.svg
+ create mode 100644 assets/icons/interface-ufs.svg.import
+
+diff --git a/assets/icons/interface-ufs.svg b/assets/icons/interface-ufs.svg
+new file mode 100644
+index 0000000..f462b7d
+--- /dev/null
++++ b/assets/icons/interface-ufs.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 36 36"><path fill="white" fill-rule="evenodd" d="M7 8h22a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM7.7 13.5 9.6 13.5 9.6 20.6 12 20.6 12 13.5 13.9 13.5 13.9 22.5 7.7 22.5ZM15.5 13.5 20.5 13.5 20.5 15.4 17.4 15.4 17.4 17.05 19.7 17.05 19.7 18.95 17.4 18.95 17.4 22.5 15.5 22.5ZM28.3 13.5 22.1 13.5 22.1 18.95 26.4 18.95 26.4 20.6 22.1 20.6 22.1 22.5 28.3 22.5 28.3 17.05 24 17.05 24 15.4 28.3 15.4Z"/><path fill="white" d="M7 4.5h2V8h-2ZM7 28h2v3.5h-2ZM11 4.5h2V8h-2ZM11 28h2v3.5h-2ZM15 4.5h2V8h-2ZM15 28h2v3.5h-2ZM19 4.5h2V8h-2ZM19 28h2v3.5h-2ZM23 4.5h2V8h-2ZM23 28h2v3.5h-2ZM27 4.5h2V8h-2ZM27 28h2v3.5h-2Z"/></svg>
+\ No newline at end of file
+diff --git a/assets/icons/interface-ufs.svg.import b/assets/icons/interface-ufs.svg.import
+new file mode 100644
+index 0000000..d30ed0c
+--- /dev/null
++++ b/assets/icons/interface-ufs.svg.import
+@@ -0,0 +1,43 @@
++[remap]
++
++importer="texture"
++type="CompressedTexture2D"
++uid="uid://c7rfufsdrive1"
++path="res://.godot/imported/interface-ufs.svg-6933dba04271e2ac341e5e56f1c17b5e.ctex"
++metadata={
++"vram_texture": false
++}
++
++[deps]
++
++source_file="res://assets/icons/interface-ufs.svg"
++dest_files=["res://.godot/imported/interface-ufs.svg-6933dba04271e2ac341e5e56f1c17b5e.ctex"]
++
++[params]
++
++compress/mode=0
++compress/high_quality=false
++compress/lossy_quality=0.7
++compress/uastc_level=0
++compress/rdo_quality_loss=0.0
++compress/hdr_compression=1
++compress/normal_map=0
++compress/channel_pack=0
++mipmaps/generate=false
++mipmaps/limit=-1
++roughness/mode=0
++roughness/src_normal=""
++process/channel_remap/red=0
++process/channel_remap/green=1
++process/channel_remap/blue=2
++process/channel_remap/alpha=3
++process/fix_alpha_border=true
++process/premult_alpha=false
++process/normal_map_invert_y=false
++process/hdr_as_srgb=false
++process/hdr_clamp_exposure=false
++process/size_limit=0
++detect_3d/compress_to=1
++svg/scale=1.0
++editor/scale_with_editor_scale=false
++editor/convert_colors_with_editor_theme=false
+diff --git a/core/systems/disks/shown_disks.gd b/core/systems/disks/shown_disks.gd
+index 62988e4..3f12c68 100644
+--- a/core/systems/disks/shown_disks.gd
++++ b/core/systems/disks/shown_disks.gd
+@@ -108,6 +108,20 @@ static func is_sd_card(disk: String, sys := "/sys") -> bool:
+ 	return disk.begins_with("mmcblk") and read_file(sys + "/block/" + disk + "/device/type").strip_edges() == "SD"
+ 
+ 
++## Whether the disk is a LUN of a UFS device (the internal storage of the Snapdragon handhelds): its
++## sysfs device runs through the UFS host controller, ../../devices/platform/soc@0/1d84000.ufshc/
++## host0/target0:0:0/0:0:0:0/block/sda (ufs@ in newer device trees, 1d84000.ufs). udisks2 tells a
++## UFS LUN from an SSD by nothing: both are rotation-free SCSI disks.
++static func is_ufs(disk: String, sys := "/sys") -> bool:
++	var dir := DirAccess.open(sys + "/class/block")
++	if disk.is_empty() or not dir or not dir.is_link(disk):
++		return false
++	for part in dir.read_link(disk).split("/"):
++		if part.ends_with(".ufshc") or part.ends_with(".ufs"):
++			return true
++	return false
++
++
+ ## The whole content of a file, "" when it cannot be read. /proc and /sys files report a size of 0
+ ## (or 4096), so it is read until EOF.
+ static func read_file(path: String) -> String:
+diff --git a/core/ui/components/drive_card.gd b/core/ui/components/drive_card.gd
+index db0a8c8..6e2b2d1 100644
+--- a/core/ui/components/drive_card.gd
++++ b/core/ui/components/drive_card.gd
+@@ -10,6 +10,7 @@ const hdd_icon = preload("res://assets/icons/interface-hdd.svg")
+ const nvme_icon = preload("res://assets/icons/interface-nvme.svg")
+ const sd_icon = preload("res://assets/icons/interface-sd.svg")
+ const ssd_icon = preload("res://assets/icons/interface-ssd.svg")
++const ufs_icon = preload("res://assets/icons/interface-ufs.svg")
+ const usb_icon = preload("res://assets/icons/interface-usb.svg")
+ 
+ var block_device: BlockDevice
+@@ -157,6 +158,11 @@ func _set_icon() -> void:
+ 		logger.warn("Unable to detect drive to set icon for something?")
+ 		drive_icon.texture = hdd_icon
+ 		return
++	# udisks2 types a UFS LUN as it would an SSD (a SCSI disk that does not rotate)
++	if ShownDisks.is_ufs(device_path.get_file()):
++		drive_icon.texture = ufs_icon
++		return
++
+ 	var drive := block_device.get_drive() as DriveDevice
+ 	if not drive:
+ 		logger.warn("Unable to detect drive to set icon for:", block_device)

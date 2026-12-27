@@ -61,6 +61,9 @@
 #     descriptors under /sys/bus/platform/devices/*ufs*/. Lifetime A and B in steps of 10% wear,
 #     the end of life warning, the 0xMMYY manufacturing date; hidden with no UFS health descriptor
 #     (an eMMC), a value it cannot read shown as such.
+#   - 0120 ShownDisks.is_ufs: the disks whose card gets the UFS icon, by their /sys/class/block link
+#     through the UFS host controller (udisks2 types them as SSDs); not an SD card, a USB disk or an
+#     eMMC, and not a disk under the UFS PHY.
 #   - 0088 GyroSettings.block: a game's gyro_* settings as the InputPlumber profile's `gyro` block
 #     (InputPlumber patch 0007), which LaunchManager adds to the profile it loads (*_gyro.json).
 set -uo pipefail
@@ -1885,6 +1888,73 @@ func _initialize() -> void:
 	quit(1 if failed else 0)
 GD
   out="$(HOME="$T/home" XDG_CONFIG_HOME="$T/config" timeout 60 "$GODOT" --headless --path "$P134" --script res://storage_health_test.gd 2>&1)"; rc=$?
+  printf '%s\n' "$out" | grep -E '^  (ok|FAIL) '
+  n_ok="$(printf '%s\n' "$out" | grep -c '^  ok ')"; n_bad="$(printf '%s\n' "$out" | grep -c '^  FAIL ')"
+  PASS=$((PASS + n_ok)); FAIL=$((FAIL + n_bad))
+  if [ "$rc" -ne 0 ] && [ "$n_bad" -eq 0 ]; then
+    bad "Godot failed (rc $rc): $(printf '%s\n' "$out" | grep -E 'ERROR|error' | head -3)"
+  fi
+fi
+
+CASE="UFS icon (0120)"
+P0120="$PATCHES/0120-drive-card-a-ufs-icon-for-ufs-storage.patch"
+if [ -z "$GODOT" ]; then
+  printf '  skip %s -- no Godot (set RETROFORGE_GODOT to a Godot 4 binary)\n' "$CASE"
+elif [ ! -f "$P0120" ] || ! grep -q "^patches: .* 0120-drive-card-a-ufs-icon-for-ufs-storage.patch" "$ROOT/packages/opengamepadui/source.pin"; then
+  bad "0120 is not in source.pin's patches"
+else
+  # shown_disks.gd as 0053 adds it, then as 0120 changes it
+  P120="$T/p120"; mkdir -p "$P120/core/systems/disks"
+  added_file "$P0066" core/systems/disks/shown_disks.gd > "$P120/core/systems/disks/shown_disks.gd"
+  if (cd "$P120" && git apply --include=core/systems/disks/shown_disks.gd "$P0120"); then
+    ok "0120 applies to shown_disks.gd as 0053 adds it"
+  else bad "0120 does not apply to shown_disks.gd"; fi
+  grep -q '^+	if ShownDisks.is_ufs(device_path.get_file()):$' "$P0120" \
+    && grep -q '^+const ufs_icon = preload("res://assets/icons/interface-ufs.svg")$' "$P0120" \
+    && grep -q '^+++ b/assets/icons/interface-ufs.svg.import$' "$P0120" \
+    && ok "the drive card picks the UFS icon, which the patch adds with its import" \
+    || bad "the drive card does not pick interface-ufs.svg, or the patch lacks it"
+  # /sys/class/block as the kernel links it: a UFS LUN and its partition, the same in a newer DT's
+  # naming, an SD card, a USB disk, an eMMC, and a disk under the UFS PHY's name.
+  SYS="$P120/sys"; mkdir -p "$SYS/class/block"
+  link() { mkdir -p "$SYS/devices/$2"; ln -s "../../devices/$2" "$SYS/class/block/$1"; }
+  link sda "platform/soc@0/1d84000.ufshc/host0/target0:0:0/0:0:0:0/block/sda"
+  link sda17 "platform/soc@0/1d84000.ufshc/host0/target0:0:0/0:0:0:0/block/sda/sda17"
+  link sdb "platform/soc@0/1d84000.ufs/host0/target0:0:0/0:0:0:1/block/sdb"
+  link mmcblk0 "platform/soc@0/8804000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0"
+  link sdc "platform/soc@0/a600000.usb/xhci-hcd.0.auto/usb1/1-1/1-1:1.0/host1/target1:0:0/1:0:0:0/block/sdc"
+  link mmcblk1 "platform/soc@0/4744000.mmc/mmc_host/mmc1/mmc1:0001/block/mmcblk1"
+  link sdd "platform/soc@0/1d80000.ufsphy/block/sdd"
+  printf 'config_version=5\n[application]\nconfig/name="ogui-patches-test"\n' > "$P120/project.godot"
+  cat > "$P120/ufs_icon_test.gd" <<GD
+extends SceneTree
+
+const ShownDisks := preload("res://core/systems/disks/shown_disks.gd")
+var failed := 0
+
+
+func check(what: String, got, want) -> void:
+	if got == want:
+		print("  ok   $CASE -- ", what)
+	else:
+		failed += 1
+		print("  FAIL $CASE -- ", what, ": got ", got, ", want ", want)
+
+
+func _initialize() -> void:
+	check("a LUN under 1d84000.ufshc is UFS", ShownDisks.is_ufs("sda", "$SYS"), true)
+	check("its partition too", ShownDisks.is_ufs("sda17", "$SYS"), true)
+	check("a LUN under 1d84000.ufs (newer DTs) is UFS", ShownDisks.is_ufs("sdb", "$SYS"), true)
+	check("an SD card is not", ShownDisks.is_ufs("mmcblk0", "$SYS"), false)
+	check("a USB disk (an sd* too) is not", ShownDisks.is_ufs("sdc", "$SYS"), false)
+	check("an eMMC is not", ShownDisks.is_ufs("mmcblk1", "$SYS"), false)
+	check("a name under the UFS PHY is not", ShownDisks.is_ufs("sdd", "$SYS"), false)
+	check("a disk not in sysfs is not", ShownDisks.is_ufs("sdz", "$SYS"), false)
+	check("no disk is not", ShownDisks.is_ufs("", "$SYS"), false)
+	check("no sysfs is not", ShownDisks.is_ufs("sda", "$P120/none"), false)
+	quit(1 if failed else 0)
+GD
+  out="$(HOME="$T/home" XDG_CONFIG_HOME="$T/config" timeout 60 "$GODOT" --headless --path "$P120" --script res://ufs_icon_test.gd 2>&1)"; rc=$?
   printf '%s\n' "$out" | grep -E '^  (ok|FAIL) '
   n_ok="$(printf '%s\n' "$out" | grep -c '^  ok ')"; n_bad="$(printf '%s\n' "$out" | grep -c '^  FAIL ')"
   PASS=$((PASS + n_ok)); FAIL=$((FAIL + n_bad))
