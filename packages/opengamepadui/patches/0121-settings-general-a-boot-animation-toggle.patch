@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 23:40:00 +0000
+Subject: [PATCH] feat(ui): a Boot Animation toggle under Settings > General
+
+Settings > General gets a "Boot Animation" toggle below the theme buttons
+(general/boot_video, on by default). Off, card_ui stops the autoplaying boot
+video at startup and emits its finished signal deferred, so the menu comes
+up at once and whatever waits for the video to end goes ahead as if it had
+played through.
+---
+ core/ui/card_ui/card_ui.gd                    |  7 ++++++
+ .../card_ui/settings/general_settings_menu.gd |  7 ++++++
+ .../settings/general_settings_menu.tscn       | 22 +++++++++++++++++--
+ 3 files changed, 34 insertions(+), 2 deletions(-)
+
+diff --git a/core/ui/card_ui/card_ui.gd b/core/ui/card_ui/card_ui.gd
+index 1b2f4dc..8f6443e 100644
+--- a/core/ui/card_ui/card_ui.gd
++++ b/core/ui/card_ui/card_ui.gd
+@@ -108,6 +108,13 @@ func _ready() -> void:
+ 	get_tree().get_root().transparent_bg = true
+ 	fade_texture.visible = true
+ 	boot_video.finished.connect(_on_boot_video_player_finished)
++	# Settings > General > Boot Animation (on by default). Off: stop the autoplaying video and end it
++	# as if it had played through, so whatever waits on its finished signal goes ahead at once.
++	var play_boot_video := settings_manager.get_value("general", "boot_video", true) as bool
++	if not play_boot_video:
++		boot_video.stop()
++		boot_video.visible = false
++		boot_video.emit_signal.call_deferred("finished")
+ 
+ 	# Configure the locale
+ 	var locale := settings_manager.get_value("general", "locale", "en_US") as String
+diff --git a/core/ui/card_ui/settings/general_settings_menu.gd b/core/ui/card_ui/settings/general_settings_menu.gd
+index 54d08cb..6096dc9 100644
+--- a/core/ui/card_ui/settings/general_settings_menu.gd
++++ b/core/ui/card_ui/settings/general_settings_menu.gd
+@@ -19,6 +19,7 @@ var logger := Log.get_logger("GeneralSettings")
+ @onready var update_section := $%UpdateSection as VBoxContainer
+ @onready var auto_update_toggle := $%AutoUpdateToggle
+ @onready var animated_effects_toggle := $%AnimatedEffectsToggle
++@onready var boot_video_toggle := $%BootVideoToggle
+ @onready var check_update_button := $%CheckUpdateButton
+ @onready var update_button := $%UpdateButton
+ @onready var themes_container := $%ThemeButtonContainer
+@@ -165,6 +166,12 @@ func _ready() -> void:
+ 		SettingsManager.set_value("general", "animated_effects", toggled)
+ 	animated_effects_toggle.toggled.connect(on_animated_effects_toggled)
+ 
++	# Configure the boot animation (the video card_ui plays at startup; on by default)
++	boot_video_toggle.button_pressed = SettingsManager.get_value("general", "boot_video", true) as bool
++	var on_boot_video_toggled := func(toggled: bool):
++		SettingsManager.set_value("general", "boot_video", toggled)
++	boot_video_toggle.toggled.connect(on_boot_video_toggled)
++
+ 	# Hide the update section when the updater feature is disabled
+ 	feature_flags.feature_changed.connect(_on_feature_changed)
+ 	_update_update_section(feature_flags.is_enabled("updater"))
+diff --git a/core/ui/card_ui/settings/general_settings_menu.tscn b/core/ui/card_ui/settings/general_settings_menu.tscn
+index 9e984be..e3b8307 100644
+--- a/core/ui/card_ui/settings/general_settings_menu.tscn
++++ b/core/ui/card_ui/settings/general_settings_menu.tscn
+@@ -145,7 +145,7 @@ theme_override_constants/v_separation = 10
+ current_focus = NodePath("../ThemeRetroForgeButton")
+ wrap_focus = false
+ flow_in_reading_order = true
+-focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
++focus_neighbor_bottom = NodePath("../../BootSection/FocusGroup")
+ focus_neighbor_top = NodePath("../../VBoxContainer/FocusGroup")
+ 
+ [node name="ThemeRetroForgeButton" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" instance=ExtResource("7_qenel")]
+@@ -208,6 +208,24 @@ text = "Mountain"
+ theme = ExtResource("14_wt0wj")
+ on_signal = "button_up"
+ 
++[node name="BootSection" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
++layout_mode = 2
++theme_override_constants/separation = 10
++
++[node name="FocusGroup" parent="MarginContainer/VBoxContainer/BootSection" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
++current_focus = NodePath("../BootVideoToggle")
++wrap_focus = false
++focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
++focus_neighbor_top = NodePath("../../ThemeButtonContainer/FocusGroup")
++
++[node name="BootVideoToggle" parent="MarginContainer/VBoxContainer/BootSection" instance=ExtResource("6_ghdw1")]
++unique_name_in_owner = true
++layout_mode = 2
++text = "Boot Animation"
++separator_visible = false
++button_pressed = true
++description = "Play the boot animation video when the interface starts"
++
+ [node name="VBoxContainer3" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
+ layout_mode = 2
+ theme_override_constants/separation = 10
+@@ -215,7 +233,7 @@ theme_override_constants/separation = 10
+ [node name="FocusGroup" parent="MarginContainer/VBoxContainer/VBoxContainer3" node_paths=PackedStringArray("current_focus", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
+ current_focus = NodePath("../ClientVersionText")
+ wrap_focus = false
+-focus_neighbor_top = NodePath("../../ThemeButtonContainer/FocusGroup")
++focus_neighbor_top = NodePath("../../BootSection/FocusGroup")
+ 
+ [node name="HSeparator3" type="HSeparator" parent="MarginContainer/VBoxContainer/VBoxContainer3"]
+ layout_mode = 2
