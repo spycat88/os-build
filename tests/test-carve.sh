@@ -97,6 +97,10 @@ for board in "${BOARDS[@]}"; do
   [ "$types" = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 0FC63DAF-8483-4772-8E79-3D69D8477DE4 0FC63DAF-8483-4772-8E79-3D69D8477DE4 " ] \
     && ok "$board: ESP is basic data and the boot partitions 8300" \
     || bad "$board: ESP/boot-A/boot-B came back typed: $types"
+  esp_idx="$(rows "$img" | awk '$4=="RETROFORGE" {print $1}')"
+  sgdisk -i "$esp_idx" "$img" 2>/dev/null | grep -q '^Attribute flags: 8000000000000000' \
+    && ok "$board: the ESP carries bit 63" \
+    || bad "$board: the ESP is missing attribute bit 63"
   # The map is the output contract: eight name=index lines the spine resolves its partitions by.
   [ "$(printf '%s\n' "$out" | grep -cE '^(RETROFORGE|retroforge-[a-z]+-?[AB]?)=[0-9]+$')" = 8 ] \
     && ok "$board: emitted eight name=index lines" \

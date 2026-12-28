@@ -142,7 +142,8 @@ empty `player` home (`image/lib-homestage.sh`, shared with the internal installe
 the card on first boot. boot-a carries slot A's kernel, initramfs and DTBs and its entry
 (`retroforge-a+3.conf`); boot-b carries the same for B when B is
 populated, and an empty `/loader/entries` otherwise; the ESP carries `/loader/loader.conf`
-(`default retroforge-a.conf`). The ESP is typed Microsoft basic data, so Windows mounts and browses it;
+(`default retroforge-a.conf`). The ESP is typed Microsoft basic data with GPT bit 63, so Windows can
+browse it once it is given a drive letter;
 the boot partitions are 8300 (basic data there kept Android on the AYN Odin 3 from booting).
 
 **Slot B is empty on every card, dev and release alike**: boot-b holds only an empty

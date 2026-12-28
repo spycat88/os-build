@@ -24,8 +24,9 @@
 #
 # THE ESP IS TYPED 0700 (Microsoft basic data) AND THE BOOT PARTITIONS 8300 (Linux data), on a card
 # and on internal storage alike. OpenABL reads every FAT filesystem on the boot drive whatever its
-# type, so the type is not what finds the boot entries. Basic data is what Windows mounts and lets
-# the user browse when a card is plugged in; an EFI System partition it hides. "ESP" is this
+# type, so the type is not what finds the boot entries. Basic data is a type Windows will mount and
+# let the user browse when a card is plugged in (given a drive letter, see bit 63 below); an EFI
+# System partition it hides. "ESP" is this
 # table's name for p1, not its type.
 #
 # The boot partitions used to be 0700 as well, and on the AYN Odin 3 three basic data partitions on
@@ -43,8 +44,9 @@
 # GUID anywhere on the disk — and ABL boots it. ABL finds the loader by CONTENT, which is what
 # [[abl-internal-efi-path-works]] already said.
 #
-# The ESP carries no GPT attribute bits: on a basic data partition Windows reads bit 63 as "do not
-# assign a drive letter", which would hide it again. Its one mount definition is the /esp entry
+# The ESP carries bit 63 ("no-auto"), as home does. On a basic data partition Windows reads that bit
+# as "do not assign a drive letter", so a card's ESP gets no drive letter by default; it can still
+# be given one by hand (Disk Management, diskpart). Its one mount definition is the /esp entry
 # rootfs/lib-assemble-storage.sh puts in /etc/fstab; gpt-auto never mounts a 0700 partition.
 #
 # Root slots are 2G. They carry the OS (gamescope session, shell, emulators, firmware, modules).
@@ -73,7 +75,7 @@
 # usable card is 16G (leaving ~10G of /home); 64G+ is the sane target for ROMs.
 #
 # 'attrs' is a comma-separated list of GPT attribute bits to set, or '-' for none. Only bit 63
-# ("no-auto") is used today, on home only.
+# ("no-auto") is used today, on the ESP and home.
 # home carries the discoverable "Linux /home" type GUID
 # (8302) because systemd-repart matches it by that GUID to grow it on first boot — matching by
 # type is what guarantees repart can never touch a root partition. But that same GUID also makes
@@ -121,7 +123,7 @@
 # tests/test-partition-table.sh asserts all of this against the table alone, at both sector sizes.
 #
 # name      size  typecode  fs        label            attrs
-esp         128M  0700      vfat      RETROFORGE         -
+esp         128M  0700      vfat      RETROFORGE         63
 boot-a      128M  8300      vfat      retroforge-boot-A  -
 boot-b      128M  8300      vfat      retroforge-boot-B  -
 rootfs-a    2G    8300      btrfs     retroforge-root-A  -
