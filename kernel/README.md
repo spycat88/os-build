@@ -21,7 +21,7 @@ any stale `out/Image` or `out/Image.gz` — nothing reads them.
 | `kernel.config` | The **mostly additive** fragment: everything retroforge turns on, plus a few symbols pinned off (e.g. page sizes, `EFI_ZBOOT`) |
 | `trim-platforms.config` | **Subtractive**: non-Qualcomm platform gates turned off |
 | `trim-qcom-socs.config` | **Subtractive**: drivers for Qualcomm SoCs no board here has |
-| `trim-unused.config` | **Subtractive**: subsystems and other vendors' IP no handheld has (KVM, ACPI, SATA/SAS, raw flash, TV tuners) |
+| `trim-unused.config` | **Subtractive**: subsystems and other vendors' IP no handheld has (KVM, ACPI, SATA/SAS, raw flash, TV tuners), and the modules no handheld loads (other boards' panels/bridges/codecs/PMICs, modem, NFC, IR, CAN, NVMe, cameras, NFS/9p, container networking, tracing) |
 | `patches/` | Out-of-tree patches applied before build (lexical order) |
 | `dts/qcom/` | Device trees injected into the kernel source before build; boards are **discovered** from the top-level `.dts` files |
 | `embed.list` | `/lib/firmware`-relative paths baked into the Image (`CONFIG_EXTRA_FIRMWARE`), the union of every SoC's early-boot blobs |
