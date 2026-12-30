@@ -87,8 +87,8 @@ done
 
 # The ESP fallback searches by CONTENT, not by label. The labels in partition-table.txt are GPT
 # partition names, and `search --label` matches the FILESYSTEM label — two different things that
-# cannot even hold the same value here, since a FAT label is capped at 11 characters and
-# RETROFORGE-ESP is fourteen. Searching for a file the ESP is the only partition to carry needs no
+# need not agree: the ESP's GPT name and FAT label are both RETROFORGE today, but nothing
+# keeps them in step. Searching for a file the ESP is the only partition to carry needs no
 # agreement between this generator and the card assembler at all, which is the point: the last
 # version of this config searched for a FAT label that image/make-sdcard.sh had stopped writing,
 # and nothing failed — the grubenv simply went missing. The grubenv is that file now: the ESP GRUB
@@ -164,6 +164,8 @@ soc_grub_rotation() {  # <dtb basename> -> GRUB rotation for a non-default board
     qcs8550-ayaneo-pocketsmini) echo 180 ;;
     sm6115-*)                echo 90 ;;
     sm4450-*)                echo 90 ;;
+    sm7675-*)                echo 90 ;;   # Anbernic RG DDS
+    sdm845-*)                echo 90 ;;   # AYN Odin M0/M2
     *)                       echo "" ;;
   esac
 }
@@ -374,7 +376,7 @@ fi
 # not matter the way rotation's does; they are here to keep the whole console block in one place.
 set rotation=270
 # SoCs whose panels sit the other way round for GRUB (SM6115 — the MANGMI Air X — and SM4450 — the
-# RP Classic and RG 55G1 — want 90, as in ROCKNIX). Only a board that has been chosen once can be
+# RP Classic and RG 55G1 — want 90, as in ROCKNIX; so do SM7675, the RG DDS, and SDM845, the Odin M0/M2). Only a board that has been chosen once can be
 # honoured here: on a fresh card nothing says which board this is, so the first menu paints
 # upside-down on them; every boot after the choice is right.
 $ROT_OVERRIDES

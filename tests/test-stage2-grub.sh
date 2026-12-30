@@ -393,7 +393,7 @@ for slot in A B; do
   ln_term=$(grep -n '^terminal_output gfxterm$' "$cfg" | cut -d: -f1)
   while IFS=$'\t' read -r id name dtb ba; do
     [ -n "$id" ] && [[ $id != \#* ]] && [ -n "$dtb" ] || continue
-    # Mirror of boot/gen-grub-cfg.sh soc_grub_rotation: SM6115/SM4450 -> 90, the landscape Air Y Pro -> 0,
+    # Mirror of boot/gen-grub-cfg.sh soc_grub_rotation: SM6115/SM4450/SM7675/SDM845 -> 90, the landscape Air Y Pro -> 0,
     # the upside-down landscape Pocket S Mini -> 180.
     case "$dtb" in
       sm6115-mangmi-air-y)     want=0 ;;
@@ -401,6 +401,8 @@ for slot in A B; do
       qcs8550-ayaneo-pocketsmini) want=180 ;;
       sm6115-*)                want=90 ;;
       sm4450-*)                want=90 ;;
+      sm7675-*)                want=90 ;;
+      sdm845-*)                want=90 ;;
       *)                       want="" ;;
     esac
     ln_any=$(grep -n "^if \[ \"\${saved_entry}\" = \"$id\" \]; then set rotation=" "$cfg" | cut -d: -f1)
