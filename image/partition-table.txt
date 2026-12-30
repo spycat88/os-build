@@ -87,8 +87,8 @@
 # with different logical sector sizes:
 #
 #                       512-byte sectors        4096-byte sectors
-#   esp  256M           516190 clusters  FAT32   65376 clusters  too few for FAT32
-#   efi  128M           258078 clusters  FAT32   32672 clusters  too few for FAT32
+#   esp  256M (was)     516190 clusters  FAT32   65376 clusters  too few for FAT32
+#   esp, efi 128M       258078 clusters  FAT32   32672 clusters  too few for FAT32
 #   efi   64M (was)     129022 clusters  FAT32   16320 clusters  too few for FAT32
 #
 # Every SD card is 512e and every internal UFS in this fleet is 4Kn, so a forced -F 32 produced a
@@ -107,6 +107,9 @@
 # Both are the same defect. The fix is the filesystem TYPE, not the partition size: growing the ESP
 # to 512M also worked, and was reverted, because it wasted space to buy what FAT16 gives for free.
 #
+# The ESP is 128M too: it holds the ESP GRUB, the grubenv, parts.env and OpenABL's \dtbs\qcom
+# (a few MiB), and 128M is the smallest size this table already proves at both sector sizes.
+#
 # efi-a/efi-b ARE 128M rather than 64M, and that IS about size: at 64M/4Kn even FAT16 lands 7
 # clusters above the FAT12 boundary, which is a margin decided by mkfs.fat's reserved-sector
 # arithmetic rather than by us. 128M gives 8188 -- twice the floor. The content is ~2.3M either way.
@@ -114,7 +117,7 @@
 # tests/test-partition-table.sh asserts all of this against the table alone, at both sector sizes.
 #
 # name      size  typecode  fs        label            attrs
-esp         256M  EF00      vfat      RETROFORGE-ESP     63
+esp         128M  EF00      vfat      RETROFORGE         63
 efi-a       128M  8300      vfat      retroforge-efi-A   -
 efi-b       128M  8300      vfat      retroforge-efi-B   -
 rootfs-a    2G    8300      btrfs     retroforge-root-A  -

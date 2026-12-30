@@ -31,7 +31,7 @@ set -euo pipefail
 
 # 32 GiB for retroforge plus 1 GiB kept for Android. This is the POLICY minimum -- below 32 an install
 # is not worth having. It is not `genpart.sh --min` (partition-table.txt's fixed rows plus 1 MiB:
-# 5121 MiB on 2026-12-30), which is the MECHANICAL one, the point below which the eight partitions
+# 4993 MiB on 2026-12-30), which is the MECHANICAL one, the point below which the eight partitions
 # do not physically fit. Both exist; do not conflate them.
 RETROFORGE_MIN_GIB="${RETROFORGE_MIN_GIB:-32}"
 ANDROID_FLOOR_GIB="${ANDROID_FLOOR_GIB:-1}"
@@ -203,7 +203,7 @@ examine() {
   local idx start end code name
   while read -r idx start end code name; do
     [ "$code" = "EF00" ] || continue
-    [ "$name" = "RETROFORGE-ESP" ] && continue
+    [ "$name" = "RETROFORGE" ] && continue
     if esp_is_bootable "$disk" "$start" "$ss"; then
       say "  $disk: partition $idx ($name) is a bootable ESP that is not ours -- remove the other OS first"
       return 1
