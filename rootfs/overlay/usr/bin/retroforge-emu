@@ -4,7 +4,7 @@
 #     retroforge-emu list                     -> JSON on stdout: every catalog emulator, tested vs installed
 #     retroforge-emu leftovers                -> JSON on stdout: what retired and uninstalled emulators left in the home
 #     retroforge-emu check [<emulator>] [--refresh]  -> JSON on stdout: upstream's newest build, per emulator
-#     retroforge-emu updates [--announce]     -> JSON on stdout: installed apps with a newer build (APP FEED)
+#     retroforge-emu updates                  -> JSON on stdout: installed apps with a newer build (APP FEED)
 #     retroforge-emu feed [--previous <file>] -> JSON on stdout: the app feed itself (CI only, APP FEED)
 #     retroforge-emu install <emulator> [--tested]   -> `N%` lines on stdout, forward-only, ending at 100%
 #     retroforge-emu rollback <emulator>      -> back to the AppImage kept from before the last switch
@@ -154,16 +154,15 @@
 # answer when tonight's GitHub call for it failed and the key still matches, so one upstream's bad
 # night does not drop it from every device.
 # `updates` fetches the feed (one https request, at most FEED_MAX bytes), keeps it in FEED_CACHE, and
-# prints {"updates": {"<id>": {"name", "installed", "latest", "new"}}, "feed": "fresh"|"cached"|null}:
+# prints {"updates": {"<id>": {"name", "installed", "latest"}}, "feed": "fresh"|"cached"|null}:
 # each INSTALLED app whose newest build differs from the installed one. From the feed for an app that
 # follows upstream (not one that updates itself, as PortMaster does), from the catalog for a
 # pinned-only one (the offline `update` of `list`: an OTA moved its pin). An unreachable feed falls
 # back to the kept copy; with neither, only pinned updates are listed (exit 0 all the same: no
 # feed is no update). A feed answer is IGNORED for a build installed after the feed was generated:
 # that build came from GitHub later than the feed asked, so a different tag there is older, not newer.
-# `--announce` marks what it prints as announced (ANNOUNCED, merged, on /home so it survives a
-# reboot and an OTA), and "new" is whether that (app, version) had not been announced before: the
-# shell's background check posts one notification for the new ones. Never installs anything.
+# Which of them to announce is the shell's to decide (app_updates.gd remembers what it posted, in memory,
+# as the OS update toast does: once per version per shell start). Never installs anything.
 # `list` gives each app the kept feed's answer as "newest" (offline, under the same two rules), so the
 # Apps page shows Update for what the notification announced.
 # The feed is a hint, never a trust boundary: `install` still resolves the build from GitHub itself
@@ -220,7 +219,6 @@ CHECK_TTL = 3600  # s a resolved newest build is trusted for, per emulator
 DEFAULT_URL = "https://ota.retroforge.org"
 OTA_CONFIG = os.environ.get("RETROFORGE_OTA_CONFIG", "/etc/retroforge/ota.conf")
 FEED_CACHE = os.path.join(HOME, ".cache/retroforge/app-feed.json")
-ANNOUNCED = os.path.join(HOME, ".local/share/retroforge/app-updates-announced.json")
 FEED_MAX = 1 << 20  # bytes: the feed is a few KB
 POLL = 0.25  # s between progress samples
 MARKER = ".retroforge-emu"  # in an unpacked folder: names the emulator that unpacked it
@@ -1090,7 +1088,7 @@ def feed_latest(feed, emu, e, inst):
     return tag
 
 
-def cmd_updates(announce):
+def cmd_updates():
     emus = load_catalog()
     feed, state = fetch_feed(), "fresh"
     if feed is not None:
@@ -1098,7 +1096,6 @@ def cmd_updates(announce):
     else:
         feed = read_json(FEED_CACHE)
         state = "cached" if valid_feed(feed) else None
-    told = read_json(ANNOUNCED) if announce else {}
     out = {}
     for emu in sorted(n for n in emus if EMU_ID.fullmatch(n)):
         e = emus[emu]
@@ -1112,11 +1109,7 @@ def cmd_updates(announce):
             continue
         if latest is None or latest == inst:
             continue
-        out[emu] = {"name": e.get("name", emu), "installed": inst, "latest": latest,
-                    "new": told.get(emu) != latest}
-    if announce and out:
-        told.update({emu: u["latest"] for emu, u in out.items()})
-        write_json(ANNOUNCED, told)
+        out[emu] = {"name": e.get("name", emu), "installed": inst, "latest": latest}
     print(json.dumps({"updates": out, "feed": state}, sort_keys=True))
     return EXIT_OK
 
@@ -1338,7 +1331,7 @@ def remove_unpacked(emu):
 
 
 def main(argv):
-    usage = ("usage: retroforge-emu list | leftovers | check [<emulator>] [--refresh] | updates [--announce]"
+    usage = ("usage: retroforge-emu list | leftovers | check [<emulator>] [--refresh] | updates"
              " | feed [--previous <file>] | install <emulator> [--tested]"
              " | rollback <emulator> | remove <emulator> [--clean | --everything] [--dry-run]")
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
@@ -1350,8 +1343,8 @@ def main(argv):
         return cmd_leftovers()
     if cmd == "check" and flags <= {"--refresh"} and len(names) <= 1:
         return cmd_check(names[0] if names else None, "--refresh" in flags)
-    if cmd == "updates" and flags <= {"--announce"} and not names:
-        return cmd_updates("--announce" in flags)
+    if cmd == "updates" and not args:
+        return cmd_updates()
     if cmd == "feed" and (not args or (len(args) == 2 and args[0] == "--previous")):
         return cmd_feed(args[1] if args else None)
     if cmd == "install" and flags <= {"--tested"} and len(names) == 1:

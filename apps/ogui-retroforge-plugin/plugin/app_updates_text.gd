@@ -1,21 +1,28 @@
 extends RefCounted
-## The notification app_updates.gd posts, from `retroforge-emu updates --announce`'s answer
-## ({"updates": {id: {"name", "installed", "latest", "new"}}, "feed"}). No OGUI types, so
-## tests/test-plugin.sh runs it in a stock headless Godot.
+## The notification app_updates.gd posts, from `retroforge-emu updates`' answer
+## ({"updates": {id: {"name", "installed", "latest"}}, "feed"}) and what it already announced
+## (id -> version, kept in memory). No OGUI types, so tests/test-plugin.sh runs it in a stock
+## headless Godot.
 
 const Credits := preload("credits.gd")
 
 
-## "" when no update is new (announced before, or none at all): nothing is posted.
-static func text_for(answer: Dictionary) -> String:
+## The updates in `answer` whose version is not the one `announced` holds for that app, by id.
+static func fresh(answer: Dictionary, announced: Dictionary) -> Dictionary:
 	var updates = answer.get("updates")
+	var out := {}
 	if not updates is Dictionary:
-		return ""
-	var fresh := []
+		return out
 	for id in updates.keys():
 		var u = updates[id]
-		if u is Dictionary and u.get("new", false) == true:
-			fresh.append(u)
+		if u is Dictionary and u.get("latest") is String and announced.get(id) != u["latest"]:
+			out[id] = u
+	return out
+
+
+## The text for the updates fresh() picked; "" for none: nothing is posted.
+static func text_for(updates: Dictionary) -> String:
+	var fresh := updates.values()
 	if fresh.is_empty():
 		return ""
 	if fresh.size() == 1:

@@ -402,13 +402,13 @@ the 60 unauthenticated GitHub requests an hour a network gets.
   (PortMaster). A pinned-only app (Eden) has its update in the catalog itself: an OTA that moves
   its pin makes `updates` list it with no feed at all.
 
-**On the device.** The shell plugin's `app_updates.gd` runs `retroforge-emu updates --announce` 4
-minutes after the shell starts (a minute after the OS check), then every 6 hours, never while a
-game runs. That is one request to the update server. It posts **one** notification for the versions
-not announced before ("Dolphin 2512 is available: Apps", or "Updates for 3 apps are available:
-Apps") and never installs. Announced versions are kept in
-`~/.local/share/retroforge/app-updates-announced.json`, so a reboot does not repeat them and a newer
-version is announced again. The fetched feed is kept in `~/.cache/retroforge/app-feed.json`:
+**On the device.** The shell plugin's `app_updates.gd` runs `retroforge-emu updates` 4 minutes
+after the shell starts (a minute after the OS check), then every 6 hours, never while a game runs.
+That is one request to the update server. It posts **one** notification for the versions it has not
+announced since the shell started ("Dolphin 2512 is available: Apps", or "Updates for 3 apps are
+available: Apps") and never installs. What it announced is kept in memory only, exactly as the OS
+update toast: an update still waiting is announced again once after each reboot, and a newer
+version at the next check. The fetched feed is kept in `~/.cache/retroforge/app-feed.json`:
 `updates` falls back to it when the server is unreachable, and `list` gives each app its answer as
 `newest`, so the Apps page shows **Update** for what the notification named before anyone presses
 Check.

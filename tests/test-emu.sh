@@ -1149,13 +1149,9 @@ publish v3; : > "$W/curl.log"; run updates
 grep -q -- '--proto =https' "$W/curl.log" && ok "the feed is fetched https only" || bad "not https only"
 run list
 [ "$(field newest)" = '"v3"' ] && ok "list: newest v3 from the kept feed, offline" || bad "newest=$(field newest)"
-run updates --announce
-[ "$(ufield new)" = true ] && ok "--announce: new the first time" || bad "out=$OUT"
-run updates --announce
-[ "$(ufield new)" = false ] && [ "$(ufield latest)" = '"v3"' ] && ok "--announce: not new the second time, still listed" || bad "out=$OUT"
-[ -f "$W/home/.local/share/retroforge/app-updates-announced.json" ] && ok "announced versions are kept under ~/.local/share (survive a reboot)" || bad "no announced file"
-publish v4; run updates --announce
-[ "$(ufield new)" = true ] && [ "$(ufield latest)" = '"v4"' ] && ok "a newer version is new again" || bad "out=$OUT"
+[ ! -e "$W/home/.local/share/retroforge" ] && ok "updates keeps no announced state: the shell decides what to post" || bad "state written"
+publish v4; run updates
+[ "$(ufield latest)" = '"v4"' ] && ok "a newer version in the feed is listed" || bad "out=$OUT"
 rm -f "$FEEDF"; run updates
 [ "$RC" = 0 ] && [ "$(ufield latest)" = '"v4"' ] && [ "$(ufield feed)" = '"cached"' ] && ok "feed unreachable: the kept copy answers" || bad "rc=$RC out=$OUT"
 rm -f "$W/home/.cache/retroforge/app-feed.json"; run updates
@@ -1182,7 +1178,7 @@ reset; latest_catalog; publish v3; run updates
 [ "$OUT" = '{"feed": "fresh", "updates": {}}' ] && ok "nothing installed: nothing listed" || bad "out=$OUT"
 reset; catalog v1; api v1; run install dummy; catalog v2; run updates
 [ "$(ufield installed)" = '"v1"' ] && [ "$(ufield latest)" = '"v2"' ] && ok "a pinned-only app whose pin an OTA moved: listed with no feed" || bad "out=$OUT"
-run updates --nope; [ "$RC" = 2 ] && ok "updates: an unknown flag is exit 2" || bad "rc=$RC"
+run updates --announce; [ "$RC" = 2 ] && ok "updates: any flag is exit 2" || bad "rc=$RC"
 run feed --previous; [ "$RC" = 2 ] && ok "feed --previous without a file is exit 2" || bad "rc=$RC"
 
 

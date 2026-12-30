@@ -2292,20 +2292,23 @@ func test_credits() -> void:
 ## App update notifications (app_updates.gd): one toast for the versions not announced before, and the
 ## Apps page's Update from the nightly feed before any Check.
 func test_app_updates() -> void:
-	var one := {"name": "Dolphin", "installed": "2509", "latest": "2512", "new": true}
-	check("app updates: one new: names it and its version",
-		AppUpdatesText.text_for({"updates": {"dolphin": one}, "feed": "fresh"}), "Dolphin 2512 is available: Apps")
-	check("app updates: announced before: nothing posted",
-		AppUpdatesText.text_for({"updates": {"dolphin": one.merged({"new": false}, true)}}), "")
+	var one := {"name": "Dolphin", "installed": "2509", "latest": "2512"}
+	var answer := {"updates": {"dolphin": one}, "feed": "fresh"}
+	check("app updates: one, never announced: names it and its version",
+		AppUpdatesText.text_for(AppUpdatesText.fresh(answer, {})), "Dolphin 2512 is available: Apps")
+	check("app updates: that version already announced by this shell: nothing posted",
+		AppUpdatesText.text_for(AppUpdatesText.fresh(answer, {"dolphin": "2512"})), "")
+	check("app updates: an older version announced: the newer one is posted",
+		AppUpdatesText.fresh(answer, {"dolphin": "2511"}).keys(), ["dolphin"])
 	check("app updates: none, or a broken answer: nothing posted",
-		[AppUpdatesText.text_for({"updates": {}}), AppUpdatesText.text_for({})], ["", ""])
-	var two := {"dolphin": one, "azahar": {"name": "Azahar", "latest": "2124", "new": true},
-		"ppsspp": {"name": "PPSSPP", "latest": "v1.19", "new": false}}
-	check("app updates: two new (one old): both named, in order",
-		AppUpdatesText.text_for({"updates": two}), "Updates for Azahar and Dolphin are available: Apps")
-	two["ppsspp"]["new"] = true
+		[AppUpdatesText.text_for(AppUpdatesText.fresh({"updates": {}}, {})), AppUpdatesText.text_for(AppUpdatesText.fresh({}, {}))], ["", ""])
+	var two := {"dolphin": one, "azahar": {"name": "Azahar", "latest": "2124"},
+		"ppsspp": {"name": "PPSSPP", "latest": "v1.19"}}
+	check("app updates: two fresh (one announced): both named, in order",
+		AppUpdatesText.text_for(AppUpdatesText.fresh({"updates": two}, {"ppsspp": "v1.19"})),
+		"Updates for Azahar and Dolphin are available: Apps")
 	check("app updates: three or more: counted",
-		AppUpdatesText.text_for({"updates": two}), "Updates for 3 apps are available: Apps")
+		AppUpdatesText.text_for(AppUpdatesText.fresh({"updates": two}, {})), "Updates for 3 apps are available: Apps")
 	var inst := {"tested": "v1", "follows_latest": true, "installed": "v1", "previous": null, "size": 50 * 1048576}
 	check("app updates: the page's feed answer before a Check",
 		[EmuState.feed_check(inst.merged({"newest": "v3"}, true)), EmuState.feed_check(inst.merged({"newest": null}, true)),

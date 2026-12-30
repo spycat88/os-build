@@ -1,12 +1,14 @@
 extends RefCounted
 ## Update notifications for installed apps (docs/ota.md "App update feed"), the same way the OS
 ## update check posts one (retroforge_os.gd): 4 min after the shell starts, then every 6 h, never
-## while a game runs, it runs `retroforge-emu updates --announce` and posts ONE notification for the
-## apps with a version not announced before. It never installs anything: the player updates from Apps.
+## while a game runs, it runs `retroforge-emu updates` and posts ONE notification for the apps with a
+## version not announced since the shell started. It never installs anything: the player updates from
+## Apps.
 ##
 ## The check costs one request to the OTA server (the nightly apps.json), never GitHub's 60 an hour.
-## Which versions were announced is kept by retroforge-emu in ~/.local/share/retroforge, so a reboot
-## does not announce the same version again; a newer one is announced once more.
+## What was announced is kept in memory only, as retroforge_os.gd keeps its OS update toast: an update
+## still waiting is announced once more after each reboot (or shell restart), and a newer version
+## of an app is announced at the next check.
 
 const AppUpdatesText := preload("app_updates_text.gd")
 const EMU_TOOL := "/usr/bin/retroforge-emu"
@@ -23,6 +25,7 @@ var first_check_delay := FIRST_CHECK_DELAY
 var in_game := _game_running
 var _timer: Timer
 var _checking := false
+var _announced := {}  # app id -> the version this shell last announced
 
 
 func setup(tree: SceneTree) -> RefCounted:
@@ -49,15 +52,18 @@ func _on_timer() -> void:
 		return
 	_timer.start(CHECK_INTERVAL)
 	_checking = true
-	var text := AppUpdatesText.text_for(await _updates())
+	var fresh := AppUpdatesText.fresh(await _updates(), _announced)
 	_checking = false
+	for id in fresh.keys():
+		_announced[id] = fresh[id]["latest"]
+	var text := AppUpdatesText.text_for(fresh)
 	if text != "":
 		notification_manager.show(Notification.new(text))
 
 
-## `retroforge-emu updates --announce`, parsed; {} when it fails.
+## `retroforge-emu updates`, parsed; {} when it fails.
 func _updates() -> Dictionary:
-	var cmd := Command.create(emu_tool, ["updates", "--announce"])
+	var cmd := Command.create(emu_tool, ["updates"])
 	cmd.timeout = CHECK_TIMEOUT
 	if cmd.execute() != OK or (await cmd.finished) != 0:
 		logger.warn("retroforge-emu updates failed: %s" % cmd.stderr)
