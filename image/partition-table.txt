@@ -4,15 +4,12 @@
 # a shared ESP, A/B boot partitions, A/B read-only Btrfs roots, A/B /var, and a shared
 # /home. RAUC writes the inactive rootfs/var slot, then the bootloader switches on success.
 #
-# boot-a/boot-b are each a slot's BOOT partition: its Boot Loader Specification entry
-# (\loader\entries\retroforge-<slot>+N.conf), the kernel and initramfs it names,
-# and the DTBs OpenABL picks its Device model's from, copied out of the slot's root. OpenABL ranks
-# the entries of every FAT filesystem on the boot drive as one list, so a slot with no tries left
-# falls behind the other slot's entry whichever partition is scanned first. The shared ESP keeps
-# only what is per-disk rather than per-slot: loader.conf (the primary slot). A slot's tree is ~30M; these are 128M for a
-# filesystem reason, not a capacity one -- see the FAT block near the rows.
+# efi-a/efi-b are each a slot's STAGE 2 home: the ESP GRUB on the shared ESP picks a slot and hands
+# over to \EFI\steamos\grub.cfg on that slot's efi partition, which boots the kernel in the slot
+# root's /boot. Each carries the stage-2 config + parts.env. The stage-2 tree is ~2.3M; these are
+# 128M for a filesystem reason, not a capacity one -- see the FAT block near the rows.
 #
-# All 8 partitions mirror the SteamOS layout exactly (esp, boot-A/B, rootfs-A/B, var-A/B, home).
+# All 8 partitions mirror the SteamOS layout exactly (esp, efi-A/B, rootfs-A/B, var-A/B, home).
 #
 #   p8 home  — the player user's home. Two build-time choices, neither a layout divergence:
 #              it is created with an empty player home (image/lib-homestage.sh), and Settings >
@@ -22,13 +19,13 @@
 #              recovered by booting a separate SD-card image. And home must stay LAST on disk: retroforge-grow-home
 #              expands it to fill the card on first boot, so nothing may follow it.
 #
-# THE ESP IS TYPED EF00 (EFI System) AND THE BOOT PARTITIONS 8300 (Linux data), on a card and on
-# internal storage alike. OpenABL reads every FAT filesystem on the boot drive whatever its type, so
-# the type is not what finds the boot entries. It used to be 0700 (Microsoft basic data) for all three,
-# so Windows would mount a card; on internal storage that kept the AYN Odin 3's Android from booting:
-# with basic data partitions on sda after userdata it never reached its boot animation (AYN logo,
-# black screen, reboot). MEASURED 2026-12-27: retyping only those three to EF00/8300, Armada's layout
-# on the same board, made it boot with nothing else changed. A card now shows no drive in Windows.
+# THE ESP IS TYPED EF00 (EFI System) AND efi-a/efi-b 8300 (Linux data), on a card and on internal
+# storage alike. The stage-2 config is reached by the ESP GRUB, not by a UEFI firmware scan, so the
+# slots' partitions need no EFI type. They used to be 0700 (Microsoft basic data), as SteamOS types
+# them; on internal storage that kept the AYN Odin 3's Android from booting: with basic data
+# partitions on sda after userdata it never reached its boot animation (AYN logo, black screen,
+# reboot). MEASURED 2026-12-27: retyping our three FAT partitions to EF00/8300, Armada's layout on the
+# same board, made it boot with nothing else changed. A card now shows no drive in Windows.
 #
 # CORRECTION 2026-08-24: this block used to say "the ROCKNIX ABL finds the ESP by type GUID".
 # That is WRONG, and it is load-bearing enough to correct rather than leave — it is the only
@@ -37,12 +34,14 @@
 # partition type `0xc` (W95 FAT32 LBA) with the 0x80 bootable flag, carrying
 # /EFI/BOOT/bootaa64.efi — an MBR table, a plain FAT partition, no EFI System Partition type
 # GUID anywhere on the disk — and ABL boots it. ABL finds the loader by CONTENT, which is what
-# [[abl-internal-efi-path-works]] already said.
+# [[abl-internal-efi-path-works]] already said. p1 stays ef00 here because this image has no
+# user-facing files on its ESP and there is nothing to gain by changing it.
 #
-# The ESP carries bit 63 ("no-auto"). Typed EF00, it is a partition systemd's gpt-auto generator
-# would mount on its own, beside its one and only mount definition: the /esp entry
-# rootfs/lib-assemble-storage.sh puts in /etc/fstab. 8300 is never auto-mounted, so the boot
-# partitions need no bit.
+# The ESP carries GPT bit 63 ("no-auto"): its EF00 GUID would make systemd's gpt-auto generator
+# auto-mount it at /efi, and /efi is the name the initramfs reserves for the SLOT's efi-a/b partition
+# (mounted from steamos.efi=PARTUUID=, phase 5). The ESP's one and only mount definition is the /esp
+# entry rootfs/lib-assemble-storage.sh puts in /etc/fstab. 8300 is never auto-mounted, so efi-a/b
+# need no bit.
 #
 # Root slots are 2G. They carry the OS (gamescope session, shell, emulators, firmware, modules).
 # The root is sealed read-only and baked with zstd (assemble-rootfs.sh), so content compresses well.
@@ -88,9 +87,9 @@
 # with different logical sector sizes:
 #
 #                       512-byte sectors        4096-byte sectors
-#   esp  256M (was)     516190 clusters  FAT32   65376 clusters  too few for FAT32
-#   esp, boot 128M      258078 clusters  FAT32   32672 clusters  too few for FAT32
-#   boot  64M (was)     129022 clusters  FAT32   16320 clusters  too few for FAT32
+#   esp  256M           516190 clusters  FAT32   65376 clusters  too few for FAT32
+#   efi  128M           258078 clusters  FAT32   32672 clusters  too few for FAT32
+#   efi   64M (was)     129022 clusters  FAT32   16320 clusters  too few for FAT32
 #
 # Every SD card is 512e and every internal UFS in this fleet is 4Kn, so a forced -F 32 produced a
 # valid filesystem on every card ever flashed and an invalid one on every internal install. Nothing
@@ -102,25 +101,22 @@
 #   esp at 256M   ABL's own FatPkg refuses the volume (EFI_VOLUME_CORRUPTED, EnhancedFatDxe/Init.c
 #                 checks MaxCluster < 65525), never produces a SimpleFileSystem handle for it, and
 #                 LoadEFI reports "Failed to load EFI: Not Found" without reading a byte of it.
-#   boot at 64M   the ESP is fine, ABL loads stage 1, and steamcl (stage 1 then) could not mount
-#                 boot-A/B for the same reason -- so it found no boot candidate and printed "Boot
+#   efi at 64M    the ESP is fine, ABL loads stage 1, and steamcl (stage 1 then) could not mount
+#                 efi-A/B for the same reason -- so it found no boot candidate and printed "Boot
 #                 failed, waiting 5s".
 # Both are the same defect. The fix is the filesystem TYPE, not the partition size: growing the ESP
 # to 512M also worked, and was reverted, because it wasted space to buy what FAT16 gives for free.
 #
-# The ESP is 128M too: it holds only loader.conf now (each slot's DTBs are on its boot partition),
-# and 128M is the smallest size this table already proves at both sector sizes.
-#
-# boot-a/boot-b ARE 128M rather than 64M, and that IS about size: at 64M/4Kn even FAT16 lands 7
+# efi-a/efi-b ARE 128M rather than 64M, and that IS about size: at 64M/4Kn even FAT16 lands 7
 # clusters above the FAT12 boundary, which is a margin decided by mkfs.fat's reserved-sector
-# arithmetic rather than by us. 128M gives 8188 -- twice the floor. The content is ~30M either way.
+# arithmetic rather than by us. 128M gives 8188 -- twice the floor. The content is ~2.3M either way.
 #
 # tests/test-partition-table.sh asserts all of this against the table alone, at both sector sizes.
 #
 # name      size  typecode  fs        label            attrs
-esp         128M  EF00      vfat      RETROFORGE         63
-boot-a      128M  8300      vfat      retroforge-boot-A  -
-boot-b      128M  8300      vfat      retroforge-boot-B  -
+esp         256M  EF00      vfat      RETROFORGE-ESP     63
+efi-a       128M  8300      vfat      retroforge-efi-A   -
+efi-b       128M  8300      vfat      retroforge-efi-B   -
 rootfs-a    2G    8300      btrfs     retroforge-root-A  -
 rootfs-b    2G    8300      btrfs     retroforge-root-B  -
 var-a       256M  8300      ext4      retroforge-var-A   -

@@ -40,10 +40,6 @@ Wants=upower.service udisks2.service
 # them (/usr/lib/retroforge/board-caches). Wants=, not Requires=: its failure never stops the session.
 After=retroforge-board-caches.service
 Wants=retroforge-board-caches.service
-# A card that came up on another board's kernel arguments reboots on this board's first
-# (retroforge-bootctl fit-board). Wants=, not Requires=: its failure never stops the session.
-After=retroforge-fit-board.service
-Wants=retroforge-fit-board.service
 PartOf=graphical.target
 StartLimitIntervalSec=0
 

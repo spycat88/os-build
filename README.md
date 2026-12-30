@@ -172,9 +172,10 @@ read-only, bootstrapped from a locked package closure into a sealed, zstd-compre
 The build is **unified**: one image for every supported SoC, one mainline-based kernel carrying the
 union of drivers and DTBs. There is no `SOC` argument.
 
-OpenABL boots one Boot Loader Specification entry per slot, off that slot's own boot partition: it
-counts three tries before it falls back to the other slot, and loads the DTB of its Device model
-setting ([`boot/README.md`](boot/README.md)). Updates are signed RAUC bundles installed to the inactive slot
+The boot chain is OpenABL, then a GRUB on the ESP that picks the slot from RAUC's state (three tries
+before it falls back to the other slot), then that slot's stage-2 GRUB config, which picks the board
+from OpenABL's Device model (or a menu, asked once) and boots the kernel in the slot's root
+([`boot/README.md`](boot/README.md)). Updates are signed RAUC bundles installed to the inactive slot
 and published to `https://ota.retroforge.org` ([`docs/ota.md`](docs/ota.md)).
 
 The card carries eight partitions, mirroring SteamOS's layout
@@ -182,8 +183,8 @@ The card carries eight partitions, mirroring SteamOS's layout
 
 | # | Partition | Size | Holds |
 |---|---|---|---|
-| 1 | `esp` | 128M | `loader.conf`: the primary slot |
-| 2-3 | `boot-a`, `boot-b` | 128M each | Each slot's boot entries, kernel, initramfs and DTBs |
+| 1 | `esp` | 256M | The ESP GRUB and RAUC's boot state |
+| 2-3 | `efi-a`, `efi-b` | 128M each | Each slot's stage-2 GRUB config |
 | 4-5 | `rootfs-a`, `rootfs-b` | 2G each | The read-only Btrfs root |
 | 6-7 | `var-a`, `var-b` | 256M each | Per-slot `/var`, and `/etc`'s overlay |
 | 8 | `home` | the rest | The player's home: ROMs, BIOS, saves, emulators, Steam |
@@ -198,7 +199,7 @@ scripts by hand.**
 ```sh
 make help                       # every target and knob
 make sdcard                     # full image -> out/images/sdcard.img.gz
-make kernel                     # vmlinuz (Image.gz) + dtbs + modules
+make kernel                     # vmlinuz.efi + dtbs + modules
 make overlay                    # the from-source packages in packages/ -> a local pacman repo
 make bundle                     # a RAUC update bundle (PKIDIR= to sign for real)
 make test                       # offline suites: no build, no container, no root, no device
@@ -236,7 +237,7 @@ device.
 | `rootfs/overlay/` | The payload injected into every root with a single `cp -a`, one tree mirroring the device's own filesystem: the `retroforge-*` services and tools, device profiles, the emulator catalogue, the Steam and store glue |
 | `rootfs/conf/` | The declarative inputs: `pacman.conf`, `os-release`, `trim.list`, `seal.list` |
 | `image/` | **Turning a root into partitions.** The A/B layout and its `sgdisk` emitter, the initramfs, the splash and art, the card assembler, and the verifier that reads the result back |
-| `boot/` | UEFI boot: the board table and common cmdline every Boot Loader Specification entry is written from; OpenABL boots one entry per slot off that slot's boot partition (`loader.conf` on the ESP names the default), counts its tries and falls back to the other slot |
+| `boot/` | The UEFI boot chain: the ESP GRUB that picks the slot, the per-slot stage-2 config that picks the board, GRUB from a pinned release plus our patches |
 | `ota/` | **Getting an image onto a device already in the field.** Signed RAUC bundles, the signing CA and nightly cert, the update channels and the publisher to the R2 bucket |
 | `installer/` | The internal-storage installer, shipped in the root and started from Settings: target selection, the partition carve, the on-device UI and the read-only board probe |
 | `kernel/` | The unified kernel: source pin, config fragments, patches, all device trees, firmware embed list |
@@ -290,6 +291,7 @@ the LICENSE file alone would misrepresent them:
 | What | License |
 |---|---|
 | `kernel/patches/*` | derivatives of Linux — **GPL-2.0-only**, not "or later" |
+| `boot/patches/grub/*` | derivatives of GRUB — **GPL-3.0-or-later** |
 | `packages/*/patches/*` | each carries the license of the project it patches |
 | UnhobbleX's `PhysXLoader.dll` (`packages/unhobblex/prebuilt.pin`, fetched, not in the tree) | **MIT**, its licence file ships beside it |
 | OptiScaler's `OptiScaler.dll` (`packages/optiscaler/prebuilt.pin`, fetched, not in the tree) | **GPL-3.0**, built by Vela from the source the pin names; its licence files ship beside it |

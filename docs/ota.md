@@ -173,7 +173,7 @@ it always did. It simply gains nothing from adaptive — there is no download to
 
 Step 2 is not optional and is not ceremony. Nothing on the device confirms a trial boot that never
 reaches a session, so a bundle that comes up to a black screen needs three forced power-cycles before
-OpenABL falls back to the old slot — on a device with no serial console. Every published bundle gets
+the ESP GRUB falls back to the old slot — on a device with no serial console. Every published bundle gets
 a hardware install first — except a nightly, which is published untested by design ([Nightly](#nightly)).
 
 ### The device streams; it does not download

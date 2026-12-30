@@ -49,7 +49,7 @@
 # pipeline caches the driver checks and rewrites in place. Saves, settings and anything else that is
 # not a cache are never touched.
 #
-# CUT SHORT. On a new board retroforge-fit-board reboots at once (reboot -ff), often while this runs. The
+# CUT SHORT. A first boot on a new board can be cut short while this runs (a reboot, a flat battery). The
 # record is written last, so the next boot clears the rest, and it is synced as it is written: a card
 # came back with one that named no board (AYN Odin 2 Portal, 2026-12-21) and counted as the same board.
 #

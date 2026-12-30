@@ -41,7 +41,7 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RETROFORGE_SELECT_FIXTURE=1
 . "$ROOT/tests/lib-gptfixture.sh"
 
-OUR_NAMES=(RETROFORGE retroforge-boot-A retroforge-boot-B retroforge-root-A retroforge-root-B \
+OUR_NAMES=(RETROFORGE-ESP retroforge-efi-A retroforge-efi-B retroforge-root-A retroforge-root-B \
            retroforge-var-A retroforge-var-B retroforge-home)
 BOARDS=("AYANEO Pocket S2" "AYANEO Pocket ACE" "AYN Odin 2" "KONKR Pocket FIT" "MANGMI Pocket Max")
 
@@ -89,21 +89,21 @@ for board in "${BOARDS[@]}"; do
     && ok "$board: userdata still starts where it did" \
     || bad "$board: userdata moved to $(udfield "$img" 'First sector'), was $ud_start_before"
   # No basic data partition on Android's disk: on the Odin 3 the three 0700 FAT partitions alone
-  # kept Android from booting (partition-table.txt). The ESP is EF00 with no-auto, the boot
-  # partitions plain Linux data.
-  types="$(for n in RETROFORGE retroforge-boot-A retroforge-boot-B; do
+  # kept Android from booting (partition-table.txt). The ESP is EF00 with no-auto, efi-A/B
+  # plain Linux data.
+  types="$(for n in RETROFORGE-ESP retroforge-efi-A retroforge-efi-B; do
              i="$(rows "$img" | awk -v n="$n" '$4==n {print $1}')"
              sgdisk -i "$i" "$img" 2>/dev/null | sed -n 's/^Partition GUID code: \([0-9A-Fa-f-]*\).*/\1/p'
            done | tr 'a-f' 'A-F' | tr '\n' ' ')"
   [ "$types" = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B 0FC63DAF-8483-4772-8E79-3D69D8477DE4 0FC63DAF-8483-4772-8E79-3D69D8477DE4 " ] \
-    && ok "$board: ESP is EF00 and the boot partitions 8300, never basic data" \
-    || bad "$board: ESP/boot-A/boot-B came back typed: $types"
-  esp_idx="$(rows "$img" | awk '$4=="RETROFORGE" {print $1}')"
+    && ok "$board: ESP is EF00 and efi-A/B 8300, never basic data" \
+    || bad "$board: ESP/efi-A/efi-B came back typed: $types"
+  esp_idx="$(rows "$img" | awk '$4=="RETROFORGE-ESP" {print $1}')"
   sgdisk -i "$esp_idx" "$img" 2>/dev/null | grep -q '^Attribute flags: 8000000000000000' \
     && ok "$board: the ESP carries no-auto, so gpt-auto leaves it to /etc/fstab" \
     || bad "$board: the ESP is missing attribute bit 63"
-  # The map is the output contract: eight name=index lines the spine resolves its partitions by.
-  [ "$(printf '%s\n' "$out" | grep -cE '^(RETROFORGE|retroforge-[a-z]+-?[AB]?)=[0-9]+$')" = 8 ] \
+  # The map is the output contract: eight name=index lines the spine turns into parts.env.
+  [ "$(printf '%s\n' "$out" | grep -cE '^(RETROFORGE-ESP|retroforge-[a-z]+-?[AB]?)=[0-9]+$')" = 8 ] \
     && ok "$board: emitted eight name=index lines" \
     || bad "$board: the name=index map is not eight lines"
 done
@@ -506,9 +506,9 @@ if rows_for 'AYANEO Pocket ACE (after a ROCKNIX uninstall)' /dev/sda \
 
   # A GPT ENTRY IS NOT A FILESYSTEM, and a re-carve is where that bites. The sectors our eight
   # occupy were somebody else's one layout ago, so a new partition inherits their superblocks.
-  # MEASURED on the Pocket ACE 2026-08-22: the new boot-B carried a stale vfat signature at 0x0 and
+  # MEASURED on the Pocket ACE 2026-08-22: the new efi-B carried a stale vfat signature at 0x0 and
   # a stale btrfs one at 0x10040; libblkid calls two conflicting signatures ambiguous and refuses,
-  # udev's blkid builtin fails EPERM, and /dev/disk/by-partuuid/<boot-B> is never created. The
+  # udev's blkid builtin fails EPERM, and /dev/disk/by-partuuid/<efi-B> is never created. The
   # install died resolving a partition that was present, correct and readable.
   #
   # Planted at BOTH offsets that mattered, then re-carved, because one signature probes fine and

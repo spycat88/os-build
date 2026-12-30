@@ -52,7 +52,7 @@ just no longer one 1535-line file. Each is **sourced**, so it reads the assemble
 
 | File | Stage | Runs on |
 |---|---|---|
-| `lib-assemble-boot.sh` | `rauc-boot-mirror` — RAUC keyring, the BLS boot data (`boards.tsv`, `cmdline`, `release`, `dtbs/`) under `/usr/lib/retroforge/boot`, the installer's `genpart.sh` + partition table + `lib-gpt.sh` | every build |
+| `lib-assemble-boot.sh` | `rauc-boot-mirror` — RAUC keyring, `/usr/lib/retroforge/boot` stage-1/2 mirror, the installer's `genpart.sh` + partition table + `lib-gpt.sh` | every build |
 | `lib-assemble-storage.sh` | `first-boot-storage` — the `/home` + `/esp` fstab rows and `grow-home.sh` | every build |
 | `lib-assemble-offload.sh` | `offload-mounts` — the offload bind mounts under `/home/.retroforge/offload` | every build |
 | `lib-assemble-devcard.sh` | `dev-wifi-ssh` + `dev-ota-channel` + `dev-ota-key` — Wi-Fi profile, OTA channel pin, root `authorized_keys`, dev OTA CA | **`RETROFORGE_DEV=1` only** |
@@ -75,7 +75,7 @@ They used to be numbered (`1`, `2b`, `4za`, `4y-2`). The numbering was a fiction
 ran before `4c` — and it cost more than readability:
 
 - **It collided with three other namespaces.** `Phase 4a/4b/4c` is the build phase, `stage-1`/`stage-2`
-  was the old GRUB boot chain, `§4b/§4c/§4d` are installer-plan sections. `4d` meant a different thing in
+  is the UEFI boot chain, `§4b/§4c/§4d` are installer-plan sections. `4d` meant a different thing in
   each.
 - **It hid stages.** Seven were invisible to the tripwire: `4za`/`4zy`/`4zz` (one letter too many),
   the `-` sub-numbers `4a-2`/`4y-2`/`4c-2`, the RAUC boot mirror (no numbered banner at all), and the seal and the machine-id drop, which shared `4y` and collapsed into one.
@@ -95,7 +95,7 @@ Names carry no ordering claim, so nothing is lost: **execution order is file ord
 ## End-to-end (Phase 1 bootable root)
 
 Kernel first, then one flow that fetches the base, stages firmware, and assembles the root.
-`make` runs it, with every prerequisite it needs (kernel, initramfs, boot data, plugin, ...):
+`make` runs it, with every prerequisite it needs (kernel, initramfs, GRUB, plugin, ...):
 
 ```
 make rootfs
@@ -109,7 +109,7 @@ pacman-installs the release runtime under emulation); firmware fetch/verify runs
 assembly runs in `retroforge-build`. Device-proprietary firmware is fetched from the pinned
 retroforge-linux/qcom-firmwares repo (`firmware/fetch-qcom-fw.sh`, idempotent — no device dump
 needed). Output is `out/images/rootfs.img`; the root carries its own boot half
-(`/boot/{vmlinuz, initramfs-retroforge.img, dtbs}` + the `/usr/lib/retroforge/boot` mirror).
+(`/boot/{vmlinuz.efi, initramfs-retroforge.img, dtbs}` + the `/usr/lib/retroforge/boot` mirror).
 The flashable card is `make sdcard`, which runs `image/make-sdcard.sh` in the container.
 
 ### Test card: Wi-Fi + SSH (test-only)

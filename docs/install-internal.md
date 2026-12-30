@@ -105,7 +105,7 @@ so the question is only put when the spine will agree.
 - **Checked twice.** The spine (`--copy-home`, fresh installs only) asks again before consent, and
   refuses with nothing written if it does not fit, or if `/home` is on the target disk rather than
   the card. The consent screen then says the card's `/home` is read.
-- **The copy.** After the empty player home is staged and before the boot entry is written: `tar`
+- **The copy.** After the empty player home is staged and before the ESP GRUB is written: `tar`
   to `tar`, numeric owners, xattrs and sparse files kept, `lost+found` left out, with a progress bar
   on the `/home` step. The card is only read.
 - **Best-effort.** A copy that fails does not fail the install (Android's data is already gone by
