@@ -1,0 +1,67 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 17:30:00 +0000
+Subject: [PATCH] Notifications: a toast stays up 10 seconds, not 5
+
+Five seconds was too short to read a toast with more than a few words
+(an update naming three apps, an install that failed) on a handheld.
+Every toast now stays up 10 seconds unless its notification sets its
+own timeout: the Notification default, the deprecated
+show_notification(), and both toast components' show_toast() defaults.
+---
+diff --git a/core/systems/notification/notification.gd b/core/systems/notification/notification.gd
+--- a/core/systems/notification/notification.gd
++++ b/core/systems/notification/notification.gd
+@@ -12,7 +12,7 @@ signal dismissed
+ 
+ var text: String
+ var icon: Texture2D
+-var timeout: float = 5.0
++var timeout: float = 10.0
+ var level: LEVEL = LEVEL.NORMAL
+ var action_text: String
+ var metadata: Variant
+diff --git a/core/global/notification_manager.gd b/core/global/notification_manager.gd
+--- a/core/global/notification_manager.gd
++++ b/core/global/notification_manager.gd
+@@ -44,7 +44,7 @@ func get_notification_history() -> Array[Notification]:
+ 
+ # Shows the given notification
+ # DEPRECATED
+-func show_notification(text: String, icon: Texture2D = null, timeout_sec: float = 5.0):
++func show_notification(text: String, icon: Texture2D = null, timeout_sec: float = 10.0):
+ 	var notify := Notification.new(text)
+ 	notify.icon = icon
+ 	notify.timeout = timeout_sec
+diff --git a/core/ui/card_ui/navigation/in-game_notification.gd b/core/ui/card_ui/navigation/in-game_notification.gd
+--- a/core/ui/card_ui/navigation/in-game_notification.gd
++++ b/core/ui/card_ui/navigation/in-game_notification.gd
+@@ -68,7 +68,7 @@ func _wrap_text() -> void:
+ 
+ # Shows the toast with the given text and icon which will be dismissed after
+ # the given timeout.
+-func show_toast(text: String, icon: Texture2D = null, timeout_sec: float = 5.0):
++func show_toast(text: String, icon: Texture2D = null, timeout_sec: float = 10.0):
+ 	# Set the toast's text and icon
+ 	label.text = text
+ 	_wrap_text()
+diff --git a/core/ui/components/toast.gd b/core/ui/components/toast.gd
+--- a/core/ui/components/toast.gd
++++ b/core/ui/components/toast.gd
+@@ -55,7 +55,7 @@ func is_showing() -> bool:
+ 
+ # Shows the toast with the given text and icon which will be dismissed after
+ # the given timeout.
+-func show_toast(text: String, icon: Texture2D = null, timeout_sec: float = 5.0, show_action: bool = false):
++func show_toast(text: String, icon: Texture2D = null, timeout_sec: float = 10.0, show_action: bool = false):
+ 	# Set the toast's text and icon
+ 	notification_container.text = text
+ 	notification_container.icon_texture = default_icon
+@@ -76,7 +76,7 @@ func show_toast(text: String, icon: Texture2D = null, timeout_sec: float = 5.0,
+ 
+ 
+ # Shows the toast with the given text and icon and an action to perform.
+-func show_action_toast(text: String, icon: Texture2D = null, timeout_sec: float = 5.0, action_text: String = "Action", action: Callable = _do_nothing):
++func show_action_toast(text: String, icon: Texture2D = null, timeout_sec: float = 10.0, action_text: String = "Action", action: Callable = _do_nothing):
+ 	# Set the action on the action button
+ 	action_button.pressed.connect(action, CONNECT_ONE_SHOT)
+ 	action_button.text = action_text

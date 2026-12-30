@@ -413,7 +413,8 @@ announced since the shell started, and never installs:
 | 2 or 3 | "Updates available for Azahar, Dolphin and PPSSPP" |
 | 4 or more | "Updates available for Azahar, Dolphin, PPSSPP and 3 more" |
 
-Names are in alphabetical order. What it announced is kept in memory only, exactly as the OS update
+Names are in alphabetical order, and the toast stays up 10 seconds, as every toast does
+(opengamepadui patch 0127). What it announced is kept in memory only, exactly as the OS update
 toast: an update still waiting is announced again once after each reboot, and a newer version at
 the next check. The fetched feed is kept in `~/.cache/retroforge/app-feed.json`:
 `updates` falls back to it when the server is unreachable, and `list` gives each app its answer as
