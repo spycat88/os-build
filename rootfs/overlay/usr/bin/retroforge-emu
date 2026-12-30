@@ -4,6 +4,8 @@
 #     retroforge-emu list                     -> JSON on stdout: every catalog emulator, tested vs installed
 #     retroforge-emu leftovers                -> JSON on stdout: what retired and uninstalled emulators left in the home
 #     retroforge-emu check [<emulator>] [--refresh]  -> JSON on stdout: upstream's newest build, per emulator
+#     retroforge-emu updates [--announce]     -> JSON on stdout: installed apps with a newer build (APP FEED)
+#     retroforge-emu feed [--previous <file>] -> JSON on stdout: the app feed itself (CI only, APP FEED)
 #     retroforge-emu install <emulator> [--tested]   -> `N%` lines on stdout, forward-only, ending at 100%
 #     retroforge-emu rollback <emulator>      -> back to the AppImage kept from before the last switch
 #     retroforge-emu remove <emulator> [--clean | --everything] [--dry-run]
@@ -140,8 +142,38 @@
 # "replaced_by": [], "shared": []; retired ones carry "in_catalog": false. Downloading it again takes
 # it off the list.
 #
+# APP FEED (docs/ota.md "App update feed"). A device never asks GitHub on its own: that costs two of
+# the 60 requests an hour per app. Instead `.github/workflows/app-feed.yml` runs `feed` every night
+# (with a token, from main's catalog) and publishes the answer as <OTA_URL>/apps.json:
+#     {"schema": 1, "generated": <epoch s>, "git": "<commit>",
+#      "apps": {"<id>": {"key": <check_key>, "latest": "<tag>"}}, "errors": {"<id>": "<why>"}}
+# `latest` is exactly what `check --refresh` answers (newest_build, the same code), and `key` is the
+# catalog fields it was resolved for: a device whose catalog (its OTA) has another github,
+# tag_pattern or asset for that app ignores the answer, so a feed built from main never speaks for a
+# catalog it was not built from. `feed --previous <the published apps.json>` keeps an app's previous
+# answer when tonight's GitHub call for it failed and the key still matches, so one upstream's bad
+# night does not drop it from every device.
+# `updates` fetches the feed (one https request, at most FEED_MAX bytes), keeps it in FEED_CACHE, and
+# prints {"updates": {"<id>": {"name", "installed", "latest", "new"}}, "feed": "fresh"|"cached"|null}:
+# each INSTALLED app whose newest build differs from the installed one. From the feed for an app that
+# follows upstream (not one that updates itself, as PortMaster does), from the catalog for a
+# pinned-only one (the offline `update` of `list`: an OTA moved its pin). An unreachable feed falls
+# back to the kept copy; with neither, only pinned updates are listed (exit 0 all the same: no
+# feed is no update). A feed answer is IGNORED for a build installed after the feed was generated:
+# that build came from GitHub later than the feed asked, so a different tag there is older, not newer.
+# `--announce` marks what it prints as announced (ANNOUNCED, merged, on /home so it survives a
+# reboot and an OTA), and "new" is whether that (app, version) had not been announced before: the
+# shell's background check posts one notification for the new ones. Never installs anything.
+# `list` gives each app the kept feed's answer as "newest" (offline, under the same two rules), so the
+# Apps page shows Update for what the notification announced.
+# The feed is a hint, never a trust boundary: `install` still resolves the build from GitHub itself
+# and checks its digest, so a wrong feed can only cause a wrong notification.
+# The host is the OS update server's: RETROFORGE_OTA_URL, else OTA_URL in /etc/retroforge/ota.conf,
+# else DEFAULT_URL (never $HOME, as retroforge-update). RETROFORGE_APP_FEED_URL overrides the whole URL.
+#
 # TEST SEAMS (tests/test-emu.sh runs this file): RETROFORGE_CURL, RETROFORGE_EMU_DIR, RETROFORGE_CATALOG,
-# RETROFORGE_EMU_DATA_DIR, RETROFORGE_RETIRED.
+# RETROFORGE_EMU_DATA_DIR, RETROFORGE_RETIRED, RETROFORGE_OTA_CONFIG, RETROFORGE_OTA_URL,
+# RETROFORGE_APP_FEED_URL.
 # RETROFORGE_GITHUB_TOKEN (CI only): sent to the GitHub API, for runners that share an IP.
 import fcntl
 import hashlib
@@ -184,6 +216,12 @@ UNZIP_MAX = 256 << 20  # bytes, per data zip, and what it unpacks to
 HOME = os.path.expanduser("~")
 CHECK_CACHE = os.path.join(HOME, ".cache/retroforge/emu-check.json")
 CHECK_TTL = 3600  # s a resolved newest build is trusted for, per emulator
+# APP FEED. The same literal as retroforge-update's DEFAULT_URL (tests/test-ui.sh checks they agree).
+DEFAULT_URL = "https://ota.retroforge.org"
+OTA_CONFIG = os.environ.get("RETROFORGE_OTA_CONFIG", "/etc/retroforge/ota.conf")
+FEED_CACHE = os.path.join(HOME, ".cache/retroforge/app-feed.json")
+ANNOUNCED = os.path.join(HOME, ".local/share/retroforge/app-updates-announced.json")
+FEED_MAX = 1 << 20  # bytes: the feed is a few KB
 POLL = 0.25  # s between progress samples
 MARKER = ".retroforge-emu"  # in an unpacked folder: names the emulator that unpacked it
 
@@ -864,7 +902,7 @@ def install_build(emu, e, tested):
 
 
 def cmd_list():
-    out = {}
+    out, feed = {}, read_json(FEED_CACHE)
     for emu, e in load_catalog().items():
         if not EMU_ID.fullmatch(emu):
             continue
@@ -886,6 +924,8 @@ def cmd_list():
             "update": (inst is not None and not follows and not e.get("self_update")
                        and inst != e.get("tag")),
             "self_update": bool(e.get("self_update")),
+            # The kept app feed's newest build (APP FEED), offline; null when it has no usable answer.
+            "newest": feed_latest(feed, emu, e, inst),
             "size": e.get("size"),
             "author": e.get("author"),
             "homepage": e.get("homepage"),
@@ -950,6 +990,162 @@ def cached(cache, key, e, refresh, now):
             and isinstance(hit.get("at"), (int, float)) and 0 <= now - hit["at"] < CHECK_TTL):
         return hit
     return None
+
+
+# --- APP FEED (header) ----------------------------------------------------------------------------
+def read_json(path):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path, data):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(tmp, "w") as f:
+            json.dump(data, f, sort_keys=True)
+        os.replace(tmp, path)
+    except OSError as err:
+        log(f"warning: cannot write {path}: {err}")
+
+
+def read_env_file(path):
+    """KEY=VALUE, as retroforge-update reads ota.conf: not a shell, nothing expanded."""
+    values = {}
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = line.split("=", 1)
+                    values[key.strip()] = value.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return values
+
+
+def feed_url():
+    url = os.environ.get("RETROFORGE_APP_FEED_URL")
+    if url:
+        return url
+    base = os.environ.get("RETROFORGE_OTA_URL") or read_env_file(OTA_CONFIG).get("OTA_URL") or DEFAULT_URL
+    return base.rstrip("/") + "/apps.json"
+
+
+def valid_feed(feed):
+    return (isinstance(feed, dict) and feed.get("schema") == 1 and isinstance(feed.get("apps"), dict)
+            and isinstance(feed.get("generated"), (int, float)))
+
+
+def fetch_feed():
+    """The published app feed, or None (unreachable, not https, too big, not a schema 1 feed)."""
+    url = feed_url()
+    if not url.startswith("https://"):
+        log(f"warning: refusing a non-https app feed URL: {url}")
+        return None
+    cmd = curl_base() + ["--max-time", "30", "--max-filesize", str(FEED_MAX), url]
+    try:
+        out = subprocess.run(cmd, capture_output=True, check=True, timeout=60).stdout
+        feed = json.loads(out[: FEED_MAX + 1])
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError) as err:
+        log(f"warning: app feed {url} not readable: {err}")
+        return None
+    if not valid_feed(feed):
+        log(f"warning: {url} is not a schema 1 app feed")
+        return None
+    return feed
+
+
+def installed_at(emu, e):
+    """When the installed build was put in place (s), or None: `current`'s own mtime, which activate()
+    makes anew for every switch; an unpacked folder's version file."""
+    spec = unpack_spec(emu, e)
+    path = os.path.join(*spec) if spec is not None else os.path.join(EMU_DIR, emu, "current")
+    try:
+        return os.lstat(path).st_mtime
+    except OSError:
+        return None
+
+
+def feed_latest(feed, emu, e, inst):
+    """The feed's newest build for `emu`, or None: not an app that follows upstream (or one that
+    updates itself), no answer for this catalog entry's key, a tag that is not safe, or an installed
+    build put in place after the feed was generated with another tag (it is the newer one)."""
+    if not valid_feed(feed) or "tag_pattern" not in e or e.get("self_update"):
+        return None
+    hit = feed["apps"].get(emu)
+    if not isinstance(hit, dict) or hit.get("key") != check_key(e):
+        return None
+    tag = hit.get("latest")
+    if not isinstance(tag, str) or not SAFE_TAG.fullmatch(tag):
+        return None
+    if inst is not None and tag != inst:
+        at = installed_at(emu, e)
+        if at is not None and at > feed["generated"]:
+            return None
+    return tag
+
+
+def cmd_updates(announce):
+    emus = load_catalog()
+    feed, state = fetch_feed(), "fresh"
+    if feed is not None:
+        write_json(FEED_CACHE, feed)
+    else:
+        feed = read_json(FEED_CACHE)
+        state = "cached" if valid_feed(feed) else None
+    told = read_json(ANNOUNCED) if announce else {}
+    out = {}
+    for emu in sorted(n for n in emus if EMU_ID.fullmatch(n)):
+        e = emus[emu]
+        try:
+            inst = installed_tag(emu, e)
+            if inst is None or e.get("self_update"):
+                continue
+            latest = feed_latest(feed, emu, e, inst) if "tag_pattern" in e else e.get("tag")
+        except (Fail, KeyError, TypeError, re.error) as err:  # one bad entry must not hide the others
+            log(f"warning: {emu}: {err}")
+            continue
+        if latest is None or latest == inst:
+            continue
+        out[emu] = {"name": e.get("name", emu), "installed": inst, "latest": latest,
+                    "new": told.get(emu) != latest}
+    if announce and out:
+        told.update({emu: u["latest"] for emu, u in out.items()})
+        write_json(ANNOUNCED, told)
+    print(json.dumps({"updates": out, "feed": state}, sort_keys=True))
+    return EXIT_OK
+
+
+def cmd_feed(previous):
+    """The app feed (header), for app-feed.yml: every catalog app that follows upstream, resolved
+    now. Exit 3 when not one resolved (and none is kept from `previous`): nothing worth publishing."""
+    emus = load_catalog()
+    prev = read_json(previous) if previous else {}
+    prev_apps = prev.get("apps") if valid_feed(prev) else {}
+    apps, errors = {}, {}
+    for emu in sorted(n for n in emus if EMU_ID.fullmatch(n)):
+        e = emus[emu]
+        if "tag_pattern" not in e or e.get("self_update"):
+            continue
+        try:
+            checked_entry(emu, e)
+            apps[emu] = {"key": check_key(e), "latest": newest_build(e)["tag"]}
+        except (Fail, KeyError, TypeError, re.error) as err:
+            errors[emu] = str(err)
+            kept = prev_apps.get(emu)
+            if isinstance(kept, dict) and kept.get("key") == check_key(e):
+                apps[emu] = {"key": kept["key"], "latest": kept.get("latest")}
+                errors[emu] += " (kept the previous answer)"
+    if not apps:
+        raise Fail(EXIT_NET, "no app resolved: " + "; ".join(f"{k}: {v}" for k, v in errors.items()))
+    print(json.dumps({"schema": 1, "generated": int(time.time()), "git": os.environ.get("GITHUB_SHA", "")[:7],
+                      "apps": apps, "errors": errors}, sort_keys=True))
+    return EXIT_OK
 
 
 def cmd_rollback(emu):
@@ -1142,7 +1338,8 @@ def remove_unpacked(emu):
 
 
 def main(argv):
-    usage = ("usage: retroforge-emu list | leftovers | check [<emulator>] [--refresh] | install <emulator> [--tested]"
+    usage = ("usage: retroforge-emu list | leftovers | check [<emulator>] [--refresh] | updates [--announce]"
+             " | feed [--previous <file>] | install <emulator> [--tested]"
              " | rollback <emulator> | remove <emulator> [--clean | --everything] [--dry-run]")
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
     flags = {a for a in args if a.startswith("--")}
@@ -1153,6 +1350,10 @@ def main(argv):
         return cmd_leftovers()
     if cmd == "check" and flags <= {"--refresh"} and len(names) <= 1:
         return cmd_check(names[0] if names else None, "--refresh" in flags)
+    if cmd == "updates" and flags <= {"--announce"} and not names:
+        return cmd_updates("--announce" in flags)
+    if cmd == "feed" and (not args or (len(args) == 2 and args[0] == "--previous")):
+        return cmd_feed(args[1] if args else None)
     if cmd == "install" and flags <= {"--tested"} and len(names) == 1:
         return cmd_install(names[0], "--tested" in flags)
     if cmd == "rollback" and not flags and len(names) == 1:

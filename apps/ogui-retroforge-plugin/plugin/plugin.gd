@@ -95,6 +95,7 @@ var _touch_keyboard: RefCounted  # touch_keyboard.gd
 var _osk_haptics: RefCounted  # osk_haptics.gd: Settings > Controllers > Keyboard vibration
 var _osk_sounds: RefCounted  # osk_sounds.gd: Settings > Controllers > Keyboard sounds
 var _music: RefCounted  # background_music.gd: Settings > Audio > Background music
+var _app_updates: RefCounted  # app_updates.gd: a notification when an installed app has a newer version
 var _menu_sounds: RefCounted  # menu_sounds.gd: Settings > Audio > Menu sounds
 var _buttons: RefCounted  # button_layout.gd
 var _pause: RefCounted  # pause_on_menu.gd: Settings > Games > Pause game in menus
@@ -232,6 +233,7 @@ func _ready() -> void:
 	if not _osk_sounds.attach():
 		logger.warn("no keyboard key_sounds or OGUI controller settings layout not found; no Keyboard sounds row")
 	await get_tree().process_frame
+	_app_updates = load(plugin_base.path_join("app_updates.gd")).new().setup(get_tree())
 	_music = load(plugin_base.path_join("background_music.gd")).new().setup(get_tree())
 	if not _music.attach():
 		logger.warn("OGUI audio settings layout not found; no Background music row (it plays as stored)")
@@ -409,6 +411,8 @@ func unload() -> void:
 		_osk_sounds.detach()
 	if _music:
 		_music.detach()
+	if _app_updates:
+		_app_updates.detach()
 	if _menu_sounds:
 		_menu_sounds.detach()
 	if _pause:

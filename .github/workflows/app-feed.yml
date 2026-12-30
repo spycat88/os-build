@@ -1,0 +1,76 @@
+# retroforge app feed — every night, resolves the newest upstream build of every catalog app that
+# follows upstream and publishes the answer as <OTA bucket>/apps.json (docs/ota.md "App update feed").
+#
+# Why: a device asking GitHub itself costs two of the 60 unauthenticated requests an hour per app, so
+# the shell could not check in the background. Here the same code (`retroforge-emu feed`, which runs
+# the newest_build() a device's install runs) asks once, with a token, for the whole fleet; a device
+# then makes one request to the OTA server (`retroforge-emu updates`) and posts a notification.
+#
+# What it can and cannot do: the feed only says which tag is newest. A device that installs still
+# resolves that build from GitHub and checks GitHub's digest, so a wrong feed means a wrong
+# notification, never a wrong install. That is why it publishes without approval.
+#
+# Where it runs: the `nightly-signing` environment (deployments from main only, no reviewer), for its
+# R2 token and bucket variables. It reads no signing secret.
+name: app feed
+
+on:
+  schedule:
+    # 03:15 UTC, after the nightly bundle's start (02:30). Not on the hour: those runs queue.
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-feed
+  cancel-in-progress: true
+
+env:
+  OTA_BASE: ${{ vars.OTA_PUBLIC_BASE || 'https://ota.retroforge.org' }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: nightly-signing
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve every app's newest build
+        env:
+          # The API allows 1,000 requests an hour with the job's token instead of 60 per IP; two
+          # requests per app.
+          RETROFORGE_GITHUB_TOKEN: ${{ github.token }}
+          RETROFORGE_CATALOG: ${{ github.workspace }}/rootfs/overlay/usr/share/retroforge/catalog.json
+        run: |
+          set -euo pipefail
+          # Last night's feed, so an app whose GitHub call fails tonight keeps its answer
+          # (retroforge-emu feed --previous). A 404 before the first publish is normal.
+          curl -fsS --retry 3 "$OTA_BASE/apps.json" -o "$RUNNER_TEMP/previous.json" 2>/dev/null \
+            || echo '{}' > "$RUNNER_TEMP/previous.json"
+          # A throwaway HOME: the check cache and nothing else is written there.
+          HOME="$RUNNER_TEMP/home" python3 rootfs/overlay/usr/bin/retroforge-emu \
+            feed --previous "$RUNNER_TEMP/previous.json" > "$RUNNER_TEMP/apps.json"
+          {
+            echo "### App feed"
+            echo
+            echo "| app | newest |"
+            echo "|---|---|"
+            jq -r '.apps | to_entries[] | "| \(.key) | \(.value.latest) |"' "$RUNNER_TEMP/apps.json"
+            if [ "$(jq '.errors | length' "$RUNNER_TEMP/apps.json")" != 0 ]; then
+              echo
+              echo "**Errors**"
+              echo
+              jq -r '.errors | to_entries[] | "- \(.key): \(.value)"' "$RUNNER_TEMP/apps.json"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish apps.json
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_PUBLIC_BASE: ${{ vars.R2_PUBLIC_BASE }}
+        run: ota/publish-app-feed.sh "$RUNNER_TEMP/apps.json"

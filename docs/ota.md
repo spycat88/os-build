@@ -374,6 +374,57 @@ nightly picks the new cert up.
 renew. Devices check no revocation list, so the leaked cert stays usable until its expiry, at most
 90 days away.
 
+## App update feed
+
+Installed apps (the Apps screen's catalog: emulators, RetroArch, chiaki-ng, Steam Link) get update
+notifications the way the OS does, from one file in the same bucket: **`<R2_PUBLIC_BASE>/apps.json`**,
+rewritten every night. A device never asks GitHub in the background, because each app costs two of
+the 60 unauthenticated GitHub requests an hour a network gets.
+
+```json
+{ "schema": 1, "generated": 1767150900, "git": "abc1234",
+  "apps": { "dolphin": { "key": "[\"…github…\", \"…tag_pattern…\", \"…asset…\"]", "latest": "2512" } },
+  "errors": { "rpcs3": "GitHub … answered HTTP 502 (kept the previous answer)" } }
+```
+
+- **Built by** `.github/workflows/app-feed.yml`, daily at 03:15 UTC (and by hand), in the
+  `nightly-signing` environment for its R2 token. It reads no signing secret. It runs
+  `retroforge-emu feed` against `main`'s catalog with the job's GitHub token, so `latest` is
+  exactly what a device's own `check --refresh` would answer (the same `newest_build()`). An app
+  whose GitHub call fails keeps last night's answer (`--previous`). A night where nothing resolves
+  publishes nothing. `ota/publish-app-feed.sh` writes it with `Cache-Control: no-cache` and reads it
+  back over HTTPS.
+- **`key`** is the catalog fields the answer was resolved for (`github`, `tag_pattern`, `asset`). A
+  device whose catalog (its OTA) has different ones for that app ignores the answer, so a feed built
+  from `main` never speaks for a catalog it was not built from. Such an app simply gets no
+  notification until the device's catalog matches again.
+- **Only apps that follow upstream** (`tag_pattern`) are in it, and not one that updates itself
+  (PortMaster). A pinned-only app (Eden) has its update in the catalog itself: an OTA that moves
+  its pin makes `updates` list it with no feed at all.
+
+**On the device.** The shell plugin's `app_updates.gd` runs `retroforge-emu updates --announce` 4
+minutes after the shell starts (a minute after the OS check), then every 6 hours, never while a
+game runs. That is one request to the update server. It posts **one** notification for the versions
+not announced before ("Dolphin 2512 is available: Apps", or "Updates for 3 apps are available:
+Apps") and never installs. Announced versions are kept in
+`~/.local/share/retroforge/app-updates-announced.json`, so a reboot does not repeat them and a newer
+version is announced again. The fetched feed is kept in `~/.cache/retroforge/app-feed.json`:
+`updates` falls back to it when the server is unreachable, and `list` gives each app its answer as
+`newest`, so the Apps page shows **Update** for what the notification named before anyone presses
+Check.
+
+The host is the OS update server's (`RETROFORGE_OTA_URL`, else `OTA_URL` in
+`/etc/retroforge/ota.conf`, else `https://ota.retroforge.org`); `RETROFORGE_APP_FEED_URL` overrides
+the whole URL.
+
+**Two rules keep a stale feed from offering a downgrade.** An answer equal to the installed build is
+no update. A build installed *after* the feed was generated came from GitHub later than the feed
+asked, so a different tag in the feed is older, and it is ignored (by `updates` and by `list`).
+
+**The feed is a hint, never a trust boundary.** Pressing Update still resolves the build from GitHub
+on the device and checks GitHub's sha256 digest before anything lands, exactly as before. Whoever
+can write `apps.json` can cause a wrong notification, and nothing else.
+
 ## The bucket
 
 Set up once, in the Cloudflare dashboard:
@@ -400,7 +451,8 @@ headers, exempt `*/latest.json` from them, or a release (or a rollback) stays in
 cache expires.
 
 **Budget.** R2's free tier is 10 GB of storage with no egress charge. Three bundles per channel at
-~530 MiB, across `stable`, `beta` and `nightly`, is about 4.7 GiB. Raise `RETROFORGE_OTA_KEEP` with that in mind.
+~530 MiB, across `stable`, `beta` and `nightly`, is about 4.7 GiB. `apps.json` (a few KB) is the
+only other object. Raise `RETROFORGE_OTA_KEEP` with that in mind.
 
 ## Trust model
 
