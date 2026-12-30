@@ -1692,6 +1692,7 @@ const GameDirs := preload("$SRC/game_dirs.gd")
 const RomRoots := preload("$SRC/rom_roots.gd")
 const EmuOptions := preload("$SRC/emu_options.gd")
 const EmuState := preload("$SRC/emu_state.gd")
+const AppUpdatesText := preload("$SRC/app_updates_text.gd")
 const ArtPaths := preload("$SRC/art_paths.gd")
 const UpdateStates := preload("$SRC/update_states.gd")
 const InternalInstall := preload("$SRC/internal_install.gd")
@@ -1816,6 +1817,7 @@ func _init() -> void:
 	test_credits()
 	test_emu_options()
 	test_emu_state()
+	test_app_updates()
 	test_art_paths()
 	test_update_states()
 	test_internal_install()
@@ -2286,6 +2288,37 @@ func test_credits() -> void:
 		[Credits.version_text("latest-3cd9e8465a69"), Credits.version_text("latest")], ["Latest 3cd9e846", "Latest"])
 	check("version: an RPCS3 build-<commit> keeps 8 digits",
 		Credits.version_text("build-64ba740c27be6946074cd91db85be4d48146d768"), "Build 64ba740c")
+
+## App update notifications (app_updates.gd): one toast for the versions not announced before, and the
+## Apps page's Update from the nightly feed before any Check.
+func test_app_updates() -> void:
+	var one := {"name": "Dolphin", "installed": "2509", "latest": "2512"}
+	var answer := {"updates": {"dolphin": one}, "feed": "fresh"}
+	check("app updates: one, never announced: names it",
+		AppUpdatesText.text_for(AppUpdatesText.fresh(answer, {})), "Update available for Dolphin")
+	check("app updates: that version already announced by this shell: nothing posted",
+		AppUpdatesText.text_for(AppUpdatesText.fresh(answer, {"dolphin": "2512"})), "")
+	check("app updates: an older version announced: the newer one is posted",
+		AppUpdatesText.fresh(answer, {"dolphin": "2511"}).keys(), ["dolphin"])
+	check("app updates: none, or a broken answer: nothing posted",
+		[AppUpdatesText.text_for(AppUpdatesText.fresh({"updates": {}}, {})), AppUpdatesText.text_for(AppUpdatesText.fresh({}, {}))], ["", ""])
+	var two := {"dolphin": one, "azahar": {"name": "Azahar", "latest": "2124"},
+		"ppsspp": {"name": "PPSSPP", "latest": "v1.19"}}
+	check("app updates: two fresh (one announced): both named, in order",
+		AppUpdatesText.text_for(AppUpdatesText.fresh({"updates": two}, {"ppsspp": "v1.19"})),
+		"Updates available for Azahar and Dolphin")
+	check("app updates: three: all named, in order",
+		AppUpdatesText.text_for(AppUpdatesText.fresh({"updates": two}, {})),
+		"Updates available for Azahar, Dolphin and PPSSPP")
+	check("app updates: four or more: the first three and how many more",
+		[AppUpdatesText.names_text(["A", "B", "C", "D"]), AppUpdatesText.names_text(["A", "B", "C", "D", "E", "F"])],
+		["A, B, C and 1 more", "A, B, C and 3 more"])
+	var inst := {"tested": "v1", "follows_latest": true, "installed": "v1", "previous": null, "size": 50 * 1048576}
+	check("app updates: the page's feed answer before a Check",
+		[EmuState.feed_check(inst.merged({"newest": "v3"}, true)), EmuState.feed_check(inst.merged({"newest": null}, true)),
+			EmuState.feed_check(inst)], [{"latest": "v3", "error": null}, {}, {}])
+	var r := EmuState.rows("x", inst.merged({"newest": "v3"}, true), EmuState.feed_check(inst.merged({"newest": "v3"}, true)))
+	check("app updates: a feed answer newer than installed: Update", [r.main.button, r.main.args], ["Update", ["install", "x"]])
 
 ## The Emulators page's rows (plan emulator-latest Phase 2): latest by default, tested kept, Revert.
 func test_emu_state() -> void:

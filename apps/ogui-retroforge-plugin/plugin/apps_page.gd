@@ -10,8 +10,9 @@ extends ScrollContainer
 ## player's choice for each of the emulator's options (options.json: renderer, resolution, aspect...;
 ## see emu_options.gd), the player's "Run on fast cores" default for that emulator (every launch of
 ## it, Open included, unless a game overrides it), and Delete once installed. Whether upstream has a
-## newer build is only known online, and only asked when the player presses "Check for a newer
-## version" (`retroforge-emu check --refresh`); the rows are rebuilt with its answer. Everything
+## newer build is only known online: from the nightly app feed (`list`'s "newest", EmuState.feed_check),
+## or asked of GitHub when the player presses "Check for a newer version" (`retroforge-emu check
+## --refresh`); the rows are rebuilt with its answer. Everything
 ## else goes through /usr/bin/retroforge-emu (list / check / install / rollback / remove); the page
 ## never downloads or verifies anything itself.
 ##
@@ -354,7 +355,7 @@ func _add_emulator(id: String, emu: Dictionary) -> void:
 			proton_rows.call(_rows)
 		return
 	var installed = emu.get("installed")
-	var state := EmuState.rows(id, emu, _checks.get(id, {}))
+	var state := EmuState.rows(id, emu, _checks.get(id, EmuState.feed_check(emu)))
 	var last := _add_action_row(id, name_text, emu, state.main)
 	if state.tested != null:
 		last = _add_action_row(id, name_text, emu, state.tested)

@@ -112,6 +112,10 @@ case \$url in
     src="$W/srv/\$tag.AppImage"; [ -f "$W/srv/override" ] && src="$W/srv/override"
     [ -f "\$src" ] || exit 22
     cp "\$src" "\${out:?no -o}" ;;
+  https://ota.example/apps.json|https://other.example/apps.json)
+    host=\${url#https://}; f="$W/srv/\${host%%/*}-apps.json"
+    [ -f "\$f" ] || exit 22
+    cat "\$f" ;;
   https://data.example/*)
     [ -f "$W/srv/fail-data" ] && exit 22
     cp "$W/srv/data" "\${out:?no -o}" ;;
@@ -124,11 +128,12 @@ D="$W/emus"
 run() {  # run <args...>: sets OUT, ERR, RC
   OUT="$(HOME="$W/home" RETROFORGE_CURL="$W/bin/curl" RETROFORGE_EMU_DIR="$D" RETROFORGE_CATALOG="$W/catalog.json" \
     RETROFORGE_EMU_DATA_DIR="$W/defs" RETROFORGE_RETIRED="$W/retired.json" RETROFORGE_MOUNTS="$W/mounts" PATH="$W/bin:$PATH" \
+    RETROFORGE_OTA_URL="${OTA_URL-https://ota.example}" RETROFORGE_OTA_CONFIG="$W/ota.conf" \
     python3 "$EMU" "$@" 2>"$W/err")"
   RC=$?
   ERR="$(cat "$W/err")"
 }
-reset() { rm -rf "$D" "$W/home" "$W/curl.log" "$W/srv/rel-latest.json" "$W/srv/rel-list.json" "$W/srv/ratelimit" "$W/srv/forbidden" "$W/srv/override" "$W/srv/fail-download" "$W/srv/fail-data"; mkdir -p "$D" "$W/home"; }
+reset() { rm -rf "$D" "$W/home" "$W/curl.log" "$W/srv/rel-latest.json" "$W/srv/rel-list.json" "$W/srv/ratelimit" "$W/srv/forbidden" "$W/srv/override" "$W/srv/fail-download" "$W/srv/fail-data" "$W/srv/ota.example-apps.json" "$W/srv/other.example-apps.json" "$W/ota.conf"; mkdir -p "$D" "$W/home"; }
 pct_only() {  # every stdout line is N% and they never go down, ending at 100
   awk 'BEGIN{last=-1} !/^[0-9]+%$/ {exit 1} {v=$0+0; if (v < last) exit 1; last=v} END{exit last != 100}' <<<"$OUT"
 }
@@ -1096,6 +1101,85 @@ python3 -c 'import json,sys; assert json.loads(sys.argv[1])["leftovers"]["dummy"
 run install dummy; run leftovers
 [ "$OUT" = '{"leftovers": {}}' ] && ok "downloaded again: off the list" || bad "out=$OUT"
 rm -rf "$W/defs/dummy"
+
+# =================================================================================================
+CASE="app feed"
+# The nightly feed (APP FEED in retroforge-emu): `feed` resolves every app that follows upstream, and
+# `updates` compares a device's installed builds against the published copy, one request in all.
+FEEDF="$W/srv/ota.example-apps.json"
+ufield() { python3 -c 'import json,sys; u=json.loads(sys.argv[1]); print(json.dumps(u["feed"] if sys.argv[2] == "feed" else u["updates"].get("dummy", {}).get(sys.argv[2])))' "$OUT" "$1" 2>/dev/null; }
+nupdates() { python3 -c 'import json,sys; print(len(json.loads(sys.argv[1])["updates"]))' "$OUT" 2>/dev/null; }
+publish() {  # publish <latest> [generated-offset-s] [key-json]: write the served feed for dummy
+  python3 - "$FEEDF" "$W/catalog.json" "$1" "${2:-0}" "${3:-}" <<'PY'
+import json, sys, time
+path, cat, latest, off, key = sys.argv[1:]
+e = json.load(open(cat))["emulators"]["dummy"]
+key = key or json.dumps([e.get("github"), e.get("tag_pattern"), e.get("asset")])
+json.dump({"schema": 1, "generated": int(time.time()) + int(off), "git": "abc1234",
+           "apps": {"dummy": {"key": key, "latest": latest}}, "errors": {}}, open(path, "w"))
+PY
+}
+
+reset; latest_catalog; releases "v1:01-01" "v1:01-01" "v3:03-01" "v2:02-01"
+run feed
+python3 - "$OUT" <<'PY' && ok "feed: schema 1, dummy's newest v3 with its catalog key, no errors" || bad "rc=$RC out=$OUT $ERR"
+import json, sys
+f = json.loads(sys.argv[1])
+assert f["schema"] == 1 and isinstance(f["generated"], int) and f["errors"] == {}
+assert f["apps"]["dummy"] == {"key": json.dumps(["example/dummy", "^v[0-9]+$", "^Dummy-arm64\\.AppImage$"]), "latest": "v3"}
+PY
+printf '%s' "$OUT" > "$W/prev.json"
+reset; latest_catalog; run feed
+[ "$RC" = 3 ] && [ -z "$OUT" ] && ok "feed: nothing resolves: exit 3, nothing printed to publish" || bad "rc=$RC out=$OUT"
+run feed --previous "$W/prev.json"
+[ "$RC" = 0 ] && python3 -c 'import json,sys; f=json.loads(sys.argv[1]); assert f["apps"]["dummy"]["latest"] == "v3" and "kept" in f["errors"]["dummy"]' "$OUT" \
+  && ok "feed --previous: a failed app keeps last night's answer, and says so" || bad "rc=$RC out=$OUT"
+set_field dummy tag_pattern '"^v[12]$"'; run feed --previous "$W/prev.json"
+[ "$RC" = 3 ] && ok "feed --previous: not when the catalog key moved" || bad "rc=$RC out=$OUT"
+reset; catalog v2; run feed
+[ "$RC" = 3 ] && [ ! -e "$W/curl.log" ] && ok "feed: a pinned-only app is not in it (nothing to ask)" || bad "rc=$RC"
+
+reset; latest_catalog; releases - "v2:02-01"; run install dummy
+touch -h -d '-2 hours' "$D/dummy/current"
+publish v3; : > "$W/curl.log"; run updates
+[ "$RC" = 0 ] && [ "$(ufield installed)" = '"v2"' ] && [ "$(ufield latest)" = '"v3"' ] && [ "$(ufield feed)" = '"fresh"' ] \
+  && ok "updates: installed v2, the feed says v3: listed" || bad "rc=$RC out=$OUT $ERR"
+[ "$(grep -c . "$W/curl.log")" = 1 ] && grep -q 'https://ota.example/apps.json' "$W/curl.log" && ! grep -q api.github "$W/curl.log" \
+  && ok "one request, to the feed; GitHub is never asked" || bad "calls: $(cat "$W/curl.log")"
+grep -q -- '--proto =https' "$W/curl.log" && ok "the feed is fetched https only" || bad "not https only"
+run list
+[ "$(field newest)" = '"v3"' ] && ok "list: newest v3 from the kept feed, offline" || bad "newest=$(field newest)"
+[ ! -e "$W/home/.local/share/retroforge" ] && ok "updates keeps no announced state: the shell decides what to post" || bad "state written"
+publish v4; run updates
+[ "$(ufield latest)" = '"v4"' ] && ok "a newer version in the feed is listed" || bad "out=$OUT"
+rm -f "$FEEDF"; run updates
+[ "$RC" = 0 ] && [ "$(ufield latest)" = '"v4"' ] && [ "$(ufield feed)" = '"cached"' ] && ok "feed unreachable: the kept copy answers" || bad "rc=$RC out=$OUT"
+rm -f "$W/home/.cache/retroforge/app-feed.json"; run updates
+[ "$RC" = 0 ] && [ "$OUT" = '{"feed": null, "updates": {}}' ] && ok "no feed at all: no update, exit 0" || bad "rc=$RC out=$OUT"
+publish v3 0 '["example/dummy", "^v[12]$", "x"]'; run updates
+[ "$OUT" = '{"feed": "fresh", "updates": {}}' ] && ok "an answer for another catalog key (another OTA) is ignored" || bad "out=$OUT"
+publish v2; run updates
+[ "$OUT" = '{"feed": "fresh", "updates": {}}' ] && ok "the feed names the installed build: nothing listed" || bad "out=$OUT"
+publish 'v3/../x'; run updates
+[ "$OUT" = '{"feed": "fresh", "updates": {}}' ] && ok "an unsafe tag in the feed is ignored" || bad "out=$OUT"
+publish v1 -3600; run updates
+[ "$(ufield latest)" = '"v1"' ] && ok "installed before the feed was generated: the feed's other tag is offered" || bad "out=$OUT"
+touch -h "$D/dummy/current"; run updates
+n="$(nupdates)"; run list
+[ "$n" = 0 ] && [ "$(field newest)" = null ] \
+  && ok "installed AFTER the feed was generated: its other tag is older, not offered (updates and list)" || bad "n=$n newest=$(field newest)"
+printf '{"schema": 2, "apps": {}}' > "$FEEDF"; run updates
+[ "$RC" = 0 ] && [ "$(ufield feed)" != '"fresh"' ] && ok "a feed that is not schema 1 is refused" || bad "out=$OUT"
+echo 'OTA_URL=https://other.example' > "$W/ota.conf"; publish v9 60; mv "$FEEDF" "$W/srv/other.example-apps.json"
+: > "$W/curl.log"; OTA_URL=""; run updates; OTA_URL=https://ota.example
+grep -q 'https://other.example/apps.json' "$W/curl.log" && [ "$(ufield latest)" = '"v9"' ] \
+  && ok "the host follows OTA_URL in /etc/retroforge/ota.conf" || bad "out=$OUT calls: $(cat "$W/curl.log")"
+reset; latest_catalog; publish v3; run updates
+[ "$OUT" = '{"feed": "fresh", "updates": {}}' ] && ok "nothing installed: nothing listed" || bad "out=$OUT"
+reset; catalog v1; api v1; run install dummy; catalog v2; run updates
+[ "$(ufield installed)" = '"v1"' ] && [ "$(ufield latest)" = '"v2"' ] && ok "a pinned-only app whose pin an OTA moved: listed with no feed" || bad "out=$OUT"
+run updates --announce; [ "$RC" = 2 ] && ok "updates: any flag is exit 2" || bad "rc=$RC"
+run feed --previous; [ "$RC" = 2 ] && ok "feed --previous without a file is exit 2" || bad "rc=$RC"
 
 
 echo
