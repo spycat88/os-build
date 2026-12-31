@@ -2319,6 +2319,24 @@ func test_app_updates() -> void:
 			EmuState.feed_check(inst)], [{"latest": "v3", "error": null}, {}, {}])
 	var r := EmuState.rows("x", inst.merged({"newest": "v3"}, true), EmuState.feed_check(inst.merged({"newest": "v3"}, true)))
 	check("app updates: a feed answer newer than installed: Update", [r.main.button, r.main.args], ["Update", ["install", "x"]])
+	# Apps > Updates (apps_page.gd): each app by name, from the version it is on to the one it goes to.
+	check("Apps > Updates: the apps by name", AppUpdatesText.ids_by_name(two), ["azahar", "dolphin", "ppsspp"])
+	check("Apps > Updates: an app's row says from and to",
+		[AppUpdatesText.change_text(one), AppUpdatesText.change_text({"installed": "nightly-abc123", "latest": "nightly-def456"})],
+		["From 2509 to 2512", "From Nightly abc123 to Nightly def456"])
+	check("Apps > Updates: the Check row after a check",
+		[AppUpdatesText.check_text("fresh", 0, "15:02"), AppUpdatesText.check_text("fresh", 1, "15:02"),
+			AppUpdatesText.check_text("fresh", 3, "15:02"), AppUpdatesText.check_text("failed", 0, "15:02")],
+		["Every app is up to date. Checked at 15:02.", "1 update found. Checked at 15:02.",
+			"3 updates found. Checked at 15:02.", "Could not check for updates at 15:02."])
+	check("Apps > Updates: the server not reached: its kept answer, or none",
+		[AppUpdatesText.check_text("cached", 2, "15:02"), AppUpdatesText.check_text(null, 0, "15:02"), AppUpdatesText.check_text(null, 1, "15:02")],
+		["2 updates found. The update server could not be reached at 15:02: this is its last answer.",
+			"The update server could not be reached at 15:02: check the network connection.",
+			"1 update found. The update server could not be reached at 15:02."])
+	check("Apps > Updates > Update all: how many it updated",
+		[AppUpdatesText.update_all_text(1, 1), AppUpdatesText.update_all_text(3, 3), AppUpdatesText.update_all_text(2, 3)],
+		["1 app updated", "3 apps updated", "2 of 3 apps updated"])
 
 ## The Emulators page's rows (plan emulator-latest Phase 2): latest by default, tested kept, Revert.
 func test_emu_state() -> void:
@@ -5802,7 +5820,9 @@ func _initialize() -> void:
 func entries(screen) -> Array:
 	var out := []
 	for c in screen._list.get_children():
-		if not c is FocusGroup:
+		if c is HSeparator:
+			out.append("---")
+		elif not c is FocusGroup:
 			out.append(str(c.get("text")))
 	return out
 
@@ -5828,7 +5848,7 @@ func run() -> void:
 	root.add_child(dialog)
 	screen._fill()
 	await create_timer(0.4).timeout
-	check(MODE + ": the list: the catalog, then Left over and the retired emulator", entries(screen), ["Dummy", "Left over", "Old Emu"])
+	check(MODE + ": the list: the catalog, then Left over and the retired emulator", entries(screen), ["Updates", "---", "Dummy", "Left over", "Old Emu"])
 	match MODE:
 		"clean", "everything":
 			dialog.answers = [true, MODE == "everything"]
@@ -5845,8 +5865,8 @@ func run() -> void:
 			await press(screen, "dummy", "Delete")
 	await create_timer(0.4).timeout  # no _fill(): the page's list_changed rebuilds the list
 	# A Delete that kept Dummy's files (delete: its data; nodialog: all of it) lists it under Left over too.
-	var after := {"clean": ["Dummy", "Left over", "Old Emu"], "everything": ["Dummy"],
-			"delete": ["Dummy", "Left over", "Dummy", "Old Emu"], "nodialog": ["Dummy", "Left over", "Dummy", "Old Emu"]}
+	var after := {"clean": ["Updates", "---", "Dummy", "Left over", "Old Emu"], "everything": ["Updates", "---", "Dummy"],
+			"delete": ["Updates", "---", "Dummy", "Left over", "Dummy", "Old Emu"], "nodialog": ["Updates", "---", "Dummy", "Left over", "Dummy", "Old Emu"]}
 	check(MODE + ": the list after", entries(screen), after[MODE])
 	if MODE == "everything":
 		check("everything: the Left over entry went: back on the list, on the first entry",

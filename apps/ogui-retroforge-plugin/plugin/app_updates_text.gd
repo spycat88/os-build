@@ -1,10 +1,13 @@
 extends RefCounted
 ## The notification app_updates.gd posts, from `retroforge-emu updates`' answer
 ## ({"updates": {id: {"name", "installed", "latest"}}, "feed"}) and what it already announced
-## (id -> version, kept in memory). No OGUI types, so tests/test-plugin.sh runs it in a stock
-## headless Godot.
+## (id -> version, kept in memory), and the texts of Apps > Updates (apps_page.gd), from the same
+## answer. No OGUI types, so tests/test-plugin.sh runs it in a stock headless Godot.
 
+const Credits := preload("credits.gd")
 const MAX_NAMED := 3  # apps a toast names; more are "and N more"
+## Apps > Updates' Check row before the first check of this shell.
+const NOT_CHECKED := "Asks the RetroForge update server which installed apps have a newer version."
 
 
 ## The updates in `answer` whose version is not the one `announced` holds for that app, by id.
@@ -45,3 +48,47 @@ static func names_text(names: Array) -> String:
 	if shown.size() == 1:
 		return str(shown[0])
 	return ", ".join(PackedStringArray(shown.slice(0, -1))) + " and " + str(shown[-1])
+
+
+## Apps > Updates: the ids of an answer's "updates", by app name (as the toast names them).
+static func ids_by_name(updates: Dictionary) -> Array:
+	var ids := updates.keys()
+	ids.sort_custom(func(a, b): return str(updates[a].get("name", a)).naturalnocasecmp_to(str(updates[b].get("name", b))) < 0)
+	return ids
+
+
+## Apps > Updates: one app's row under its name, the version it is on and the one it goes to:
+## "From 2509 to 2512".
+static func change_text(u: Dictionary) -> String:
+	return "From %s to %s" % [_v(u.get("installed")), _v(u.get("latest"))]
+
+
+## Apps > Updates: the Check row's text after a check at `at` (the clock, "15:02"). `feed` is the
+## answer's: "fresh" (the server answered), "cached" (it did not: its last answer, kept on the device),
+## null (neither: only the updates an OTA brought are known), or "failed" (`retroforge-emu updates`
+## itself failed: nothing is known).
+static func check_text(feed, count: int, at: String) -> String:
+	var found := "Every app is up to date"
+	if count > 0:
+		found = "1 update found" if count == 1 else "%d updates found" % count
+	match str(feed):  # null is "<null>"
+		"fresh":
+			return "%s. Checked at %s." % [found, at]
+		"cached":
+			return "%s. The update server could not be reached at %s: this is its last answer." % [found, at]
+		"failed":
+			return "Could not check for updates at %s." % at
+	if count == 0:
+		return "The update server could not be reached at %s: check the network connection." % at
+	return "%s. The update server could not be reached at %s." % [found, at]
+
+
+## Apps > Updates > Update all, when it is done: "3 apps updated", "2 of 3 apps updated".
+static func update_all_text(done: int, total: int) -> String:
+	if done == total:
+		return "1 app updated" if total == 1 else "%d apps updated" % total
+	return "%d of %d apps updated" % [done, total]
+
+
+static func _v(tag) -> String:
+	return Credits.version_text(str(tag)) if tag != null else "?"

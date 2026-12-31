@@ -1,8 +1,8 @@
 extends Control
 
 ## The Apps screen, opened from the main menu's Apps entry (plugin.gd): a full-screen
-## menu laid out like OGUI's Settings (settings_menu.tscn) -- every catalog emulator on the left,
-## the focused one's page on the right (apps_page.gd) under its name. Under "Left over" at the end of
+## menu laid out like OGUI's Settings (settings_menu.tscn) -- Updates first, under it a line, then every
+## catalog emulator on the left, the focused one's page on the right (apps_page.gd) under its name. Under "Left over" at the end of
 ## the list: the emulators dropped from the catalog that left files, and the catalog ones with nothing
 ## installed that still did (apps_page.gd's leftovers).
 ##
@@ -252,6 +252,12 @@ func _fill() -> void:
 	var ids: Array = page.catalog.keys()
 	ids.sort_custom(func(a, b): return _name(a).naturalnocasecmp_to(_name(b)) < 0)
 	var focus: Control = null
+	# Apps' Updates (apps_page.gd), above a line: the entry Apps opens on, unless it was left on another.
+	var updates = page.get("updates_entry")
+	if updates is String and updates != "":
+		focus = _entry(updates)
+		_list.add_child(focus)
+		_list.add_child(HSeparator.new())
 	for id in ids:
 		var entry := _entry(id)
 		_list.add_child(entry)
@@ -302,6 +308,8 @@ func _on_list_changed() -> void:
 
 
 func _name(id: String) -> String:
+	if id != "" and id == page.get("updates_entry"):
+		return "Updates"
 	var leftovers = page.get("leftovers")
 	if leftovers is Dictionary and id.begins_with(LEFTOVER):
 		return str(leftovers.get(id.trim_prefix(LEFTOVER), {}).get("name", id))

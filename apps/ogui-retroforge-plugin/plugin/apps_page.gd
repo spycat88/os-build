@@ -20,6 +20,13 @@ extends ScrollContainer
 ## home, and catalog ones with nothing installed that still did (a Delete that kept them), from
 ## `retroforge-emu leftovers`, get a page each, with what they left and Clean up (_add_leftover).
 ##
+## Updates (UPDATES, the screen's first entry, above a line): every installed app with a newer
+## version, from `retroforge-emu updates` (the nightly app feed on the OTA server, docs/ota.md "App update
+## feed"), asked when the player presses Check: each app with the version it is on and the one it goes
+## to and its own Update, then Update all, which updates them one at a time. An Update is the app
+## page's own (_install: `retroforge-emu install <id>`, which still resolves the build from GitHub and
+## checks its digest: the feed is only a hint).
+##
 ## Proton ("kind": "proton") is no catalog row: the plugin adds it (proton_entry), and its page is only
 ## the Proton rows (proton_rows: the tool with its Download / Update),
 ## which Steam, GOG and Epic games share.
@@ -43,6 +50,10 @@ const SystemNames := preload("library_roms.gd")  # its SYSTEMS
 ## Under the "Settings" title (%s: the emulator).
 const SETTINGS_NOTE := "For every %s game. To change one game only: the settings button on its page, then Emulator."
 const LEFTOVER := "leftover:"  # before a retired emulator's id, in the screen's list and emulator_id
+## The Updates page's id in the screen's list and emulator_id: no emulator id has a colon.
+const UPDATES := "updates:"
+const AppUpdatesText := preload("app_updates_text.gd")
+const UPDATES_TIMEOUT := 90.0  # s: `updates` retries the feed fetch for at most ~60 s
 const PROGRESS_POLL := 0.5  # s between download progress samples
 const CHECK_TIMEOUT := 60.0  # s a background `check` may take (two GitHub calls)
 const EXIT_TEXT := {
@@ -83,6 +94,9 @@ var emulator_id := ""
 ## of its page (plugin.gd: the tool), called at every build of that page.
 var proton_entry := Callable()
 var proton_rows := Callable()
+## The screen lists Updates first, under a line (apps_screen.gd); the other pages that share the screen
+## (Play Together, Downloads) have none.
+var updates_entry := UPDATES
 var logger := Log.get_logger("RetroForgeEmulators", Log.LEVEL.INFO)
 var _rows: VBoxContainer
 var _focus_group: FocusGroup
@@ -97,6 +111,15 @@ var _inside := false  # this page's state is the current one (it has the focus)
 var _generation := 0  # refresh() calls: only the latest one builds rows
 var _checks := {}  # emulator id -> its `retroforge-emu check` answer ({"latest", "error"})
 var _checking := {}  # emulator id -> true while its check runs
+## Updates: the last `retroforge-emu updates` answer's apps (id -> {"name", "installed", "latest"}), an
+## app leaving it once its Update worked; its "feed" ("fresh", "cached", null; "failed" when the command
+## failed) and the clock when it came ("" = no check since the shell started).
+var _updates := {}
+var _updates_feed: Variant = null
+var _updates_at := ""
+var _updates_checking := false
+var _queued := {}  # app id -> true while Update all has still to update it
+var _updating_all := false
 
 
 func setup(page_state: State, state_machine: StateMachine) -> void:
@@ -212,7 +235,9 @@ func refresh() -> void:
 	await get_tree().process_frame
 	if generation != _generation:  # a newer refresh (the list moved on) builds the rows
 		return
-	if catalog.is_empty():
+	if emulator_id == UPDATES:
+		_add_updates()
+	elif catalog.is_empty():
 		_add_label("No emulator catalog found")
 	elif catalog.has(emulator_id):
 		_add_emulator(emulator_id, catalog[emulator_id])
@@ -474,13 +499,17 @@ func _add_action_row(id: String, name_text: String, emu: Dictionary, spec: Dicti
 
 ## Download / Update / Install tested: `retroforge-emu <args>`. The installed build before (null for a
 ## first download) tells an Update that found nothing newer from one that installed.
-func _install(id: String, name_text: String, args: Array, emu: Dictionary, row: Control) -> void:
+## `row` is null when an Update all reaches an app while the page shows another one; `quiet` (Update
+## all) leaves out the "installed" toast: Update all says how many it updated once it is done. Whether
+## it worked.
+func _install(id: String, name_text: String, args: Array, emu: Dictionary, row: Control, quiet := false) -> bool:
 	if _busy.has(id):
-		return
+		return false
 	_busy[id] = true
-	_progress_rows[id] = row
-	row.disabled = true
-	row.description = "Downloading..."
+	if row:
+		_progress_rows[id] = row
+		row.disabled = true
+		row.description = "Downloading..."
 	var before = emu.get("installed")
 	var argv: Array[String] = []
 	argv.assign(args)  # Command.create takes Array[String]
@@ -489,7 +518,7 @@ func _install(id: String, name_text: String, args: Array, emu: Dictionary, row: 
 		_busy.erase(id)
 		_notify("Could not start the download of " + name_text)
 		_reload()
-		return
+		return false
 	# Progress from the size of retroforge-emu's hidden .part file, named after the catalog's tag;
 	# the size is the tested build's, close enough for a newer one.
 	var part := OS.get_environment("HOME").path_join("emulators/%s/.%s.AppImage.part" % [id, str(emu.get("pinned", ""))])
@@ -506,14 +535,140 @@ func _install(id: String, name_text: String, args: Array, emu: Dictionary, row: 
 	poll.queue_free()
 	_busy.erase(id)
 	_progress_rows.erase(id)
+	if code == 0 and args == ["install", id]:
+		_updates.erase(id)  # the newest build is in place (or GitHub had none newer): off Updates
 	if code == 0 and before != null and EmuState.unchanged(emu, _list().get(id, {})):
-		_notify(name_text + " is up to date")
+		if not quiet:
+			_notify(name_text + " is up to date")
 	elif code == 0:
-		_notify(name_text + " installed")
+		if not quiet:
+			_notify(name_text + " installed")
 	else:
 		logger.warn("retroforge-emu %s exited %d: %s" % [" ".join(args), code, cmd.stderr])
 		_notify(_failure_text(code, cmd.stderr, name_text))
 	_reload()
+	return code == 0
+
+
+## The Updates page: Check (`retroforge-emu updates`), then each app with a newer version, by name,
+## with its Update, then Update all. Lines under Check and above Update all, as the app page's.
+func _add_updates() -> void:
+	var check = row_scene.instantiate()
+	check.text = "Check for updates"
+	check.description = "Checking..." if _updates_checking else (AppUpdatesText.NOT_CHECKED if _updates_at == ""
+		else AppUpdatesText.check_text(_updates_feed, _updates.size(), _updates_at))
+	check.button_text = "Check"
+	check.separator_visible = true
+	check.disabled = _updates_checking or _updating_all  # not while Update all goes through the list
+	check.button_up.connect(_check_updates)
+	_rows.add_child(check)
+	var ids := AppUpdatesText.ids_by_name(_updates)
+	for id in ids:
+		var u: Dictionary = _updates[id]
+		var row = row_scene.instantiate()
+		row.name = "Update_" + id
+		row.text = str(u.get("name", id))
+		row.description = AppUpdatesText.change_text(u)
+		row.button_text = "Update"
+		row.separator_visible = false
+		row.button_up.connect(_update_one.bind(id, row))
+		if _busy.has(id):
+			row.disabled = true
+			row.description += ": downloading..."
+			_progress_rows[id] = row  # the rows were rebuilt: the poll shows the progress here now
+		elif _queued.has(id):
+			row.disabled = true
+			row.description += ": waiting..."
+		_rows.add_child(row)
+	if ids.is_empty():
+		return
+	_rows.add_child(HSeparator.new())
+	var all = row_scene.instantiate()
+	all.name = "UpdateAll"
+	all.text = "Update all"
+	all.description = "Updating them one at a time..."
+	if not _updating_all:
+		all.description = "Updates the app above." if ids.size() == 1 else "Updates the %d apps above, one at a time." % ids.size()
+	all.button_text = "Update all"
+	all.separator_visible = false
+	all.disabled = _updating_all
+	all.button_up.connect(_update_all)
+	_rows.add_child(all)
+
+
+## Updates > Check: `retroforge-emu updates`, one request to the OTA server (never GitHub's 60 an hour).
+func _check_updates() -> void:
+	if _updates_checking or _updating_all:
+		return
+	_updates_checking = true
+	_refresh_updates()
+	var cmd := Command.create(emu_tool, ["updates"])
+	cmd.timeout = UPDATES_TIMEOUT
+	var code := -1
+	if cmd.execute() == OK:
+		code = await cmd.finished as int
+	var parsed = JSON.parse_string(cmd.stdout) if code == 0 else null
+	_updates_checking = false
+	_updates_at = Time.get_time_string_from_system().left(5)
+	if parsed is Dictionary and parsed.get("updates") is Dictionary:
+		_updates = {}
+		for id in parsed["updates"]:
+			if parsed["updates"][id] is Dictionary:
+				_updates[id] = parsed["updates"][id]
+		_updates_feed = parsed.get("feed")
+		logger.info("app updates: %d (feed %s)" % [_updates.size(), _updates_feed])
+	else:
+		logger.warn("retroforge-emu updates exited %d: %s" % [code, cmd.stderr])
+		_updates_feed = "failed"
+	load_catalog()  # each app's Update takes its size and installed build from it
+	_refresh_updates()
+
+
+## One app's Update, as its own page's: `retroforge-emu install <id>`.
+func _update_one(id: String, row: Control) -> void:
+	if _busy.has(id) or _queued.has(id) or not catalog.has(id) or not _updates.has(id):
+		return
+	await _install(id, str(_updates[id].get("name", id)), ["install", id], catalog[id], row)
+
+
+## Update all: every app listed, one at a time (the downloads would share the network anyway), each
+## as its own Update; one toast at the end says how many it updated, a failure has its own as it comes.
+func _update_all() -> void:
+	if _updating_all:
+		return
+	var ids: Array = AppUpdatesText.ids_by_name(_updates).filter(func(id): return not _busy.has(id) and catalog.has(id))
+	if ids.is_empty():
+		return
+	_updating_all = true
+	for id in ids:
+		_queued[id] = true
+	_refresh_updates()
+	var done := 0
+	for id in ids:
+		_queued.erase(id)
+		if not _updates.has(id) or _busy.has(id) or not catalog.has(id):
+			continue  # updated on its own meanwhile, or no longer in the catalog
+		if await _install(id, str(_updates[id].get("name", id)), ["install", id], catalog[id], _update_row(id), true):
+			done += 1
+	_queued.clear()
+	_updating_all = false
+	_notify(AppUpdatesText.update_all_text(done, ids.size()))
+	_refresh_updates()
+
+
+## The Updates page's row for `id` while the page shows, else null.
+func _update_row(id: String) -> Control:
+	if emulator_id != UPDATES:
+		return null
+	var row := _rows.get_node_or_null("Update_" + id) as Control
+	if row == null or row.is_queued_for_deletion():
+		return null
+	return row
+
+
+func _refresh_updates() -> void:
+	if emulator_id == UPDATES:
+		refresh()
 
 
 ## Revert: back to the build kept from before the last switch (offline, instant): `retroforge-emu
