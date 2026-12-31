@@ -1,0 +1,42 @@
+From: Teguh Sobirin <teguh@sobir.in>
+Date: Mon, 28 Dec 2026 06:46:45 +0700
+Subject: [PATCH] drm/panel: icna35xx: Report the panel sizes in portrait
+
+The panels are portrait (1080x1920 modes), but the ICNA3512 and ICNA3520
+descriptions gave their size in landscape. The one of the AYN Odin 3 and
+the top screen of the AYN Thor is 75 x 133 mm.
+
+Signed-off-by: Teguh Sobirin <teguh@sobir.in>
+[retroforge: the size half of "drm/panel: chipone-icna35xx: Report the panel
+size" from Teguh Sobirin's AYN Odin 3 (CQ8725S) kernel series (Dec 2026),
+moved from mainline's panel-chipone-icna35xx.c to our panel-ddic-icna35xx.c
+(0530), which already reports the size. ICNA3512: Odin 2 Portal, Pocket DS
+top, Pocket EVO. ICNA3520: Odin 3, Thor top, Thor Lite. The UI scale does
+not read these (RETROFORGE_GAMESCOPE_FAKE_OUTPUT_MM does).]
+---
+diff --git a/drivers/gpu/drm/panel/panel-ddic-icna35xx.c b/drivers/gpu/drm/panel/panel-ddic-icna35xx.c
+index 738d15553..3fd541591 100644
+--- a/drivers/gpu/drm/panel/panel-ddic-icna35xx.c
++++ b/drivers/gpu/drm/panel/panel-ddic-icna35xx.c
+@@ -522,8 +522,8 @@ static const u16 mangmi_pocket_max_bl_levels[129] = {
+ static struct panel_desc icna3512_desc = {
+ 	.modes = icna3512_modes,
+ 	.num_modes = ARRAY_SIZE(icna3512_modes),
+-	.width_mm = 160,
+-	.height_mm = 89,
++	.width_mm = 89,
++	.height_mm = 160,
+ 	.bpc = 8,
+ 	.lanes = 4,
+ 	.format = MIPI_DSI_FMT_RGB888,
+@@ -547,8 +547,8 @@ static struct panel_desc icna3512_desc = {
+ static struct panel_desc icna3520_desc = {
+ 	.modes = icna3520_modes,
+ 	.num_modes = ARRAY_SIZE(icna3520_modes),
+-	.width_mm = 136,
+-	.height_mm = 68,
++	.width_mm = 75,
++	.height_mm = 133,
+ 	.bpc = 8,
+ 	.lanes = 4,
+ 	.format = MIPI_DSI_FMT_RGB888,

@@ -1,0 +1,53 @@
+From: Teguh Sobirin <teguh@sobir.in>
+Date: Wed, 23 Dec 2026 19:44:02 +0700
+Subject: [PATCH] arm64: dts: qcom: sm8750: Add the PCIe state manager and
+ display RSC registers
+
+The PCIe state manager blocks XO shutdown in system suspend unless its
+power control is overridden, and the display RSC blocks it until it went
+through its power collapse. Describe the registers of both, so that the
+drivers can deal with them.
+
+Signed-off-by: Teguh Sobirin <teguh@sobir.in>
+[retroforge: squash of "arm64: dts: qcom: sm8750: Add the PCIe state
+manager registers" and "arm64: dts: qcom: sm8750: Add the display RSC
+registers" from Teguh Sobirin's AYN Odin 3 (CQ8725S) kernel series (Dec
+2026). The "rscc" range goes after our "lutdma" one (1145). Used by 1068
+and 0412.]
+---
+diff --git a/arch/arm64/boot/dts/qcom/sm8750.dtsi b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+--- a/arch/arm64/boot/dts/qcom/sm8750.dtsi
++++ b/arch/arm64/boot/dts/qcom/sm8750.dtsi
+@@ -3407,10 +3407,12 @@
+ 				compatible = "qcom,sm8750-dpu";
+ 				reg = <0x0 0x0ae01000 0x0 0x93000>,
+ 				      <0x0 0x0aeb0000 0x0 0x3000>,
+-				      <0x0 0x0af80000 0x0 0x7000>;
++				      <0x0 0x0af80000 0x0 0x7000>,
++				      <0x0 0x0af20000 0x0 0x2000>;
+ 				reg-names = "mdp",
+ 					    "vbif",
+-					    "lutdma";
++					    "lutdma",
++					    "rscc";
+ 
+ 				interrupts-extended = <&mdss 0>;
+ 
+@@ -6038,13 +6040,15 @@
+ 			      <0x0 0x40000f20 0x0 0xa8>,
+ 			      <0x0 0x40001000 0x0 0x1000>,
+ 			      <0x0 0x40100000 0x0 0x100000>,
+-			      <0x0 0x01c03000 0x0 0x1000>;
++			      <0x0 0x01c03000 0x0 0x1000>,
++			      <0x0 0x01d07000 0x0 0x7000>;
+ 			reg-names = "parf",
+ 				    "dbi",
+ 				    "elbi",
+ 				    "atu",
+ 				    "config",
+-				    "mhi";
++				    "mhi",
++				    "sm";
+ 
+ 			#address-cells = <3>;
+ 			#size-cells = <2>;
