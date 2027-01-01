@@ -1,0 +1,40 @@
+#!/bin/sh
+# retroforge-screenshot — ask the running gamescope to save a screenshot to ~player/screenshots.
+#
+# Usage: retroforge-screenshot
+#
+# Saves to /home/player/screenshots/screenshot.png, or the first of screenshot2.png, screenshot3.png,
+# ... that does not exist yet, so an earlier screenshot is never overwritten. Prints the path.
+#
+# gamescope itself writes the file, and it runs as `player`, so the directory must belong to player.
+# Started as root (over SSH, say), this runs itself again as player first, so the mkdir below does
+# not leave a root-owned directory gamescope cannot write into.
+set -u
+
+USER_NAME=player
+DIR=/home/player/screenshots
+
+if [ "$(id -u)" -eq 0 ]; then
+  exec runuser -u "$USER_NAME" -- "$0" "$@"
+fi
+
+mkdir -p "$DIR" || { echo "retroforge-screenshot: cannot create $DIR" >&2; exit 1; }
+
+# Find the LIVE gamescope control socket rather than gamescopectl's blind gamescope-0 default (see
+# the header of the helper). It exports XDG_RUNTIME_DIR and GAMESCOPE_WAYLAND_DISPLAY.
+. /usr/lib/retroforge/gamescope-display.sh && gs_resolve_display \
+  || echo "retroforge-screenshot: no live gamescope socket; trying ${GAMESCOPE_WAYLAND_DISPLAY:-gamescope-0}" >&2
+
+out=$DIR/screenshot.png
+n=2
+while [ -e "$out" ]; do
+  out=$DIR/screenshot$n.png
+  n=$((n + 1))
+done
+
+if gamescopectl screenshot "$out"; then
+  echo "$out"
+else
+  echo "retroforge-screenshot: gamescopectl could not take the screenshot (no gamescope session?)" >&2
+  exit 1
+fi
