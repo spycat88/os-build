@@ -9,7 +9,7 @@
 # WHY THE RELEASE BINARY: upstream (retroforge-linux/steamcli, MIT) ships a static aarch64 musl build
 # with each release, checked here by sha256 against the release's SHA256SUMS. Building it would add a
 # Rust toolchain to the overlay build for the same bytes. Its only LSE atomics (33, the same in 0.1.0
-# through 0.1.13) are in the outline-atomic helpers, each of which runs its LL/SC loop on a CPU without LSE (a
+# through 0.1.14) are in the outline-atomic helpers, each of which runs its LL/SC loop on a CPU without LSE (a
 # flag read at start-up; objdump, 2026-12-08, 0.1.6 again 2026-12-09), so it runs on ARMv8.0 (SM6115) without kernel patch 0025. Its only
 # runtime need is the system CA bundle (ca-certificates, in the base).
 #
@@ -49,9 +49,13 @@
 # 0.1.13 (2026-12-29): games on old Steamworks SDKs get their own SDK's interfaces (Batman: Arkham Asylum
 # closed at start), SDK 1.47-1.52 games hear of their connections, a lobby names its server, and `game run
 # --text-input` hands a frontend the keyboard a game asks for. LSE scan 2026-12-29: as 0.1.10.
+# 0.1.14 (2027-01-01): Linux games that use Steam Input get their controllers, with rumble and the game's
+# own Xbox layout (Half-Life 2 saw none), read as Steam writes layouts; buttons have Steam's numbers, so a
+# game shows the right button's picture; GetAnalogActionData no longer writes past a 32-bit game's 13 bytes;
+# zbus 5.19.3 for RUSTSEC-2026-0740, -0741 and -0752. LSE scan 2027-01-01: steamcli 33 and sdkarm64 20, as 0.1.10.
 
 pkgname=steamcli
-pkgver=0.1.13
+pkgver=0.1.14
 pkgrel=1
 pkgdesc='Headless Steam client: install and update games, sync Steam Cloud saves'
 arch=('aarch64')
@@ -61,7 +65,7 @@ depends=('ca-certificates')
 options=('!strip' '!debug')
 _dir="${pkgname}-${pkgver}-aarch64-linux-musl"
 source=("${_dir}.tar.gz::${url}/releases/download/v${pkgver}/${_dir}.tar.gz")
-sha256sums=('aa321999e666c98fcbcb67e85c15ef1abab87ad8d929dd684258f34902b1093e')
+sha256sums=('6da159049446a4e04cb1f0a635b3b3af6b7b4c1ac8c7e53f44b8fe63d4ae3af1')
 
 package() {
   cd "${_dir}"

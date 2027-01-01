@@ -5,7 +5,7 @@
 #
 # In PKGS (rootfs/customize-base.sh), so on every image and in rootfs/manifest.lock.
 #
-# Version: 0.1.13 (2026-12-29: old SDKs' own interfaces, lobby servers, a frontend's keyboard). See the PKGBUILD header to bump.
+# Version: 0.1.14 (2027-01-01: Steam Input controllers for Linux games, Steam's button numbers). See the PKGBUILD header to bump.
 name: steamcli
 pkgbuild_local: PKGBUILD
 pkgrel_suffix: 1
