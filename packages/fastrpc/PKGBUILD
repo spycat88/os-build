@@ -1,0 +1,58 @@
+# fastrpc — Qualcomm's FastRPC userspace, libcdsprpc only. DEV IMAGES ONLY (the developer tools
+# pack, PACK_PKGS in rootfs/customize-base.sh).
+#
+# WHY IT IS HERE: the QAIRT SDK's QNN tools (packages/qairt/pack.pin) run models on the CDSP. Their
+# DSP and HTP stubs (libQnnDspV66Stub.so, libQnnHtpV*Stub.so) link libcdsprpc.so, the client side
+# of FastRPC: it opens /dev/fastrpc-cdsp, starts the unsigned PD, and serves the DSP the skel
+# libraries it asks for. Without it, qnn-platform-validator reports the DSP backend unavailable.
+#
+# WHERE THE DSP FINDS ITS LIBRARIES: 1.0.10 asks the DSP its architecture (the ARCH_VER
+# capability) and looks in <config base dir>/hexagon/v<arch>, here /usr/share/qcom/hexagon/v75 on
+# an SM8650, before ADSP_LIBRARY_PATH's fallbacks (/usr/lib/rfsa/adsp, /usr/lib/dsp).
+# packages/qairt/pack.pin puts the SDK's unsigned skels there.
+#
+# WHY ONLY libcdsprpc, when upstream builds libadsprpc, libsdsprpc, the *_default_listener
+# libraries and the adsprpcd/cdsprpcd/sdsprpcd daemons with units and a udev rule: hexagonrpcd
+# already serves the ADSP's and SDSP's sensors PDs (packages/hexagonrpcd), and upstream's udev rule
+# would start its own adsprpcd/sdsprpcd on the same nodes. QNN needs the CDSP client library and
+# nothing else. The fastrpc user and the /dev/fastrpc-* group come from hexagonrpcd's package.
+#
+# To bump: change pkgver and its sha256sum together (GitHub tag tarball, taken 2027-01-01). makepkg
+# runs with --skipinteg in this tree, so prepare() verifies it itself.
+
+pkgname=fastrpc
+pkgver=1.0.10
+pkgrel=1
+pkgdesc='Qualcomm FastRPC client library for the CDSP (libcdsprpc only)'
+arch=('aarch64')
+url='https://github.com/quic/fastrpc'
+license=('BSD-3-Clause')
+depends=('glibc' 'libyaml' 'libbsd')
+makedepends=('autoconf' 'automake' 'libtool')
+source=("fastrpc-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('57665400288c65ca012c689e7b74e23194919dbd4f703440b493385ad66751fc')
+
+prepare() {
+  echo "${sha256sums[0]}  ${source[0]%%::*}" | sha256sum -c - >/dev/null \
+    || { echo "checksum mismatch: ${source[0]%%::*}" >&2; return 1; }
+  cd "fastrpc-${pkgver}"
+  # build-overlay.sh injects `patch -p1 < "$srcdir/<patch>"` for each source.pin `patches:` entry
+  # right here, after the first `cd`. Keep this `cd` as the first one in prepare().
+  autoreconf --force --install
+}
+
+build() {
+  cd "fastrpc-${pkgver}"
+  ./configure --prefix=/usr --sbindir=/usr/bin
+  make -C src libcdsprpc.la
+}
+
+package() {
+  cd "fastrpc-${pkgver}"
+  install -d "${pkgdir}/usr/lib"
+  # libtool's install keeps the soname links (libcdsprpc.so -> .so.1 -> .so.1.0.0); the stubs
+  # NEED the unversioned libcdsprpc.so.
+  ./libtool --mode=install install -m755 src/libcdsprpc.la "${pkgdir}/usr/lib/" >/dev/null
+  rm -f "${pkgdir}/usr/lib/libcdsprpc.la"
+  install -Dm644 LICENSE.txt "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

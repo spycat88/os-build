@@ -1,0 +1,20 @@
+# fastrpc — Qualcomm's FastRPC client library, libcdsprpc only, built FROM SOURCE via a
+# retroforge-owned PKGBUILD (packages/fastrpc/PKGBUILD). DEV IMAGES ONLY: it is in PACK_PKGS
+# (rootfs/customize-base.sh), so it lands in the developer tools pack, has no rootfs/manifest.lock
+# row, and a release base never installs it. The overlay repo carries it, and the pack's by-name
+# `pacman -S` finds it there.
+#
+# Why: the QNN tools of packages/qairt/pack.pin (qnn-platform-validator, qnn-net-run) reach the
+# CDSP through libcdsprpc.so, which their DSP/HTP stubs link. Neither the holo snapshot nor the
+# upstream aarch64 base packages it.
+#
+# Fields (see packages/README.md):
+#   name           pkgname (must match the PKGBUILD); also the work/ build-dir + repo entry
+#   pkgbuild_local path (relative to this dir) to the checked-in PKGBUILD to build
+#   pkgrel_suffix  numeric suffix appended to the PKGBUILD's pkgrel so pacman prefers our build
+#
+# To bump: edit pkgver + sha256sums in packages/fastrpc/PKGBUILD, then refresh its
+# mirror/sources.lock row (python3 tools/source-mirror/lock.py, keep only that row).
+name: fastrpc
+pkgbuild_local: PKGBUILD
+pkgrel_suffix: 1

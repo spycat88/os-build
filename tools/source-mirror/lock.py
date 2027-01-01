@@ -28,6 +28,9 @@ rename them otherwise. Two rows wanting one asset name for different content sto
 
 Where the hashes come from:
   - kernel/SOURCE.pin, packages/mesa-x86/guest.pin, packages/*/{prebuilt,pack}.pin: their sha256.
+    A prebuilt or pack pin with `mirror: no` gets no row (packages/qairt/pack.pin: 2.35 GB, over
+    GitHub's 2 GiB asset limit, and Qualcomm's to publish); rf-fetch then checks it against the
+    pin's own sha256 and fetches it from upstream.
   - packages/*/source.pin: the PKGBUILD (local, or the holo one at pkgbuild_ref, which is itself a
     file row) and its source[]/source_aarch64[] with sha256sums. A source with only b2sums or SKIP
     is downloaded once here and hashed, so the mirror still pins it.
@@ -275,6 +278,8 @@ def main():
                  "packages/mesa-x86/guest.pin"))
     for pp in sorted([*(ROOT / "packages").glob("*/prebuilt.pin"), *(ROOT / "packages").glob("*/pack.pin")]):
         p = pin(pp)
+        if p.get("mirror") == "no":  # over GitHub's 2 GiB asset limit, or not ours to republish
+            continue
         rows.append((p["sha256"], "file", p["url"], f"prebuilt/{asset(p['url'].rsplit('/', 1)[1])}",
                      f"packages/{pp.parent.name}/{pp.name}"))
     for sp in sorted((ROOT / "packages").glob("*/source.pin")):

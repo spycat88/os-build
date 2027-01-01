@@ -27,15 +27,16 @@ in each driver: Perfetto costs the release image 4.2 MB instead of 16.9 MB.
 
 tracebox, gdb, valgrind, renderdoc (`renderdoccmd`, `qrenderdoc` and the Vulkan capture layer,
 enabled by `ENABLE_VULKAN_RENDERDOC_CAPTURE=1`), perf, trace-cmd, nvtop, htop, strace, glibc's debug
-symbols (valgrind will not start without ld.so's) and the freedreno tools (fdperf, pps-producer,
-cffdump, crashdec, replay, computerator, rddecompiler, generate_rd, qrisc). Too big for the root
+symbols (valgrind will not start without ld.so's), the freedreno tools (fdperf, pps-producer,
+cffdump, crashdec, replay, computerator, rddecompiler, generate_rd, qrisc) and Qualcomm's QNN tools
+(`qnn-platform-validator`, `qnn-net-run`; below). Too big for the root
 slot, so it is a system extension on `/home`. All of it is dev images only. A release image has
 none of it: no switch, units, polkit rule, `retroforge-trace`, pack, merge script or
 `SYSEXT_LEVEL`; of the developer tools it carries only Mesa's Perfetto (above).
 
 1. `rootfs/customize-base.sh` (dev builds) installs `PACK_PKGS`, and whatever of their dependencies
    the base lacks, into `work/devpack/root`, and puts each `packages/*/pack.pin` file (tracebox)
-   there too.
+   and zip (qairt) there too.
 2. `rootfs/lib-assemble-devpack.sh` turns its `/usr` into `out/images/retroforge-devtools.raw`
    (squashfs), and installs the switch's units, polkit rule, `retroforge-trace` and the merge
    script (`rootfs/devpack/`). Its `SYSEXT_LEVEL`
@@ -54,3 +55,25 @@ Not covered:
 - Internal installs and factory reset (which deletes `/home/.retroforge`) leave no pack.
 - Files the packages put outside `/usr` are left out, except Vulkan layer manifests, which move to
   `/usr/share/vulkan`.
+
+## QNN tools
+
+`qnn-platform-validator` and `qnn-net-run`, from Qualcomm's AI Runtime SDK (QAIRT 2.47,
+`packages/qairt/pack.pin`), with the QNN CPU, GPU, DSP and HTP backends in `/usr/lib` and the
+DSP-side skels in `/usr/share/qcom/hexagon/v<arch>`. They reach the CDSP through `libcdsprpc`
+(`packages/fastrpc`), which asks the DSP its architecture and loads the matching skels, so one pack
+serves every SoC. They are run as root over SSH; `/dev/fastrpc-cdsp` is not open to the player.
+
+```sh
+qnn-platform-validator --backend all --testBackend   # which backends this device runs
+qnn-platform-validator --backend dsp --coreVersion --libVersion
+qnn-net-run --backend libQnnHtp.so --retrieve_context model.bin --input_list inputs.txt
+```
+
+Which backend a SoC gets (the SDK's own table): SM6115 and SM8250 the DSP backend (v66), SM8550,
+QCS8550 and SM7675 HTP v73, SM8650 HTP v75, SM8750 and CQ8725S HTP v79. SDM845 and SM4450 have
+neither in QAIRT, so only the CPU backend runs; Eliza is not in the table. The GPU backend needs
+Qualcomm's Adreno OpenCL, which the images do not carry. Not yet run on a device.
+
+Not mirrored: the SDK zip is fetched from Qualcomm on every clean dev build (2.35 GB, cached in
+`work/prebuilt/qairt.zip` after the first).

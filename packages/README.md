@@ -38,8 +38,14 @@ Currently there is one pin: `pygame-ce/` (2.5.8, `kind: zip`, an aarch64 wheel).
 a pin until then, moved to a from-source overlay package with its 0.82.0 bump (it now carries a
 patch — upstream PR #757, input layers — and a patched package must be built, not pinned).
 
-A `pack.pin` has the same fields, `kind: file` only, and goes into the dev images' developer tools
-pack instead of the base (docs/developer-tools.md): `tracebox/`. It is not in the release lock.
+A `pack.pin` has the same fields, `kind: file` or `kind: zip`, and goes into the dev images'
+developer tools pack instead of the base (docs/developer-tools.md): `tracebox/` (a file) and
+`qairt/` (a zip). A zip pack pin names the archive paths it takes in `only` (required, bsdtar
+patterns joined by commas) and may place them with `rename` (bsdtar `-s` substitutions joined by
+commas), so an SDK's files land straight in `/usr`; it takes no `strip` or `mode`, and its files
+lose the zip's group and other write bits. It is not in the release lock. `mirror: no` keeps a
+pin out of `mirror/sources.lock` (`qairt/`: 2.35 GB, over GitHub's 2 GiB asset limit, and
+Qualcomm's to publish), so it is fetched from upstream only.
 
 ## Built here, never in the image: `mesa-x86/`
 
@@ -334,6 +340,9 @@ Current overlay (every `source.pin` here names a local PKGBUILD):
   (no brightness slider without it). Not in the holo snapshot.
 - `f3/` — **local PKGBUILD**: f3 `10.0`, `f3probe` only, the format dialog's SD-card validation test.
   AUR-only.
+- `fastrpc/` — **local PKGBUILD**: quic/fastrpc `1.0.10`, `libcdsprpc` only, the CDSP client library
+  the QNN tools of `qairt/pack.pin` link. Developer tools pack only (`PACK_PKGS`), so it has no lock
+  row.
 - `fftest/` — **local PKGBUILD**: linuxconsoletools' `fftest` `1.8.1` only. Dev images only
   (`DEV_PKGS`), so it has no lock row.
 - `hexagonrpcd/` — **local PKGBUILD**: hexagonrpcd `0.5.0`, the FastRPC file server the DSPs'

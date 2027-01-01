@@ -7,8 +7,8 @@
 # assembler's globals: $BASE, $stage, $IMGDIR, $ROOT. A release image carries none of it.
 #
 # customize-base.sh installs PACK_PKGS (gdb, valgrind, renderdoc, perf, trace-cmd, the freedreno
-# tools...), packages/*/pack.pin (tracebox) and whatever of their dependencies the base lacks into
-# work/devpack/root. devpack_image turns that tree into out/images/retroforge-devtools.raw, a
+# tools, fastrpc...), packages/*/pack.pin (tracebox, qairt) and whatever of their dependencies the
+# base lacks into work/devpack/root. devpack_image turns that tree into out/images/retroforge-devtools.raw, a
 # system extension: make-sdcard.sh puts it in
 # /home/.retroforge/devtools/<level>/ and /usr/lib/retroforge/devtools-pack merges it over /usr
 # while Settings > Developer > Developer tools is on. <level> is the image's SYSEXT_LEVEL, a hash of

@@ -1,0 +1,48 @@
+# qairt — qnn-platform-validator and qnn-net-run from Qualcomm's AI Runtime SDK (QAIRT, formerly
+# the Qualcomm AI Engine Direct / QNN SDK), with the QNN backends they load. DEV BUILDS ONLY: a
+# pack.pin, so the developer tools pack carries it (Settings > General > Developer tools) and a
+# release image never does. Not in the holo snapshot; the SDK is a single 2.35 GB zip.
+#
+#   qnn-platform-validator --backend all --testBackend    which of CPU, GPU, DSP/HTP this device runs
+#   qnn-net-run --backend libQnnHtp.so --model ... / --retrieve_context ...   run a model
+#
+# WHAT IT TAKES FROM THE ZIP (only), and where it puts it (rename):
+#   bin/aarch64-oe-linux-gcc11.2/{qnn-net-run,qnn-platform-validator}   -> /usr/bin
+#   lib/aarch64-oe-linux-gcc11.2/ the QNN backends (Cpu, Gpu, Dsp, Htp, HtpPrepare, System,
+#     ModelDlc), every stub and net-run extension, libPlatformValidatorShared and libcalculator
+#                                                                        -> /usr/lib
+#   lib/hexagon-v<N>/unsigned/ the DSP-side skels and the calculator skel the validator's DSP test
+#     loads, for v66 (SM6115, SM8250: the DSP backend) and v68-v81 (HTP)
+#                                                                        -> /usr/share/qcom/hexagon/v<N>
+#   LICENSE.pdf, QNN_NOTICE.txt                                          -> /usr/share/licenses/qairt
+# The binaries' RPATH is $ORIGIN/../lib, so /usr/bin finds /usr/lib with no wrapper.
+# libcdsprpc (packages/fastrpc, in the same pack) asks the CDSP its architecture and looks for the
+# skels in /usr/share/qcom/hexagon/v<arch> first, so the one pack serves every SoC. ADSP_LIBRARY_PATH
+# still overrides that. Left out: SNPE, Genie, the Qairt* backends, LPAI, HTA, the QEMU drivers, the
+# converters and profilers (host-side tools), and the Android/Ubuntu/Windows builds.
+#
+# The gcc11.2 OE build wants glibc 2.34+, libstdc++, libgcc_s and libatomic, all in the base.
+#
+# Hexagon arch per SoC (the SDK's own table): SM6115, SM8250 v66 (DSP backend); SM8550/QCS8550,
+# SM7675 v73; SM8650 v75; SM8750/CQ8725S v79. SDM845 (v65) and SM4450 have no DSP/HTP backend in
+# QAIRT: there the tools run the CPU backend only. Eliza (SM7750) is not in the table yet.
+# The GPU backend needs Qualcomm's Adreno OpenCL, which these images do not carry (Mesa's
+# freedreno); expect the validator to report GPU unavailable.
+#
+# NOT MIRRORED (mirror: no): at 2.35 GB the zip is over the 2 GiB a GitHub release asset may be,
+# and Qualcomm's licence (LICENSE.pdf) does not let us republish the whole SDK. lock.py leaves it
+# out of mirror/sources.lock, so rf-fetch goes to Qualcomm directly. The URL is where
+# softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/<v>/v<v>.zip
+# redirects to (without its :443, which some proxies refuse).
+#
+# To bump: take the new version from https://softwarecenter.qualcomm.com/catalog/item/Qualcomm_AI_Runtime_Community,
+# download it, set version + url + sha256 together, and check every `only` pattern still matches
+# (unzip -l; bsdtar fails the build on one that matches nothing).
+name: qairt
+version: 2.47.0.260601
+url: https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.47.0.260601/v2.47.0.260601.zip
+sha256: d3497e110eae82c35a9152a93c0a18bbede402aaf9faa7a97c8079eb0f522b01
+kind: zip
+mirror: no
+only: qairt/*/bin/aarch64-oe-linux-gcc11.2/qnn-net-run,qairt/*/bin/aarch64-oe-linux-gcc11.2/qnn-platform-validator,qairt/*/lib/aarch64-oe-linux-gcc11.2/libPlatformValidatorShared.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libcalculator.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnnCpu.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnnGpu.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnnDsp.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnnHtp.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnnHtpPrepare.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnnSystem.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnnModelDlc.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnn*Stub.so,qairt/*/lib/aarch64-oe-linux-gcc11.2/libQnn*NetRunExtensions.so,qairt/*/lib/hexagon-v*/unsigned/libCalculator_skel.so,qairt/*/lib/hexagon-v*/unsigned/libQnnDspV66.so,qairt/*/lib/hexagon-v*/unsigned/libQnnDspV66Skel.so,qairt/*/lib/hexagon-v*/unsigned/libQnnHtpV[0-9][0-9].so,qairt/*/lib/hexagon-v*/unsigned/libQnnHtpV[0-9][0-9]Skel.so,qairt/*/lib/hexagon-v*/unsigned/libQnnHtpNetRunExtensions.so,qairt/*/lib/hexagon-v*/unsigned/libQnnSystem.so,qairt/*/LICENSE.pdf,qairt/*/QNN_NOTICE.txt
+rename: |^qairt/[^/]*/bin/aarch64-oe-linux-gcc11.2/|usr/bin/|,|^qairt/[^/]*/lib/aarch64-oe-linux-gcc11.2/|usr/lib/|,|^qairt/[^/]*/lib/hexagon-\(v[0-9]*\)/unsigned/|usr/share/qcom/hexagon/\1/|,|^qairt/[^/]*/\([^/]*\)$|usr/share/licenses/qairt/\1|

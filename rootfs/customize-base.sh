@@ -276,7 +276,9 @@ DEV_PKGS=(evtest usbutils xorg-xprop xorg-xwininfo alsa-utils nano fftest)
 # pps-producer, cffdump, crashdec, replay; mesa-freedreno-extra-tools: computerator, rddecompiler,
 # generate_rd, qrisc. glibc-debug (core-debug repo): ld.so's symbols, without which valgrind
 # will not start on aarch64. tracebox, which is no package, comes from packages/tracebox/pack.pin.
-PACK_PKGS=(gdb valgrind renderdoc perf trace-cmd nvtop htop strace mesa-freedreno-tools mesa-freedreno-extra-tools glibc-debug)
+# fastrpc (overlay, libcdsprpc only): the CDSP client library the QNN tools of
+# packages/qairt/pack.pin (qnn-platform-validator, qnn-net-run) link through their DSP/HTP stubs.
+PACK_PKGS=(gdb valgrind renderdoc perf trace-cmd nvtop htop strace mesa-freedreno-tools mesa-freedreno-extra-tools glibc-debug fastrpc)
 
 # Precompiled external packages: every packages/<name>/prebuilt.pin (url + sha256 + strip)
 # is fetched on the host and extracted into the base. PREBUILT_DIR stages the verified
@@ -292,20 +294,36 @@ PREBUILT_DIR="$ROOT/work/prebuilt"
 PACMAN_CACHE="$ROOT/work/pacman-cache"
 mkdir -p "$PACMAN_CACHE"
 PREBUILT_PINS=("$ROOT"/packages/*/prebuilt.pin)
-# packages/*/pack.pin: a prebuilt file for the developer tools pack, never the base. Dev builds
-# fetch and verify it like a prebuilt.pin; the container places it in the pack tree.
+# packages/*/pack.pin: a prebuilt file or zip for the developer tools pack, never the base. Dev
+# builds fetch and verify it like a prebuilt.pin; the container places it in the pack tree.
 PACK_PINS=()
 if [ "${RETROFORGE_DEV:-}" = "1" ]; then PACK_PINS=("$ROOT"/packages/*/pack.pin); fi
 pin_field() { sed -n "s/^$2:[[:space:]]*//p" "$1" | head -1; }
-# One row per pack pin: `name sha256 dest mode`, the container`s placement list.
+# One row per pack pin: `name sha256 kind dest mode only rename`, the container`s placement list.
+#   kind: file  copied to `dest`, the full destination FILE path, with `mode` (default 0644).
+#   kind: zip   unpacked into `dest` (default /) with bsdtar: `only` names the archive paths to take
+#               (bsdtar patterns joined by commas, required, as a whole SDK is rarely wanted) and
+#               `rename` the bsdtar -s substitutions that place them (joined by commas, optional).
+#               An SDK's tree then lands straight in /usr, and the pack needs no launcher scripts
+#               (packages/qairt/pack.pin).
+# Empty fields are '-' so the columns cannot shift; none may hold whitespace.
 pack_manifest() {
-  local pin
+  local pin kind dest mode only rename
   for pin in ${PACK_PINS[@]+"${PACK_PINS[@]}"}; do
     [ -e "$pin" ] || continue
-    [ "$(pin_field "$pin" kind)" = file ] && [ -n "$(pin_field "$pin" dest)" ] \
-      || { echo "$pin: a pack pin is kind: file with a dest" >&2; exit 1; }
-    printf '%s %s %s %s\n' "$(pin_field "$pin" name)" "$(pin_field "$pin" sha256)" \
-      "$(pin_field "$pin" dest)" "$(pin_field "$pin" mode | grep . || echo 0644)"
+    kind="$(pin_field "$pin" kind)"; dest="$(pin_field "$pin" dest)"; mode="$(pin_field "$pin" mode)"
+    only="$(pin_field "$pin" only)"; rename="$(pin_field "$pin" rename)"
+    case "$kind" in
+      file) [ -n "$dest" ] && [ -z "$only$rename" ] \
+              || { echo "$pin: a kind: file pack pin has a dest, and no only or rename" >&2; exit 1; } ;;
+      zip)  [ -n "$only" ] && [ -z "$mode" ] \
+              || { echo "$pin: a kind: zip pack pin has an only, and no mode" >&2; exit 1; } ;;
+      *)    echo "$pin: a pack pin is kind: file or kind: zip" >&2; exit 1 ;;
+    esac
+    [[ "$dest$only$rename" != *[[:space:]]* ]] \
+      || { echo "$pin: dest, only and rename hold no whitespace" >&2; exit 1; }
+    printf '%s %s %s %s %s %s %s\n' "$(pin_field "$pin" name)" "$(pin_field "$pin" sha256)" "$kind" \
+      "${dest:--}" "${mode:-0644}" "${only:--}" "${rename:--}"
   done | sort
 }
 PACK_MANIFEST="$(pack_manifest)"
@@ -665,10 +683,35 @@ ctr run --rm --platform linux/arm64 -v "$PREBUILT_DIR":/prebuilt:ro \
     pacman -r /devpack/root --dbpath /devpack/db --config /devpack/pacman.conf \
       --cachedir /var/cache/pacman/pkg --noscriptlet \
       -Sy --noconfirm --needed --disable-download-timeout "${packpkgs[@]}"
-    # packages/*/pack.pin files (tracebox), staged and verified by the host.
+    # packages/*/pack.pin files (tracebox) and zips (qairt), staged and verified by the host.
     if [ -s /prebuilt/pack.files ]; then
-      while read -r p_name p_sha p_dest p_mode; do
-        install -D -m "$p_mode" "/prebuilt/$p_name.blob" "/devpack/root$p_dest"
+      while read -r p_name p_sha p_kind p_dest p_mode p_only p_rename; do
+        : "$p_sha"
+        case "$p_kind" in
+          file)
+            install -D -m "$p_mode" "/prebuilt/$p_name.blob" "/devpack/root$p_dest"
+            ;;
+          zip)
+            if [ "$p_dest" = "-" ]; then p_dest=/; fi
+            p_args=()
+            IFS=, read -ra p_patterns <<<"$p_only"
+            for p_pattern in "${p_patterns[@]}"; do p_args+=(--include "$p_pattern"); done
+            if [ "$p_rename" != "-" ]; then
+              IFS=, read -ra p_subs <<<"$p_rename"
+              for p_sub in "${p_subs[@]}"; do p_args+=(-s "$p_sub"); done
+            fi
+            # A staging directory, so the zip`s own modes (Qualcomm`s are 0777) are evened out
+            # before anything reaches the pack tree. bsdtar fails when an --include pattern
+            # matches nothing, so a release that moved a file fails the build.
+            rm -rf "/devpack/zip-$p_name"
+            mkdir -p "/devpack/zip-$p_name"
+            bsdtar -C "/devpack/zip-$p_name" --no-same-owner "${p_args[@]}" -xf "/prebuilt/$p_name.zip"
+            chmod -R go-w "/devpack/zip-$p_name"
+            mkdir -p "/devpack/root$p_dest"
+            cp -a "/devpack/zip-$p_name/." "/devpack/root$p_dest/"
+            rm -rf "/devpack/zip-$p_name"
+            ;;
+        esac
       done < /prebuilt/pack.files
     fi
   fi
