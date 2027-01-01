@@ -921,6 +921,15 @@ thread. With `0072` it built none, the thread logged 6 of 6 in about 1.8 s, and 
 not move. The two- and three-layer keys came later (2026-12-22, from the code and the Mac VM's log), so
 the thread's time with them has not been measured on a board.
 
+`0073` — **`gamescopectl screenshot <path> <type>` keeps its type.** gamescopectl sent only the first
+argument after the command, and the private protocol carries one value string, so the type was lost
+and every screenshot was base-plane only: the game without OpenGamepadUI or the performance overlay on
+top. gamescopectl now joins every argument after the command with spaces, and the `screenshot` command
+takes a number after the last space of that string as the type (1 base plane, 2 all real layers, 3 full
+composition). A path with spaces still works, unless its last word is a number. `retroforge-screenshot`
+asks for 3. Any other command given more than one argument now gets them joined where the rest used to
+be dropped; nothing here calls one that way.
+
 Drop the patch files here with those exact names (or rename and update `source.pin`'s
 `patches:` line). **Until a declared patch is present, `make overlay` / `make base` fail fast**
 with a clear "missing patch" message from `build-overlay.sh`.

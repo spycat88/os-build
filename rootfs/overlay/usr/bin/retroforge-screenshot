@@ -1,0 +1,43 @@
+#!/bin/sh
+# retroforge-screenshot — ask the running gamescope to save a screenshot to ~player/roms/screenshots.
+#
+# Usage: retroforge-screenshot
+#
+# Saves what is on screen, overlays included, to /home/player/roms/screenshots/screenshot.png, or
+# the first of screenshot2.png, screenshot3.png, ... that does not exist yet, so an earlier
+# screenshot is never overwritten. Prints the path.
+#
+# gamescope itself writes the file, and it runs as `player`, so the directory must belong to player.
+# Started as root (over SSH, say), this runs itself again as player first, so the mkdir below does
+# not leave a root-owned directory gamescope cannot write into.
+set -u
+
+USER_NAME=player
+DIR=/home/player/roms/screenshots
+
+if [ "$(id -u)" -eq 0 ]; then
+  exec runuser -u "$USER_NAME" -- "$0" "$@"
+fi
+
+mkdir -p "$DIR" || { echo "retroforge-screenshot: cannot create $DIR" >&2; exit 1; }
+
+# Find the LIVE gamescope control socket rather than gamescopectl's blind gamescope-0 default (see
+# the header of the helper). It exports XDG_RUNTIME_DIR and GAMESCOPE_WAYLAND_DISPLAY.
+. /usr/lib/retroforge/gamescope-display.sh && gs_resolve_display \
+  || echo "retroforge-screenshot: no live gamescope socket; trying ${GAMESCOPE_WAYLAND_DISPLAY:-gamescope-0}" >&2
+
+out=$DIR/screenshot.png
+n=2
+while [ -e "$out" ]; do
+  out=$DIR/screenshot$n.png
+  n=$((n + 1))
+done
+
+# Type 3 is the full composition: the game with OpenGamepadUI and the performance overlay on top. The
+# default (1) is the game alone. Our gamescope patch 0073 is what carries the type through gamescopectl.
+if gamescopectl screenshot "$out" 3; then
+  echo "$out"
+else
+  echo "retroforge-screenshot: gamescopectl could not take the screenshot (no gamescope session?)" >&2
+  exit 1
+fi

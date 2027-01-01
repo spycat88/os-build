@@ -1,0 +1,75 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 13:13:28 +0000
+Subject: [PATCH] gamescopectl: pass the screenshot type through
+
+gamescopectl sent only the first argument after the command, and the
+private protocol carries a single value string, so "gamescopectl
+screenshot <path> <type>" lost its type and every screenshot was
+base-plane only: the game, without the shell or the performance overlay
+on top.
+
+Join every argument after the command with spaces in gamescopectl, and
+let the screenshot command take a number after the last space of its one
+argument as the type. "gamescopectl screenshot /path.png 3" now saves the
+full composition.
+---
+ src/Apps/gamescopectl.cpp | 10 +++++++++-
+ src/steamcompmgr.cpp      | 20 ++++++++++++++++----
+ 2 files changed, 25 insertions(+), 5 deletions(-)
+
+diff --git a/src/Apps/gamescopectl.cpp b/src/Apps/gamescopectl.cpp
+index a7a017a..8d5d65f 100644
+--- a/src/Apps/gamescopectl.cpp
++++ b/src/Apps/gamescopectl.cpp
+@@ -126,7 +126,15 @@ namespace gamescope
+         }
+ 
+         std::string szArg1 = std::string{ args[0] };
+-        std::string szArg2 = args.size() == 1 ? "" : std::string{ args[1] };
++        // The protocol carries one value string: join every argument after the
++        // command with spaces, so "screenshot <path> <type>" keeps its type.
++        std::string szArg2;
++        for ( size_t i = 1; i < args.size(); i++ )
++        {
++            if ( i > 1 )
++                szArg2 += ' ';
++            szArg2 += args[i];
++        }
+ 
+         gamescope_private_execute( m_pGamescopePrivate, szArg1.c_str(), szArg2.c_str() );
+         wl_display_roundtrip( m_pDisplay );
+diff --git a/src/steamcompmgr.cpp b/src/steamcompmgr.cpp
+index 69e15e7..4d45cba 100644
+--- a/src/steamcompmgr.cpp
++++ b/src/steamcompmgr.cpp
+@@ -1687,14 +1687,26 @@ namespace gamescope
+ 		if ( args.size() > 1 )
+ 			szPath = args[1];
+ 
+-		gamescope_control_screenshot_type eScreenshotType = GAMESCOPE_CONTROL_SCREENSHOT_TYPE_BASE_PLANE_ONLY;
++		std::optional<uint32_t> oType;
+ 		if ( args.size() > 2 )
++			oType = Parse<uint32_t>( args[2] );
++		else if ( size_t nSpace = szPath.rfind( ' ' ); nSpace != std::string_view::npos )
+ 		{
+-			std::optional<uint32_t> oType = Parse<uint32_t>( args[2] );
+-			if ( oType )
+-				eScreenshotType = static_cast<gamescope_control_screenshot_type>( *oType );
++			// gamescopectl sends everything after the command as one string, so
++			// "screenshot <path> <type>" arrives as one argument: a number after
++			// the last space is the type.
++			std::string_view szTail = szPath.substr( nSpace + 1 );
++			if ( !szTail.empty() && szTail.find_first_not_of( "0123456789" ) == std::string_view::npos )
++			{
++				oType = Parse<uint32_t>( szTail );
++				szPath = szPath.substr( 0, nSpace );
++			}
+ 		}
+ 
++		gamescope_control_screenshot_type eScreenshotType = GAMESCOPE_CONTROL_SCREENSHOT_TYPE_BASE_PLANE_ONLY;
++		if ( oType )
++			eScreenshotType = static_cast<gamescope_control_screenshot_type>( *oType );
++
+ 		gamescope::CScreenshotManager::Get().TakeScreenshot( gamescope::GamescopeScreenshotInfo
+ 		{
+ 			.szScreenshotPath      = std::string( szPath ),
