@@ -60,6 +60,14 @@ prepare() {
   # build-overlay.sh injects `patch -p1 < "$srcdir/<patch>"` for each source.pin `patches:` entry
   # right here, after the first `cd`. Keep this `cd` as the first statement in prepare().
   #
+  # Drop upstream's `codegen-units = 1` from [profile.release], as ShadowApex (upstream's lead)
+  # suggested: one codegen unit makes rustc compile each crate on a single thread, so the build
+  # crawls. Cargo's release default (16 units) compiles in parallel; `lto = true` stays, so the
+  # binary is still whole-program optimised. A sed, not a patch, so it survives a bump
+  # untouched; the check fails the build if upstream renames or drops the line.
+  grep -qx 'codegen-units = 1' Cargo.toml || { echo "inputplumber: no codegen-units = 1 in Cargo.toml" >&2; return 1; }
+  sed -i '/^codegen-units = 1$/d' Cargo.toml
+  #
   # Fetch every crate now so build() can run --frozen: this is the one step that needs the
   # network, and failing here is clearer than failing mid-compile.
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
