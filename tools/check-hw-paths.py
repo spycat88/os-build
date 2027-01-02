@@ -91,6 +91,7 @@ PANELS = {
     "anbernic,rg-dds-bottom-panel": "borrows",  # 0596
     "retroidpocket,duolite-plus-hx83112a": "borrows",  # 0563
     "retroidpocket,duolite-plus-gh7005": "borrows",    # 0564
+    "retroidpocket,duolite-hx83112a": "borrows",      # 0566 (mangmi,hx83112a's driver)
     "ayn,odin-m0-panel": "borrows",         # 0599
     "ayn,odin-m2-panel": "borrows",         # 0599
     "boe,xm91080g": "none",                 # 0525 (the Mini's backlight is ayn,odin2miniled)
@@ -108,6 +109,9 @@ SUPPLIES = {
     "qcom,pmi8994-fg": [("battery", "battery")],
     "qcom,pm8150b-charger": [("pm8150b-charger", "charger")],  # 0910: "%s-charger" of the match data
     "qcom,pmi8998-charger": [("pmi8998-charger", "charger")],  # qcom_pmi8998_charger: "%s-charger" too
+    # 0907: qcom_smbx's "%s-charger" of the variant, and a fuel-gauge "battery" beside it when the
+    # monitored battery has an OCV table (the Duo Lite's does).
+    "qcom,pmi632-charger": [("pmi632-charger", "charger"), ("battery", "battery")],
     "cellwise,cw221x": [("battery", "battery")],          # 0925
     "halomicro,hl7139": [("hl7139-charger", "charger")],  # 0920 (a charge pump: online = pump on)
     "sgmicro,sgm41515": BQ256XX,                          # 0945

@@ -1,0 +1,26 @@
+From: Noxwell
+Subject: [PATCH] soc: qcom: pd-mapper: add SM6125
+
+The SM6125 has the SM6115's protection domains (ADSP audio, root and
+sensor, CDSP root, modem root with GPS, and the modem's WLAN domain). With
+no match the in-kernel mapper serves nothing there, so the ADSP's audio
+service and the modem's WLAN firmware never come up: no sound and no Wi-Fi
+on the Retroid Pocket Duo Lite.
+
+[ retroforge: 0992's SM4450 row is re-rolled on top of this one. ]
+---
+ drivers/soc/qcom/qcom_pd_mapper.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/soc/qcom/qcom_pd_mapper.c b/drivers/soc/qcom/qcom_pd_mapper.c
+index 25c16e400..d6a96102b 100644
+--- a/drivers/soc/qcom/qcom_pd_mapper.c
++++ b/drivers/soc/qcom/qcom_pd_mapper.c
+@@ -654,6 +654,7 @@ static const struct of_device_id qcom_pdm_domains[] __maybe_unused = {
+ 	{ .compatible = "qcom,sdm845", .data = sdm845_domains, },
+ 	{ .compatible = "qcom,sm4250", .data = sm6115_domains, },
+ 	{ .compatible = "qcom,sm6115", .data = sm6115_domains, },
++	{ .compatible = "qcom,sm6125", .data = sm6115_domains, },
+ 	{ .compatible = "qcom,sm6350", .data = sm6350_domains, },
+ 	{ .compatible = "qcom,sm7150", .data = sm7150_domains, },
+ 	{ .compatible = "qcom,sm7225", .data = sm6350_domains, },

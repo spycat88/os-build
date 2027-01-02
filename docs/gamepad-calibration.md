@@ -22,7 +22,7 @@ Settings calibrates a unit in a minute, and the result is re-applied at every bo
 
 | driver | compatible | boards |
 |---|---|---|
-| rsinput | `gamepad,rsinput` | Odin 2 family, RP6, Nova, Odin 3, RP Classic, RP Duo / Duo Lite Plus |
+| rsinput | `gamepad,rsinput` | Odin 2 family, RP6, Nova, Odin 3, RP Classic, RP Duo / Duo Lite / Duo Lite Plus |
 | retroid | `retroid,retroid-pocket-gamepad` | RP5 / Mini / Flip 2, Thor Lite |
 | mangmi-pocket-max | `mangmi,pocket-max-joypad`, `mangmi,air-y-pro-joypad` | Pocket Max, Air Y Pro |
 | mangmi | `rocknix,mangmi-air-x-joypad`, `rocknix,mangmi-air-y-joypad` | Air X, Air Y |
@@ -64,9 +64,11 @@ than the shorter side; trigger `rest != full` and deadzone smaller than `|full -
 
 Defaults, in order: the driver's compiled values; the DT's `joypad,axis-<left|right>-<x|y> =
 <min center max deadzone>` and `joypad,axis-<left|right>-trigger = <rest full deadzone>` (signed
-cells; today the Odin 3, Odin 2, RP6, Nova and RP Duo set them, and the Duo Lite Plus its
+cells; today the Odin 3, Odin 2, RP6, Nova and RP Duo set them, and the Duo Lite and Duo Lite Plus their
 sticks); then the driver's start-up rest sampling,
-which moves a stick's range with its rest point and only a trigger's rest. An axis written from
+which moves a stick's range with its rest point and only a trigger's rest. rsinput takes a stick's sampled rest only
+within 300 of the compiled centre (0), unless the DT sets `auto-center` (kernel `0801`, the Duo
+Lite), when it takes it wherever it settles. An axis written from
 sysfs is no longer moved by that sampling; `reset` brings back the sampled defaults.
 
 ## Userspace

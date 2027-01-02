@@ -98,6 +98,7 @@ journal line above is how a wrong name will show.
 | KONKR Pocket FIT Elite (SM8750) | `aw99706-backlight` | `ring` = `konkr:rgb:joysticks` |
 | Retroid Pocket Duo (SM7750) | `ae94000.dsi.0` | — |
 | Retroid Pocket Duo Lite Plus (SM7750) | `backlight-top` (pwm) | — |
+| Retroid Pocket Duo Lite (SM6125) | `backlight` (pwm, top; the bottom is the WL818S MCU's `serial0-0`) | — (the PMI632 LPG's `rgb:status` is in no group) |
 | AYN Thor Lite | `ae94000.dsi.0` (primary) | `ring-left`/`ring-right` = `rgb:l*` / `rgb:r*` |
 | Retroid Pocket 5, 5 Visionox, Flip2, Flip2 Visionox, Mini, Mini V2 | `ae94000.dsi.0` | `ring-left`/`ring-right` = `rgb:l*` / `rgb:r*` |
 | MANGMI Pocket Max | `ae94000.dsi.0` | `ring-left`/`ring-right` = `*:indicator-0..7` / `8..15` |

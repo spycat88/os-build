@@ -68,7 +68,7 @@ OWN_PRIORITY = "250"  # an entry the player made, as Steam's page writes it
 ARM64_LIST, STEAMPLAY_LIST = 3043620, 891390  # Steam's tool lists in the app cache
 LISTS = (ARM64_LIST, STEAMPLAY_LIST)  # the arm64 one first: its aliases win, as in the client (proton-stable)
 FULLY_INSTALLED = 4
-SAREK_SOCS = ("SM6115", "SM4450")  # Adreno 610 and 613: steam-compat-tools' WHICH GPUS NEED SAREK
+SAREK_SOCS = ("SM6115", "SM6125", "SM4450")  # Adreno 610 (SM6115, SM6125) and 613: steam-compat-tools' WHICH GPUS NEED SAREK
 # Where DXVK-Sarek is a game's Default: nowhere since 2026-12-04 (user). The SM8250's Adreno 650 had it from
 # 2026-12-01 until Mesa 0026 gave it DXVK 3's 8-bit storage; the Adreno 610/613 until Mesa 0043 let upstream
 # DXVK run there, which was then 60% faster in Hades and 10-25% in Megabonk (MANGMI Air X), and D3D12 booted

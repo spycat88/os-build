@@ -41,6 +41,9 @@
 # games reach the panel as a 720x1280 plane upscaled 1.5x, and 8/8 over-sharpened
 # them. Picked on the MQ66 by eye against enhancer off, bilinear, downstream's
 # all-off default and 4/4 (2026-12-09). The Air Y does not upscale games.
+# SM6125 (Retroid Pocket Duo Lite: the SM6115's A73/A53 and Adreno 610, in ROCKNIX's SM6115
+# tree) takes the Air X's line whole: the same cluster and SMMU, and games upscaled from 1280x720
+# onto a portrait 1080x1920 HX83112A as on the MQ66. Not yet measured on the board.
 # SM8750 (Oryon 2+6) rows use irqaffinity=0-1 and nothing else: Oryon has no
 # 32-bit EL0 (so no allow_mismatched), and neither board has a USB gamepad
 # (so no 045e:028e). The Odin 3's stick range lives in its DT (joypad,axis-*,
@@ -94,6 +97,7 @@ retroid-pocket-classic-6	Retroid Pocket Classic 6	sm4450-retroid-pocket-classic-
 retroid-pocket-classic-6-revq	Retroid Pocket Classic 6 Rev Q	sm4450-retroid-pocket-classic-6-revq	gpt
 retroid-pocket-classic-revq	Retroid Pocket Classic Rev Q	sm4450-retroid-pocket-classic-revq	gpt
 retroid-pocket-duo	Retroid Pocket Duo	sm7750-retroidpocket-duo	irqaffinity=0-2
+retroid-pocket-duo-lite	Retroid Pocket Duo Lite	sm6125-retroidpocket-duo-lite	gpt ssbd=force-off kpti=off iommu.strict=0 swiotlb=4096 msm.dpu_de_sharpen1=2 msm.dpu_de_sharpen2=2
 retroid-pocket-duo-lite-plus	Retroid Pocket Duo Lite Plus	sm7750-retroidpocket-duo-lite-plus	irqaffinity=0-2
 retroid-pocket-flip2	Retroid Pocket Flip2	sm8250-retroidpocket-flip2
 retroid-pocket-flip2-visionox	Retroid Pocket Flip2 Visionox	sm8250-retroidpocket-flip2-visionox

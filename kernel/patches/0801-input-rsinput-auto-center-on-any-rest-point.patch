@@ -1,0 +1,65 @@
+From: spycat88 <spycat88@users.noreply.github.com>
+Subject: [PATCH] input: rsinput: auto-center on any rest point
+
+The start-up rest sampling only moves a stick's default centre when the
+settled value lies within 300 of the compiled nominal one (0), taking
+anything further as a stick held at boot. The Retroid Pocket Duo Lite's
+sticks rest well outside that (they read -2500/-1500 at rest on a unit),
+so the sampling never applied and the sticks sat far off centre.
+
+With the DT property "auto-center", as ROCKNIX's SM6115 rsinput has it,
+take each stick's settled rest point wherever it is; the stick's range
+moves with it (joypad_cal_set_default_center()). Triggers and boards
+without the property behave as before.
+
+[ retroforge: ROCKNIX's rsinput (SM6115 0063) samples the first frame
+  under "auto-center"; ours keeps its 16-frame settle and the joypad-cal
+  ranges (0742). ]
+---
+ drivers/input/joystick/rsinput.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/input/joystick/rsinput.c b/drivers/input/joystick/rsinput.c
+index 16ad5b02f..d2b0632cf 100644
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -101,6 +101,8 @@ struct rsinput_driver {
+     bool invert_rx;
+     bool invert_ry;
+     bool digital_triggers;
++    /* DT "auto-center": take each stick's settled rest point, wherever it sits */
++    bool auto_center;
+     uint8_t rx_buf[1024];
+     size_t rx_len;
+     uint8_t sequence_number;
+@@ -316,7 +318,11 @@ static void handle_cmd_commod(struct rsinput_driver *drv, const uint8_t *data, s
+     }
+ }
+ 
+-/* Once per probe: move each calibrated axis' default rest point to where it sits once settled. */
++/*
++ * Once per probe: move each calibrated axis' default rest point to where it sits once settled.
++ * A rest far from the nominal one is taken as a stick held at boot and ignored, unless the DT
++ * says this MCU's sticks rest anywhere ("auto-center"): the stick ranges then follow the rest.
++ */
+ static void rsinput_autocenter(struct rsinput_driver *drv, const int *rest)
+ {
+     unsigned int axis;
+@@ -325,7 +331,8 @@ static void rsinput_autocenter(struct rsinput_driver *drv, const int *rest)
+         int max_offset = axis >= JOYPAD_CAL_LEFT_TRIGGER ? RSINPUT_TRIGGER_REST_MAX_OFFSET :
+                                                            RSINPUT_STICK_REST_MAX_OFFSET;
+ 
+-        if (abs(rest[axis] - rsinput_cal_defaults[axis].center) <= max_offset)
++        if ((drv->auto_center && axis < JOYPAD_CAL_LEFT_TRIGGER) ||
++            abs(rest[axis] - rsinput_cal_defaults[axis].center) <= max_offset)
+             joypad_cal_set_default_center(drv->cal, axis, rest[axis]);
+     }
+ }
+@@ -550,6 +557,7 @@ static int rsinput_probe(struct serdev_device *serdev) {
+     drv->invert_rx = device_property_present(&serdev->dev, "invert-rx");
+     drv->invert_ry = device_property_present(&serdev->dev, "invert-ry");
+     drv->digital_triggers = device_property_present(&serdev->dev, "digital-triggers");
++    drv->auto_center = device_property_present(&serdev->dev, "auto-center");
+     drv->link_watchdog = device_property_present(&serdev->dev, "link-watchdog");
+     INIT_DELAYED_WORK(&drv->watchdog_work, rsinput_link_watchdog);
+ 

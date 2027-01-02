@@ -1,4 +1,4 @@
-# retroforge: Qualcomm modem userspace (packages/rmtfs). Both units carry an SM6115/SDM845-only
+# retroforge: Qualcomm modem userspace (packages/rmtfs). Both units carry an SM6115/SM6125/SDM845-only
 # ConditionFirmware drop-in, so enabling them fleet-wide costs nothing elsewhere.
 enable rmtfs.service
 enable tqftpserv.service

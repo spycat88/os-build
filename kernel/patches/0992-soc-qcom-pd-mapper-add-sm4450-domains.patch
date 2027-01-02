@@ -2,10 +2,10 @@ From: sunshineinabox <aqemail@gmail.com>
 Subject: [PATCH] soc: qcom: pd-mapper: add SM4450 domains
 ---
 diff --git a/drivers/soc/qcom/qcom_pd_mapper.c b/drivers/soc/qcom/qcom_pd_mapper.c
-index 0dc1a7946..72aeb3616 100644
+index d6a96102b..b2de2cae1 100644
 --- a/drivers/soc/qcom/qcom_pd_mapper.c
 +++ b/drivers/soc/qcom/qcom_pd_mapper.c
-@@ -502,6 +502,15 @@ static const struct qcom_pdm_domain_data *sdm845_domains[] = {
+@@ -538,6 +538,15 @@ static const struct qcom_pdm_domain_data *sdm845_domains[] = {
  	NULL,
  };
  
@@ -21,11 +21,11 @@ index 0dc1a7946..72aeb3616 100644
  static const struct qcom_pdm_domain_data *sm6115_domains[] = {
  	&adsp_audio_pd,
  	&adsp_root_pd,
-@@ -613,6 +622,7 @@ static const struct of_device_id qcom_pdm_domains[] __maybe_unused = {
+@@ -653,6 +662,7 @@ static const struct of_device_id qcom_pdm_domains[] __maybe_unused = {
  	{ .compatible = "qcom,sdm670", .data = sdm670_domains, },
  	{ .compatible = "qcom,sdm845", .data = sdm845_domains, },
  	{ .compatible = "qcom,sm4250", .data = sm6115_domains, },
 +	{ .compatible = "qcom,sm4450", .data = sm4450_domains, },
  	{ .compatible = "qcom,sm6115", .data = sm6115_domains, },
+ 	{ .compatible = "qcom,sm6125", .data = sm6115_domains, },
  	{ .compatible = "qcom,sm6350", .data = sm6350_domains, },
- 	{ .compatible = "qcom,sm7150", .data = sm7150_domains, },

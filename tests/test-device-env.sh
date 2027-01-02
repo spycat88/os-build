@@ -164,7 +164,7 @@ done
 for m in "Anbernic RG 47G1" "Anbernic RG 55G1" "Anbernic RG DDS" "AYANEO Pocket ACE" "AYANEO Pocket S 1K" "AYANEO Pocket S 2K" "AYANEO Pocket S Mini" "AYANEO Pocket S2" \
          "AYN Odin 2" "AYN Odin 2 Mini" "KONKR Pocket FIT" "KONKR Pocket FIT Elite" "MANGMI Air X MQ65" \
          "MANGMI Air X MQ66" "MANGMI Air X MQ66B" "MANGMI Air Y" "MANGMI Air Y Pro" "AYANEO Pocket MICRO 2" \
-         "Retroid Pocket Duo Lite Plus" \
+         "Retroid Pocket Duo Lite" "Retroid Pocket Duo Lite Plus" \
          "some board nobody knows"; do
   [ "$(value "$m" RETROFORGE_PANEL_OLED)" = 0 ] && ok "$m: not OLED" || bad "$m: RETROFORGE_PANEL_OLED is '$(value "$m" RETROFORGE_PANEL_OLED)'"
 done
@@ -192,7 +192,8 @@ for m in "Anbernic RG 47G1" "Anbernic RG 55G1" "Anbernic RG DDS" "AYANEO Pocket 
          "MANGMI Air X MQ66" \
          "MANGMI Air X MQ66B" "MANGMI Air Y" "MANGMI Air Y Pro" "Retroid Pocket 5" "Retroid Pocket 5 Visionox" \
          "Retroid Pocket 6" "Retroid Pocket 6 TOP-DPAD" "Retroid Pocket Classic" "Retroid Pocket Classic Rev Q" \
-         "Retroid Pocket Duo" "Retroid Pocket Duo Lite Plus" "Retroid Pocket Flip2" "Retroid Pocket Flip2 Visionox" \
+         "Retroid Pocket Duo" "Retroid Pocket Duo Lite" "Retroid Pocket Duo Lite Plus" "Retroid Pocket Flip2" \
+         "Retroid Pocket Flip2 Visionox" \
          "Retroid Pocket Mini" "Retroid Pocket Mini V2" "Retroid Pocket Nova"; do
   [ "$(value "$m" RETROFORGE_FACE_LABELS)" = nintendo ] && ok "$m: Nintendo-printed" \
     || bad "$m: RETROFORGE_FACE_LABELS is '$(value "$m" RETROFORGE_FACE_LABELS)'"

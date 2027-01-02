@@ -1,0 +1,8 @@
+# Keep the SM6125's TX SoundWire master (a470000.soundwire) out of runtime PM: the Retroid Pocket
+# Duo Lite's WCD937x reports its jack and button events as SoundWire alerts on the TX bus, and does
+# not wake the bus to deliver them. ROCKNIX does this in the card's UCM FixedBootSequence (sysw
+# .../a470000.soundwire/power/control:on); nothing on our image executes a boot sequence (see
+# alsa/ucm2/Qualcomm/sm6125/RetroidPocketDuoLite), so it lives here, as
+# 70-retroforge-wcd938x-runtime-pm.rules does for the SM8250's WCD938x. Gated on the root DT
+# compatible: the address is the SM6125 LPASS's. Not yet tried on the board.
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="a470000.soundwire", PROGRAM=="/usr/bin/grep -qa qcom,sm6125 /sys/firmware/devicetree/base/compatible", ATTR{power/control}="on"
