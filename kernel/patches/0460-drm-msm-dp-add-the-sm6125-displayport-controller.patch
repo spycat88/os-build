@@ -5,13 +5,14 @@ Subject: [PATCH] drm/msm/dp: add SM6125 DisplayPort controller
 SM6125 has one DP controller at 0x5e90000 on DPU 5.4, which lacks
 wide bus support.
 
-retroforge: ROCKNIX SM6115 0068 (Noxwell), unchanged. The Duo Lite's
-bottom panel is a fixed DP sink (the WL818S bridge, 0495) on this
-controller.
+retroforge: ROCKNIX SM6115 0068 (Noxwell), without its dp_drm.c hunk,
+which forced the DP connector off (DRM_FORCE_OFF) behind a bridge that
+reports its own modes. The Duo Lite's bottom panel is a fixed DP sink
+(the WL818S bridge, 0495) on this controller; forced off, gamescope
+never got it as a second output for games (Azahar's two windows).
 ---
  drivers/gpu/drm/msm/dp/dp_display.c | 28 +++++++++++++++++++++++++---
- drivers/gpu/drm/msm/dp/dp_drm.c     |  4 ++++
- 2 files changed, 29 insertions(+), 3 deletions(-)
+ 1 file changed, 25 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/dp/dp_display.c b/drivers/gpu/drm/msm/dp/dp_display.c
 index 4dcbd9b99..2f86423fa 100644
@@ -94,18 +95,3 @@ index 4dcbd9b99..2f86423fa 100644
  	if (pm_runtime_resume_and_get(&msm_dp_display->pdev->dev)) {
  		DRM_ERROR("failed to pm_runtime_resume\n");
  		return;
-diff --git a/drivers/gpu/drm/msm/dp/dp_drm.c b/drivers/gpu/drm/msm/dp/dp_drm.c
-index c1e4147bf..fcd822442 100644
---- a/drivers/gpu/drm/msm/dp/dp_drm.c
-+++ b/drivers/gpu/drm/msm/dp/dp_drm.c
-@@ -368,6 +368,10 @@ struct drm_connector *msm_dp_drm_connector_init(struct msm_dp *msm_dp_display,
- 	if (IS_ERR(connector))
- 		return connector;
- 
-+	if (msm_dp_display->next_bridge &&
-+	    (msm_dp_display->next_bridge->ops & DRM_BRIDGE_OP_MODES))
-+		connector->force = DRM_FORCE_OFF;
-+
- 	if (!msm_dp_display->is_edp)
- 		drm_connector_attach_dp_subconnector_property(connector);
- 
