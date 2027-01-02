@@ -4483,6 +4483,9 @@ func run() -> void:
 	var menu: Node = load("res://core/ui/common/settings/audio_settings_menu.tscn").instantiate()
 	root.add_child(menu)
 	await process_frame
+	# In the project's default layout, not only added by the plugin: the export stores a player's bus as
+	# get_bus() returns it, "Master" for a bus the editor does not know, and the pck lost them all.
+	check("the project's bus layout has the bus before the plugin runs", AudioServer.get_bus_index(&"Interface"), 1)
 	var music = load(P + "background_music.gd").new().setup(self)
 	music.attach()
 	var sounds = load(P + "menu_sounds.gd").new().setup(self)

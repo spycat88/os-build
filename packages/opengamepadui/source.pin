@@ -629,8 +629,11 @@
 #         /sys/bus/platform/devices/*ufs*/, read by sh in the background at each show. No button
 #         with no UFS health descriptor (the SM6115 eMMC).
 #   0120  ours: the focus and press sounds of buttons, cards and posters play on an audio bus of
-#         their own, "Interface" (Godot falls back to Master while there is none). The plugin's
-#         Settings > Audio > Menu sounds (menu_sounds.gd) adds the bus and mutes it when off.
+#         their own, "Interface", which default_bus_layout.tres adds (sent to Master). The plugin's
+#         Settings > Audio > Menu sounds (menu_sounds.gd) mutes it when off. The layout is what makes
+#         it work: the export stores a player's bus as get_bus() returns it, "Master" for a bus the
+#         editor's layout lacks, so without it the pck had every player on Master and the switch
+#         silenced nothing (user, 2027-01-02; an exported pck checked with Godot 4.7.1).
 #   0121  ours: Settings > General gets a Boot Animation toggle below the theme buttons
 #         (general/boot_video, on by default; user, 2026-12-28). Off, card_ui stops the autoplaying
 #         boot video in _ready() and emits its finished signal deferred, so the menu comes up at once

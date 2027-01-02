@@ -5,9 +5,15 @@ Subject: [PATCH] feat(ui): menu sounds play on their own audio bus
 
 The sounds of buttons, cards and posters, on focus and on press, played on
 the Master bus, so nothing could turn them down without the rest. Their
-players now name the bus "Interface". Godot plays a sound whose bus does not
-exist on Master, so nothing changes until something adds the bus: the
-RetroForge plugin does, and mutes it when Menu sounds is off.
+players now name the bus "Interface", and the project's default bus layout
+(default_bus_layout.tres, which Godot loads at startup) has that bus, sent to
+Master. The RetroForge plugin mutes it when Menu sounds is off.
+
+The layout is needed, not only for the bus to exist at run time: the export
+stores each player's bus as AudioStreamPlayer.get_bus() returns it, and that
+is "Master" for a bus the editor's layout lacks. Without the layout the pck
+came out with every player on Master, and muting "Interface" silenced
+nothing.
 ---
  core/systems/effects/play_audio_effect.tscn    | 1 +
  core/ui/components/button.tscn                 | 1 +
@@ -15,7 +21,8 @@ RetroForge plugin does, and mutes it when Menu sounds is off.
  core/ui/components/card_icon_button.tscn       | 1 +
  core/ui/components/card_input_icon_button.tscn | 1 +
  core/ui/components/poster.tscn                 | 1 +
- 6 files changed, 6 insertions(+)
+ default_bus_layout.tres                        | 9 +++++++++
+ 7 files changed, 15 insertions(+)
 
 diff --git a/core/systems/effects/play_audio_effect.tscn b/core/systems/effects/play_audio_effect.tscn
 index 8843e5f..46796a9 100644
@@ -74,3 +81,18 @@ index 645ae55..ec82b91 100644
  
  [node name="CenterContainer" type="CenterContainer" parent="."]
  visible = false
+diff --git a/default_bus_layout.tres b/default_bus_layout.tres
+new file mode 100644
+index 0000000..5dfe9d1
+--- /dev/null
++++ b/default_bus_layout.tres
+@@ -0,0 +1,9 @@
++[gd_resource type="AudioBusLayout" format=3]
++
++[resource]
++bus/1/name = &"Interface"
++bus/1/solo = false
++bus/1/mute = false
++bus/1/bypass_fx = false
++bus/1/volume_db = 0.0
++bus/1/send = &"Master"

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Settings > Audio > "Menu sounds": whether OGUI's menus sound as the focus moves and as something is
-## pressed. On by default. OGUI patch 0120 plays those sounds on the audio bus BUS; this adds the bus
-## and mutes it when off. Background music and the boot video play on Master, and the on-screen
+## pressed. On by default. OGUI patch 0120 plays those sounds on the audio bus BUS, in OGUI's default
+## bus layout; this mutes it when off (and adds it, should the layout lack it). Background music and the boot video play on Master, and the on-screen
 ## keyboard's click has a switch of its own (osk_sounds.gd): none of them is affected.
 ## Stored in OGUI's settings, section "retroforge", key "menu_sounds".
 
